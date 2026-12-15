@@ -119,6 +119,8 @@ public static class SnapshotService
         LastError = null;
         LastCacheHit = false;
         LastCompareMs = 0;
+        try { PatchNotesCore.EnsureVisibilityPolicyReady(devMode); }
+        catch (Exception ex) { LastError = ex.Message; html = null; return null; }
         if (oldSnap == null || newSnap == null) { LastError = "快照不完整"; return null; }
         if (string.IsNullOrEmpty(oldSnap.SourceDir) || string.IsNullOrEmpty(newSnap.SourceDir))
         {
