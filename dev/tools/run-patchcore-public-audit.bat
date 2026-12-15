@@ -22,6 +22,9 @@ if not exist "%CSC%" (
 pushd "%ROOT%"
 "%CSC%" /nologo /warn:4 /codepage:65001 /out:"%EXE%" ^
   /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll ^
+  /resource:data\public\released-divisions.json,public.released.divisions.json ^
+  /resource:data\public\division-names.csv,public.division.names.csv ^
+  /resource:data\public\division-en-names.csv,public.division.en.names.csv ^
   dev\core\WARNOPatchNotes.cs dev\core\PatchNotesTldr.cs dev\core\PatchDiffJson.cs dev\core\PatchDiffCache.cs dev\core\SnapshotIO.cs ^
   dev\tools\patchcore-public-audit.cs > "%TOOLDIR%\compile.log" 2>&1
 set "COMPILE_RC=%ERRORLEVEL%"
