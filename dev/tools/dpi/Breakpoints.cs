@@ -155,12 +155,20 @@ class Breakpoints {
         }
         Wait(350);
         string id=Eval(@"let m=document.getElementById('mainScroll'),r=m.getBoundingClientRect();
-            if(m.scrollTop<1000)return '';
-            for(const x of m.querySelectorAll('[data-open-unit]')){
-              let b=x.getBoundingClientRect(),y=b.y+b.height/2,z=document.elementFromPoint(b.x+b.width/2,y);
-              if(y>r.top&&y<r.bottom&&x.contains(z)){const uid=x.dataset.openUnit;z.click();return uid}
-            }return ''").Trim('"');
-        Note("patch requested="+id);
+            const links=[...m.querySelectorAll('[data-open-unit]')];
+            if(!links.length){window.__p0PatchProbe='no data-open-unit links';return '';}
+            m.scrollTop=0;let step=Math.max(m.clientHeight-20,80);
+            for(let pass=0;pass<240;pass++){
+              for(const x of links){
+                let b=x.getBoundingClientRect(),y=b.y+b.height/2,z=document.elementFromPoint(b.x+b.width/2,y);
+                if(y>r.top&&y<r.bottom&&x.contains(z)){const uid=x.dataset.openUnit;z.click();window.__p0PatchProbe='clicked '+uid+' at '+Math.round(m.scrollTop);return uid}
+              }
+              if(m.scrollTop+m.clientHeight>=m.scrollHeight-1)break;
+              m.scrollTop=Math.min(m.scrollTop+step,m.scrollHeight);
+            }
+            window.__p0PatchProbe='links='+links.length+' maxScroll='+Math.round(m.scrollHeight-m.clientHeight)+' current='+Math.round(m.scrollTop);return ''").Trim('"');
+        string probe=Eval("return window.__p0PatchProbe||''").Trim('"');
+        Note("patch requested="+id+" probe="+probe);
         for(int i=0;i<120&&f.CurrentPageForTest!=f.UnitPageForTest;i++)Wait(100);
         Wait(400);
         Verify(id.Length>3&&f.CurrentPageForTest==f.UnitPageForTest&&f.UnitPageForTest.DebugState().Contains("selected="+id+" "),"patch scroll to detail");
