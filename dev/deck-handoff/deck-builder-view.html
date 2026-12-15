@@ -1,0 +1,3126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WARNerd // Deck Studio (WebView2 Production Asset)</title>
+<link rel="stylesheet" href="https://warnerd-assets.local/fonts/warnerd-fonts.css">
+<style>
+  :root {
+    --bg-base: #101110;
+    --bg-panel: #171917;
+    --bg-panel2: #1e211e;
+    --bg-card: #141614;
+    --line1: #2f322e;
+    --line2: #484c47;
+    --txt: #f5f5f0;
+    --txt2: #a8aca6;
+    --txt-soft: #8e928c;
+    --accent: #fff500;
+    --accent-rgb: 255, 245, 0;
+    --ink: #101110;
+    --ok: #4fbf5c;
+    --err: #ff6b61;
+    --warn: #ffb700;
+    --nato: #58a6ff;
+    --nato-rgb: 88, 166, 255;
+    --pact: #ff6b61;
+    --pact-rgb: 255, 107, 97;
+    --aps: #35d49a;
+    --font-ui: "Archivo", "IBM Plex Sans SC", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    --font-disp: "Space Grotesk", "IBM Plex Sans SC", "Bahnschrift", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "IBM Plex Mono", "IBM Plex Sans SC", "Consolas", "Cascadia Mono", ui-monospace, monospace;
+    --font-tech: "Share Tech Mono", "IBM Plex Mono", "IBM Plex Sans SC", "Consolas", monospace;
+  }
+  body.theme-wuling {
+    --accent: #14d0d0;
+    --accent-rgb: 20, 208, 208;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg-base);
+    color: var(--txt);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.42;
+    font-feature-settings: "tnum" 1, "ss01" 1;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: #121412; }
+  ::-webkit-scrollbar-thumb { background: #363a35; }
+  ::-webkit-scrollbar-thumb:hover { background: #525750; }
+
+  .app-shell { display: flex; flex-direction: column; height: 100vh; position: relative; }
+
+  .watermark {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    display: flex; align-items: center; justify-content: center; overflow: hidden; user-select: none;
+  }
+  .watermark span {
+    font-family: var(--font-disp); font-weight: 700; font-size: clamp(90px, 16vw, 220px);
+    letter-spacing: 0.14em; color: rgba(var(--accent-rgb), 0.042); white-space: nowrap;
+  }
+
+  /* STANDALONE PREVIEW BAR (HIDDEN AUTOMATICALLY INSIDE WEBVIEW2 HOST) */
+  .preview-bar {
+    position: relative; z-index: 30;
+    background: #131513; border-bottom: 1px solid var(--line2);
+    padding: 6px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  body.in-host .preview-bar { display: none; }
+  .pb-left, .pb-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .brand-title { font-family: var(--font-disp); font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: 0.03em; }
+  .brand-sub { font-family: var(--font-tech); font-size: 11px; color: var(--txt2); letter-spacing: 0.06em; }
+
+  .btn {
+    background: var(--bg-panel2); color: var(--txt); border: 1px solid var(--line2);
+    padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: var(--font-ui);
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    transition: border-color .12s, background .12s, color .12s;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { opacity: 0.36; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  .btn.primary:hover:not(:disabled) { filter: brightness(0.92); color: var(--ink); }
+  .btn.danger { border-color: rgba(255,107,97,0.55); color: #ff8f87; }
+  .btn.danger:hover:not(:disabled) { background: rgba(255,107,97,0.16); border-color: var(--err); color: var(--err); }
+  .btn.sm { padding: 3px 8px; font-size: 11px; }
+  .btn.lg { padding: 7px 13px; font-size: 12.5px; }
+  .btn.active { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+
+  .seg { display: inline-flex; }
+  .seg .btn + .btn { border-left: none; }
+
+  .pill {
+    font-family: var(--font-tech); font-size: 10.5px; padding: 1px 6px; letter-spacing: 0.04em;
+    border: 1px solid var(--line2); background: var(--bg-base); color: var(--txt2); white-space: nowrap;
+  }
+  .pill.dirty { border-color: rgba(255,183,0,0.78); color: var(--warn); background: rgba(255,183,0,0.12); }
+  .pill.saved { border-color: rgba(79,191,92,0.65); color: var(--ok); background: rgba(79,191,92,0.1); }
+  .pill.nato { border-color: rgba(var(--nato-rgb),0.72); color: var(--nato); background: rgba(var(--nato-rgb),0.12); }
+  .pill.pact { border-color: rgba(var(--pact-rgb),0.72); color: var(--pact); background: rgba(var(--pact-rgb),0.12); }
+  .pill.accent { border-color: rgba(var(--accent-rgb),0.65); color: var(--accent); background: rgba(var(--accent-rgb),0.1); }
+  .pill.warn { border-color: rgba(255,183,0,0.7); color: var(--warn); background: rgba(255,183,0,0.1); }
+  .pill.err { border-color: rgba(255,107,97,0.7); color: var(--err); background: rgba(255,107,97,0.1); }
+
+  .main-stage { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+  .notice-banner {
+    padding: 7px 14px; background: rgba(255,183,0,0.12); border-bottom: 1px solid rgba(255,183,0,0.55);
+    color: #ffd670; font-size: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-shrink: 0;
+  }
+  .notice-banner.error { background: rgba(255,107,97,0.14); border-bottom-color: var(--err); color: #ff9c95; }
+
+  /* =========================================================
+     VIEW A: MASTER-DETAIL LOCAL HANGAR
+     ========================================================= */
+  .hangar-split {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 35%) minmax(0, 65%);
+    overflow: hidden;
+  }
+  .hangar-left {
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    border-right: 1px solid var(--line2); background: rgba(16,17,16,0.94);
+  }
+  .hangar-left-head {
+    padding: 11px 14px 10px; background: #151715; border-bottom: 1px solid var(--line1);
+    display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+  }
+  .hangar-left-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .hangar-left-top h2 { font-family: var(--font-disp); font-size: 15.5px; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 6px; }
+  .hangar-list-body { flex: 1; overflow-y: auto; padding: 10px 12px 24px; display: flex; flex-direction: column; gap: 8px; }
+
+  .hitem {
+    background: var(--bg-panel); border: 1px solid var(--line1); border-left: 3px solid var(--line2);
+    padding: 9px 11px; cursor: pointer; display: flex; flex-direction: column; gap: 5px;
+    transition: border-color .12s, background .12s;
+  }
+  .hitem.nato { border-left-color: var(--nato); }
+  .hitem.pact { border-left-color: var(--pact); }
+  .hitem:hover { border-color: var(--line2); background: var(--bg-panel2); }
+  .hitem.selected { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.08); }
+  .hitem-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .hitem-name { font-family: var(--font-disp); font-size: 14px; font-weight: 700; color: var(--txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hitem.selected .hitem-name { color: var(--accent); }
+  .hitem-div { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--txt2); }
+  .hitem-ribbon { display: flex; height: 4px; background: var(--bg-base); overflow: hidden; }
+  .hitem-meta { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--txt2); }
+
+  .hangar-right { display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: rgba(18,20,18,0.88); }
+  .hangar-preview-head {
+    padding: 11px 16px; background: #151715; border-bottom: 1px solid var(--line2);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; flex-shrink: 0;
+  }
+  .hangar-preview-body { flex: 1; overflow-y: auto; padding: 12px 16px 30px; display: flex; flex-direction: column; gap: 10px; }
+
+  .empty-box {
+    padding: 36px 20px; text-align: center; background: var(--bg-panel); border: 1px dashed var(--line2);
+    color: var(--txt2); display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+
+  /* =========================================================
+     VIEW B: DECK STUDIO (2-ROW COMMAND HEADER + 8-CAT RAIL + AP STRIP)
+     ========================================================= */
+  .studio-header {
+    background: #151715; border-bottom: 1px solid var(--line1);
+    padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .sh-identity { display: flex; flex-direction: column; gap: 5px; min-width: 260px; flex: 1; }
+  .sh-row1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sh-row2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-left: 2px; }
+  .deck-title-inp {
+    background: transparent; border: 1px solid transparent; color: var(--txt);
+    font-family: var(--font-disp); font-size: 17.5px; font-weight: 700; padding: 1px 6px; min-width: 180px; max-width: 360px; flex: 1;
+  }
+  .deck-title-inp:hover { border-color: var(--line2); background: var(--bg-base); }
+  .deck-title-inp:focus { outline: none; border-color: var(--accent); background: var(--bg-base); }
+  .sh-div-label { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--txt); font-weight: 700; }
+  .sh-div-sub { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); font-weight: 400; }
+  .sh-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* HORIZONTAL 8-CATEGORY AP COST MATRIX RAIL */
+  .ap-rail {
+    background: #121412; border-bottom: 1px solid var(--line1);
+    padding: 6px 12px; display: grid; grid-template-columns: repeat(8, minmax(110px, 1fr)); gap: 6px;
+    overflow-x: auto; flex-shrink: 0;
+  }
+  .cat-cell {
+    background: var(--bg-panel); border: 1px solid var(--line1); border-top: 2px solid var(--line2);
+    padding: 5px 7px 6px; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
+    transition: border-color .12s, background .12s; min-width: 0;
+  }
+  .cat-cell:hover { border-color: var(--line2); background: var(--bg-panel2); }
+  .cat-cell.active { border-color: var(--accent); border-top-color: var(--accent); background: rgba(var(--accent-rgb), 0.1); }
+  .cat-cell.zero-slots { opacity: 0.42; }
+  .cat-top { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
+  .cat-name { font-family: var(--font-disp); font-size: 11.5px; font-weight: 700; color: var(--txt); white-space: nowrap; }
+  .cat-cell.active .cat-name { color: var(--accent); }
+  .cat-ap { font-family: var(--font-mono); font-size: 10.5px; color: var(--txt2); white-space: nowrap; }
+  .slot-boxes { display: flex; flex-wrap: wrap; gap: 2px; }
+  .sbox {
+    width: 15px; height: 14px; font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent;
+  }
+  .sbox.c1 { background: #262926; color: #b8bcb6; border-color: #3a3e39; }
+  .sbox.c2 { background: #3b2d18; color: #f0be67; border-color: #634922; }
+  .sbox.c3 { background: #421f20; color: #ff948d; border-color: #723234; }
+  .sbox.c4 { background: #47182d; color: #ff85c0; border-color: #7c2a4d; }
+  .sbox.next { border-color: #f5f5f0; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.45); }
+  .sbox.filled { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  .cat-foot { font-family: var(--font-mono); font-size: 10.5px; color: var(--txt-soft); display: flex; justify-content: space-between; }
+
+  /* FULL-WIDTH SEGMENTED AP TELEMETRY BAR */
+  .ap-strip {
+    background: #141714; border-bottom: 1px solid var(--line2);
+    padding: 6px 14px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .ap-strip-left { display: flex; align-items: baseline; gap: 8px; flex-shrink: 0; }
+  .ap-big { font-family: var(--font-disp); font-size: 18px; font-weight: 700; color: var(--accent); line-height: 1; }
+  .ap-big.over { color: var(--err); }
+  .ap-rem { font-family: var(--font-mono); font-size: 11.5px; color: var(--txt2); }
+  .ap-seg-track {
+    flex: 1; min-width: 170px; height: 10px; background: #0c0e0c; border: 1px solid var(--line2);
+    display: flex; overflow: hidden; position: relative;
+  }
+  .ap-seg { height: 100%; transition: width .16s; border-right: 1px solid rgba(16,17,16,0.65); }
+  .ap-strip-right { display: flex; align-items: center; gap: 14px; font-family: var(--font-mono); font-size: 12px; color: var(--txt2); flex-shrink: 0; }
+  .ap-strip-right b { color: var(--txt); }
+
+  /* SPLIT WORKSPACE */
+  .studio-split {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 43%) minmax(0, 57%);
+    overflow: hidden;
+  }
+  .pane { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .pane-left { border-right: 1px solid var(--line2); background: rgba(16,17,16,0.92); }
+  .pane-right { background: rgba(18,20,18,0.88); }
+
+  .pane-head {
+    padding: 8px 12px; background: #151815; border-bottom: 1px solid var(--line1);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; flex-shrink: 0;
+  }
+  .pane-title { font-family: var(--font-disp); font-size: 13px; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 7px; }
+  .pane-body { flex: 1; overflow-y: auto; padding: 10px 12px 24px; display: flex; flex-direction: column; gap: 8px; }
+
+  /* LEFT: ROSTER CATEGORY GROUP */
+  .rgroup { background: var(--bg-panel); border: 1px solid var(--line1); transition: border-color .2s, box-shadow .2s; }
+  .rgroup.cur-cat { border-color: rgba(var(--accent-rgb), 0.72); }
+  .rgroup.pulse-hit { box-shadow: 0 0 0 1px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.28); }
+  .rgroup-head {
+    padding: 6px 10px; background: #1a1d1a; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    cursor: pointer; user-select: none; border-bottom: 1px solid rgba(47,50,46,0.7);
+  }
+  .rgroup.cur-cat .rgroup-head { background: rgba(var(--accent-rgb), 0.08); }
+  .rgroup.empty-collapsed .rgroup-head { border-bottom: none; background: #141614; opacity: 0.72; }
+  .rgroup.empty-collapsed .rgroup-head:hover { opacity: 1; }
+  .rgroup-title { font-family: var(--font-disp); font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+  .rgroup-meta { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); display: flex; align-items: center; gap: 8px; }
+  .rgroup-list { padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+
+  .drow {
+    background: var(--bg-card); border: 1px solid var(--line1); border-left: 3px solid var(--accent);
+    padding: 7px 9px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .drow:hover { border-color: var(--line2); border-left-color: var(--accent); }
+  .drow-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .drow-name-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .drow-qty {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 1px 5px;
+    background: rgba(79,191,92,0.16); border: 1px solid rgba(79,191,92,0.65); color: var(--ok); flex-shrink: 0;
+  }
+  .drow-name { font-family: var(--font-disp); font-size: 13px; font-weight: 700; color: var(--txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .drow-name:hover { color: var(--accent); }
+  .drow-price { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent); flex-shrink: 0; }
+  .drow-mid { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .tr-pill {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--txt2);
+    background: #1b1e1b; border: 1px solid var(--line1); padding: 2px 7px; font-family: var(--font-mono);
+  }
+  .tr-pill.clickable { cursor: pointer; border-color: var(--line2); color: var(--txt); }
+  .tr-pill.clickable:hover { border-color: var(--accent); color: var(--accent); }
+  .drow-actions { display: flex; align-items: center; gap: 4px; }
+
+  .vet-strip { display: inline-flex; gap: 3px; }
+  .vbtn {
+    background: var(--bg-base); color: var(--txt2); border: 1px solid var(--line2);
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 3px 8px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .vbtn:hover:not(:disabled) { border-color: var(--accent); color: var(--txt); }
+  .vbtn.active { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  .vbtn:disabled { opacity: 0.24; cursor: not-allowed; }
+
+  /* RIGHT: POOL FILTER & GOLDEN 4-CORNER UNIT CARDS (PORTRAIT-READY) */
+  .pool-controls {
+    padding: 8px 12px; background: #141614; border-bottom: 1px solid var(--line1);
+    display: flex; flex-direction: column; gap: 7px; flex-shrink: 0;
+  }
+  .pool-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pool-search { flex: 1; min-width: 160px; background: var(--bg-base); border: 1px solid var(--line2); color: var(--txt); padding: 5px 9px; font-size: 12px; font-family: var(--font-ui); }
+  .pool-search:focus { outline: none; border-color: var(--accent); }
+  .pool-select { background: var(--bg-base); border: 1px solid var(--line2); color: var(--txt); padding: 4px 8px; font-size: 11.5px; font-family: var(--font-mono); cursor: pointer; }
+  .trait-chip {
+    background: var(--bg-panel); color: var(--txt2); border: 1px solid var(--line1);
+    padding: 2px 8px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: var(--font-ui);
+  }
+  .trait-chip:hover { border-color: var(--line2); color: var(--txt); }
+  .trait-chip.active { background: rgba(var(--accent-rgb), 0.16); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  .pool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(295px, 1fr)); gap: 8px; }
+  .pcard {
+    position: relative; overflow: hidden;
+    background: var(--bg-panel); border: 1px solid var(--line1); padding: 9px 11px;
+    display: flex; flex-direction: column; gap: 6px; transition: border-color .12s;
+  }
+  .pcard:hover { border-color: var(--line2); }
+  .pcard.maxed { opacity: 0.5; border-style: dashed; }
+  .pcard-art-bg {
+    position: absolute; inset: 0; background-size: cover; background-position: center;
+    opacity: 0.25; pointer-events: none; z-index: 0;
+  }
+  .pcard-art-bg::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgba(20,22,20,0.93) 0%, rgba(20,22,20,0.56) 55%, rgba(20,22,20,0.88) 100%);
+  }
+  .pcard > *:not(.pcard-art-bg) { position: relative; z-index: 1; }
+
+  .pcard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .pcard-name-col { min-width: 0; flex: 1; }
+  .pcard-title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .pcard-name { font-family: var(--font-disp); font-size: 14px; font-weight: 700; color: var(--txt); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pcard-name:hover { color: var(--accent); }
+  .info-ico {
+    width: 18px; height: 18px; flex-shrink: 0; background: var(--bg-base); border: 1px solid var(--line2);
+    color: var(--txt2); font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .info-ico:hover { border-color: var(--accent); color: var(--accent); }
+  .pcard-wpn { font-family: var(--font-mono); font-size: 10.5px; color: var(--txt2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pcard-price { font-family: var(--font-disp); font-size: 19px; font-weight: 700; color: var(--accent); line-height: 1; flex-shrink: 0; }
+  .pcard-price small { font-size: 10.5px; color: var(--txt2); font-weight: 600; margin-left: 2px; }
+
+  .pcard-mid { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+  .pcard-telemetry { display: flex; flex-wrap: wrap; gap: 4px; font-family: var(--font-mono); font-size: 10.5px; flex: 1; min-width: 0; }
+  .pcard-qty-hero {
+    font-family: var(--font-disp); font-size: 20px; font-weight: 700; color: var(--ok); line-height: 1;
+    flex-shrink: 0; letter-spacing: -0.02em; padding-left: 4px;
+  }
+  .tstat { padding: 1px 5px; background: var(--bg-base); border: 1px solid var(--line1); color: var(--txt2); }
+  .tstat b { color: var(--txt); }
+  .tstat.ap b { color: var(--warn); }
+  .tstat.spec { border-color: rgba(var(--accent-rgb), 0.45); color: var(--accent); font-family: var(--font-ui); }
+  .tstat.aps { border-color: rgba(53,212,154,0.65); color: var(--aps); font-family: var(--font-ui); }
+
+  .pcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(47,50,46,0.6); flex-wrap: wrap; }
+  .pcard-add-wrap { display: inline-flex; align-items: center; gap: 6px; }
+  .pack-badge {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 2px 6px;
+    background: var(--bg-base); border: 1px solid var(--line2); color: var(--txt);
+  }
+  .pack-badge.low { border-color: rgba(255,183,0,0.6); color: var(--warn); }
+  .pack-badge.full { border-color: rgba(255,107,97,0.65); color: var(--err); background: rgba(255,107,97,0.1); }
+
+  /* =========================================================
+     DECK WALL: 8-ROW HORIZONTAL SWIMLANES + 2:1 TWO-ZONE CARDS
+     ========================================================= */
+  .subview-scroll { flex: 1; overflow-y: auto; padding: 14px 18px 32px; }
+  .wall-wrap { max-width: 1520px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .wall-lanes { display: flex; flex-direction: column; gap: 7px; }
+  .wlane {
+    display: grid; grid-template-columns: 126px minmax(0, 1fr);
+    background: var(--bg-panel); border: 1px solid var(--line1);
+  }
+  .wlane.compact { grid-template-columns: 108px minmax(0, 1fr); }
+  .wlane.empty-lane { opacity: 0.48; background: #131513; }
+  .wlane-head {
+    padding: 8px 9px; background: #191c19; border-right: 1px solid var(--line1); border-left: 3px solid var(--line2);
+    display: flex; flex-direction: column; justify-content: center; gap: 4px;
+    cursor: pointer; transition: background .12s;
+  }
+  .wlane-head:hover { background: #212521; }
+  .wlane.empty-lane .wlane-head { padding: 5px 9px; flex-direction: row; align-items: center; justify-content: space-between; }
+  .wlane-title { font-family: var(--font-disp); font-size: 13px; font-weight: 700; color: var(--txt); display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
+  .wlane-stat { font-family: var(--font-mono); font-size: 10.5px; color: var(--txt2); display: flex; justify-content: space-between; gap: 4px; }
+  .wlane-pips { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 1px; }
+  .wpip { width: 8px; height: 5px; background: #2b2f2b; }
+  .wpip.on { background: var(--accent); }
+
+  .wlane-cards {
+    padding: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 7px;
+    align-content: start;
+  }
+  .wlane.compact .wlane-cards {
+    padding: 7px; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 6px;
+  }
+  .wlane-empty-msg { padding: 5px 12px; display: flex; align-items: center; font-family: var(--font-mono); font-size: 11px; color: var(--txt-soft); }
+
+  .wcard {
+    background: #141614; border: 1px solid var(--line2); border-top: 2px solid var(--line2);
+    display: flex; flex-direction: column; overflow: hidden; cursor: pointer;
+    transition: border-color .12s, transform .1s;
+  }
+  .wcard:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .wcard-art {
+    position: relative; height: 68px; overflow: hidden;
+    background: radial-gradient(ellipse at 55% 45%, rgba(255,255,255,0.06) 0%, rgba(16,17,16,0.92) 78%),
+                repeating-linear-gradient(-45deg, rgba(255,255,255,0.015) 0 4px, transparent 4px 10px);
+    background-size: cover; background-position: center;
+  }
+  .wlane.compact .wcard-art { height: 58px; }
+  .wcard-art::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    background: linear-gradient(180deg, rgba(12,14,12,0.72) 0%, rgba(12,14,12,0.06) 44%, rgba(12,14,12,0.84) 100%);
+  }
+  .wcard-glyph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0.14; pointer-events: none; z-index: 0; }
+  .wcard-overlay { position: relative; z-index: 2; height: 100%; padding: 4px 6px; display: flex; flex-direction: column; justify-content: space-between; }
+  .wcard-ov-top, .wcard-ov-bot { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
+  .wcard-ov-bot { align-items: flex-end; }
+  .wvet {
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; padding: 1px 5px;
+    background: rgba(12,14,12,0.84); border: 1px solid #3a3e39; color: #9ea39d; line-height: 1.25;
+  }
+  .wvet.v1 { border-color: #9ba5a0; color: #f0f4f0; }
+  .wvet.v2 { border-color: rgba(255,183,0,0.85); color: #ffb700; background: rgba(42,30,8,0.86); }
+  .wvet.v3 { border-color: #ffe44d; color: #fff500; background: rgba(54,44,4,0.9); }
+  .wprice {
+    font-family: var(--font-disp); font-size: 14.5px; font-weight: 700; color: var(--accent); line-height: 1.1;
+    background: rgba(12,14,12,0.84); padding: 1px 6px; border: 1px solid rgba(var(--accent-rgb), 0.35);
+  }
+  .wqty {
+    font-family: var(--font-disp); font-size: 18px; font-weight: 700; color: var(--ok); line-height: 1;
+    background: rgba(12,14,12,0.82); padding: 1px 6px; letter-spacing: -0.02em;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+  }
+  .wlane.compact .wqty { font-size: 16px; }
+  .wtag {
+    font-family: var(--font-tech); font-size: 9.5px; font-weight: 700; padding: 1px 4px;
+    background: rgba(12,14,12,0.85); border: 1px solid rgba(var(--accent-rgb),0.55); color: var(--accent);
+  }
+  .wtag.aps { border-color: rgba(53,212,154,0.7); color: var(--aps); }
+  .wcard-foot {
+    background: #171a17; border-top: 1px solid #2b2f2b; padding: 4px 7px 5px;
+    display: flex; flex-direction: column; gap: 1px; min-height: 36px; justify-content: center;
+  }
+  .wcard-tr { font-family: var(--font-mono); font-size: 10px; color: #7ec8e3; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wcard-name { font-family: var(--font-disp); font-size: 11.5px; font-weight: 700; color: var(--txt); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* =========================================================
+     ANALYTICS & OPENER SKETCHPAD (P1-2 & P2-1 UPGRADED)
+     ========================================================= */
+  .analytics-grid { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 14px; align-items: start; }
+  .acard { background: var(--bg-panel); border: 1px solid var(--line1); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .acard-title { font-family: var(--font-disp); font-size: 14px; font-weight: 700; color: var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line1); padding-bottom: 7px; }
+  .diag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 8px; }
+  .diag-item { background: var(--bg-base); border: 1px solid var(--line1); border-left: 3px solid var(--ok); padding: 8px 10px; }
+  .diag-item.warn { border-left-color: var(--warn); }
+  .diag-item.bad { border-left-color: var(--err); }
+  .diag-item.exempt { border-left-color: var(--line2); opacity: 0.85; }
+  .diag-top { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; gap: 6px; }
+  .diag-desc { font-size: 11px; color: var(--txt2); margin-top: 3px; }
+  .bar-list { display: flex; flex-direction: column; gap: 6px; }
+  .bl-row { display: grid; grid-template-columns: 82px minmax(0, 1fr) 98px; gap: 8px; align-items: center; font-family: var(--font-mono); font-size: 11.5px; }
+  .bl-track { height: 10px; background: var(--bg-base); border: 1px solid var(--line1); overflow: hidden; }
+  .bl-fill { height: 100%; }
+  .opener-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
+    padding: 6px 8px; background: var(--bg-base); border: 1px solid var(--line1);
+  }
+  .opener-row.picked { border-color: rgba(var(--accent-rgb), 0.6); background: rgba(var(--accent-rgb), 0.05); }
+  .stepper { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); }
+  .budget-inp {
+    width: 70px; background: var(--bg-base); border: 1px solid var(--line2); color: var(--accent);
+    font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; padding: 3px 6px; text-align: right;
+  }
+  .budget-inp:focus { outline: none; border-color: var(--accent); }
+
+  /* MODALS & DRAWERS */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); z-index: 100;
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--bg-panel); border: 1px solid var(--accent); width: min(680px, 100%);
+    max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.85);
+  }
+  .modal.wide { width: min(940px, 100%); }
+  .modal-head {
+    padding: 10px 14px; background: #131513; border-bottom: 1px solid var(--line1);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .modal-title { font-family: var(--font-disp); font-size: 15px; font-weight: 700; color: var(--accent); }
+  .modal-body { padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .modal-foot { padding: 10px 14px; background: #131513; border-top: 1px solid var(--line1); display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+  .poster-preview-box { background: #0b0c0b; border: 1px solid var(--line2); padding: 8px; max-height: 360px; overflow: auto; text-align: center; }
+  .poster-preview-box img { max-width: 100%; height: auto; display: block; margin: 0 auto; border: 1px solid #2a2d29; }
+
+  .dropzone {
+    padding: 24px 18px; border: 1.5px dashed var(--line2); background: var(--bg-base);
+    text-align: center; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    transition: border-color .14s, background .14s;
+  }
+  .dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.06); }
+
+  .tr-opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+  .tr-opt {
+    background: var(--bg-base); border: 1px solid var(--line2); padding: 9px 10px; cursor: pointer;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .tr-opt:hover { border-color: var(--accent); }
+  .tr-opt.active { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
+
+  .div-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; max-height: 46vh; overflow-y: auto; }
+  .div-opt {
+    background: var(--bg-base); border: 1px solid var(--line1); padding: 9px 10px; cursor: pointer;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .div-opt.nato { border-left: 3px solid var(--nato); }
+  .div-opt.pact { border-left: 3px solid var(--pact); }
+  .div-opt:hover { border-color: var(--accent); }
+  .div-opt.active { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.1); }
+
+  .textarea {
+    width: 100%; min-height: 76px; background: var(--bg-base); border: 1px solid var(--line2); color: var(--accent);
+    font-family: var(--font-mono); font-size: 12px; padding: 8px 10px; resize: vertical;
+  }
+  .textarea:focus { outline: none; border-color: var(--accent); }
+
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(410px, 92vw); z-index: 95;
+    background: #151815; border-left: 2px solid var(--accent); box-shadow: -16px 0 44px rgba(0,0,0,0.8);
+    transform: translateX(102%); transition: transform .18s ease; display: flex; flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+
+  .toast {
+    position: fixed; right: 18px; bottom: 18px; z-index: 140;
+    background: var(--accent); color: var(--ink); font-weight: 700; font-size: 12px; padding: 7px 14px;
+    opacity: 0; pointer-events: none; transition: opacity .16s; box-shadow: 0 8px 24px rgba(0,0,0,0.7);
+  }
+  .toast.error { background: var(--err); color: #fff; }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 1020px) {
+    .studio-split, .hangar-split { grid-template-columns: 1fr; grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
+    .pane, .hangar-left, .hangar-right { min-height: auto; height: auto; overflow: visible; }
+    .pane-left, .hangar-left { border-right: none; border-bottom: 1px solid var(--line2); }
+    .pane-body, .hangar-list-body, .hangar-preview-body { overflow: visible; flex: 0 0 auto; }
+    .analytics-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 780px) {
+    .wlane, .wlane.compact { grid-template-columns: 1fr; }
+    .wlane-head { border-right: none; border-bottom: 1px solid var(--line1); }
+  }
+</style>
+</head>
+<body>
+<div class="watermark" aria-hidden="true"><span>WARNO</span></div>
+
+<div class="app-shell">
+  <header class="preview-bar" id="previewBar"></header>
+  <main class="main-stage" id="mainStage"></main>
+</div>
+
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal" id="modalBox"></div>
+</div>
+
+<aside class="drawer" id="peekDrawer"></aside>
+<input type="file" id="jsonFileInput" accept=".json" style="display:none">
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const IN_HOST = !!(window.chrome && window.chrome.webview);
+  if (IN_HOST) document.body.classList.add('in-host');
+
+  const CATS = [
+    { key: 'Logistic', short: 'LOG', zh: '后勤', en: 'LOG', color: '#4fbf5c' },
+    { key: 'Infantry', short: 'INF', zh: '步兵', en: 'INF', color: '#58a6ff' },
+    { key: 'Art',      short: 'ART', zh: '炮兵', en: 'ART', color: '#ffb700' },
+    { key: 'Tanks',    short: 'TNK', zh: '坦克', en: 'TNK', color: '#ff944d' },
+    { key: 'Recons',   short: 'REC', zh: '侦察', en: 'REC', color: '#b48eff' },
+    { key: 'DCA',      short: 'AA',  zh: '防空', en: 'AA',  color: '#35d49a' },
+    { key: 'Helis',    short: 'HEL', zh: '直升机', en: 'HEL', color: '#f075a5' },
+    { key: 'Planes',   short: 'AIR', zh: '空军', en: 'AIR', color: '#ff6b61' },
+  ];
+
+  const PACT_COUNTRIES = new Set(['SOV', 'DDR', 'RDA', 'POL', 'TCH', 'CZE', 'CUB', 'VEN', 'HON', 'ALB']);
+  const inferCoalition = (country, co) => (co === 'NATO' || co === 'PACT') ? co : (PACT_COUNTRIES.has(String(country || '').toUpperCase()) ? 'PACT' : 'NATO');
+
+  const SPEC_LABEL = {
+    _leader: { zh: '指挥', en: 'CMD' }, _sf: { zh: '特种', en: 'SF' }, _para: { zh: '空降/先遣', en: 'AIRBORNE' },
+    _choc: { zh: '突击', en: 'SHOCK' }, _resolute: { zh: '坚定', en: 'RESOLUTE' }, _era: { zh: '爆反', en: 'ERA' },
+    _smoke_launcher: { zh: '烟雾', en: 'SMOKE' }, _amphibie: { zh: '两栖', en: 'AMPHIB' }, _gsr: { zh: '地监雷达', en: 'GSR' },
+    _electronic_warfare: { zh: '电子战', en: 'EW' }, _cbr: { zh: '反炮兵雷达', en: 'CBR' }, _mp: { zh: '军警', en: 'MP' },
+    _ifv: { zh: '步战协同', en: 'IFV' }, _sniper: { zh: '狙击', en: 'SNIPER' }, _fob: { zh: '前线基地', en: 'FOB' },
+    _falseflag: { zh: '假旗', en: 'FALSE FLAG' }, _mountaineer: { zh: '山地', en: 'MTN' }, _reservist: { zh: '预备役', en: 'RESV' },
+  };
+
+  // Game-mode presets for Tactical Risk Advisor (P1-2: advisory thresholds, never absolute scores)
+  const RISK_MODES = {
+    '1v1':  { zh: '1v1 均势', en: '1v1 Balanced', sup: 3, cv: 3, aaH: 1, aaA: 1, heavyAt: 4, recon: 6, fd: 1 },
+    'team': { zh: '2v2–4v4 团队', en: '2v2–4v4 Team', sup: 4, cv: 2, aaH: 1, aaA: 1, heavyAt: 5, recon: 5, fd: 1 },
+    '10v10':{ zh: '10v10 大战', en: '10v10 Tactical', sup: 6, cv: 2, aaH: 2, aaA: 2, heavyAt: 6, recon: 4, fd: 0 },
+  };
+
+  let _uidSeq = 1;
+  const makeCardUid = () => 'c_' + (_uidSeq++) + '_' + Math.random().toString(36).slice(2, 6);
+
+  // =========================================================================
+  // RUNTIME DATA STORE (FED BY C# HOST VIA WebMessage, WITH STANDALONE MOCK)
+  // =========================================================================
+  const state = {
+    lang: 'zh',
+    theme: 'yellow',
+    version: '',
+    sourceLabel: '',
+    errorBanner: '',
+    divisions: [],          // [{ id, descriptor, zh, en, country, co, maxAP, slotCounts: { Logistic:6,... } }]
+    divisionDataCache: {},  // divId -> { div, slots: { Logistic: { costs:[], pool:[] } }, units: { unitId: {...} } }
+    savedDecks: [],         // [{ id, path, name, divId, divZh, divEn, country, co, updatedAt, usedAP, maxAP, totalCP, totalCards, cards:[...] }]
+    selectedHangarId: null,
+    hangarSearch: '',
+    hangarCo: 'ALL',
+
+    view: 'hangar',         // 'hangar' | 'studio'
+    studioTab: 'edit',      // 'edit' | 'wall' | 'analytics'
+
+    // Active editing deck
+    deckId: null,
+    deckPath: null,
+    deckName: '',
+    divId: null,
+    cards: [],              // [{ uid, cat, unitId, vet, transportId, qty }]
+    dirty: false,
+    undoStack: [],
+    loadingDiv: false,
+
+    // Studio filters & sync
+    activeCat: 'ALL',
+    rosterFocusOnly: false,
+    pendingScrollCat: null,
+    poolSearch: '',
+    poolTrait: 'ALL',
+    poolSort: 'priceAsc',
+    poolVetPref: {},
+    expandedRosterCats: new Set(),
+
+    // Analytics & Opener (P1-2 + P2-1)
+    riskMode: '1v1',
+    openerPlanIdx: 0,
+    openerPlans: [
+      { name: '方案 A', nameEn: 'Plan A', budget: 1500, picks: {} },
+      { name: '方案 B', nameEn: 'Plan B', budget: 1500, picks: {} },
+      { name: '方案 C', nameEn: 'Plan C', budget: 2000, picks: {} },
+    ],
+
+    // Quick-peek & modal async state
+    peekUnitId: null,
+    pendingSaveAction: null,
+    lastEncodedCode: '',
+    lastEncodedError: '',
+    lastDecodedPreview: null,
+  };
+
+  // IME composition guard (P1-3)
+  let imeComposing = false;
+
+  const L = (zh, en) => state.lang === 'en' ? en : zh;
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  function postHost(msg) {
+    if (IN_HOST) {
+      try { window.chrome.webview.postMessage(msg); } catch (_) {}
+    }
+  }
+
+  function showToast(msg, isError = false) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (isError ? ' error' : '');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), isError ? 3400 : 2300);
+  }
+
+  function notifyDirty() {
+    postHost({
+      type: 'dirtyChanged',
+      dirty: !!state.dirty,
+      view: state.view,
+      studioTab: state.studioTab,
+      deckName: state.deckName || '',
+      divId: state.divId || '',
+      cardCount: state.cards.length,
+      draft: state.view === 'studio' ? {
+        view: state.view,
+        studioTab: state.studioTab,
+        deckId: state.deckId,
+        deckPath: state.deckPath,
+        deckName: state.deckName,
+        divId: state.divId,
+        dirty: !!state.dirty,
+        cards: state.cards,
+        serialized: serializeDeckPayload(),
+      } : null,
+    });
+  }
+
+  function getDivMeta(divId = state.divId) {
+    return state.divisions.find(d => d.id === divId || d.descriptor === divId) || state.divisions[0] || null;
+  }
+
+  function getDivBundle(divId = state.divId) {
+    return (divId && state.divisionDataCache[divId]) || null;
+  }
+
+  function getUnitObj(unitId, divId = state.divId) {
+    const bundle = getDivBundle(divId);
+    if (bundle && bundle.units && bundle.units[unitId]) return bundle.units[unitId];
+    for (const b of Object.values(state.divisionDataCache)) {
+      if (b && b.units && b.units[unitId]) return b.units[unitId];
+    }
+    return null;
+  }
+
+  function getRule(divId, cat, unitId) {
+    const bundle = getDivBundle(divId);
+    if (!bundle || !bundle.slots || !bundle.slots[cat]) return null;
+    return (bundle.slots[cat].pool || []).find(p => p.id === unitId) || null;
+  }
+
+  function calcDeckStats(divId, cards) {
+    const meta = getDivMeta(divId);
+    const bundle = getDivBundle(divId);
+    const maxAP = (meta && meta.maxAP) || 50;
+    let usedAP = 0, totalCP = 0, totalUnits = 0;
+    const byCat = {};
+    for (const c of CATS) {
+      const costs = (bundle && bundle.slots && bundle.slots[c.key] && bundle.slots[c.key].costs) || [];
+      byCat[c.key] = { cards: [], ap: 0, cp: 0, units: 0, costs };
+    }
+    for (const card of (cards || [])) {
+      const bucket = byCat[card.cat];
+      if (!bucket) continue;
+      const idx = bucket.cards.length;
+      const slotCost = idx < bucket.costs.length ? bucket.costs[idx] : (card.slotCost != null ? card.slotCost : 1);
+      const u = getUnitObj(card.unitId, divId);
+      const tu = card.transportId ? getUnitObj(card.transportId, divId) : null;
+      const rule = getRule(divId, card.cat, card.unitId);
+      const qty = (rule && rule.q && rule.q[card.vet] > 0) ? rule.q[card.vet] : (card.qty || 1);
+      const unitP = u ? u.price : (card.unitPrice || 0);
+      const trP = tu ? tu.price : (card.transportPrice || 0);
+      const cardCP = (unitP + trP) * qty;
+      bucket.cards.push({
+        ...card,
+        unitName: u ? u.name : (card.unitName || card.unitId),
+        transportName: tu ? tu.name : (card.transportName || null),
+        qty, slotCost, unitP, trP, cardCP,
+      });
+      bucket.ap += slotCost;
+      bucket.cp += cardCP;
+      bucket.units += qty;
+      usedAP += slotCost;
+      totalCP += cardCP;
+      totalUnits += qty;
+    }
+    return { usedAP, maxAP, remainAP: maxAP - usedAP, totalCP, totalUnits, totalCards: (cards || []).length, byCat };
+  }
+
+  function countUnitPacks(unitId) { return state.cards.filter(c => c.unitId === unitId).length; }
+  function nextSlotCost(divId, cat, curCount) {
+    const bundle = getDivBundle(divId);
+    const arr = (bundle && bundle.slots && bundle.slots[cat] && bundle.slots[cat].costs) || [];
+    return curCount < arr.length ? arr[curCount] : null;
+  }
+
+  // P1-1: Clamp opener picks across ALL 3 plans whenever card quantities change or cards are removed
+  function clampOpenerPicks() {
+    const cardMap = {};
+    for (const c of state.cards) {
+      const rule = getRule(state.divId, c.cat, c.unitId);
+      const maxQ = (rule && rule.q && rule.q[c.vet] > 0) ? rule.q[c.vet] : (c.qty || 1);
+      c.qty = maxQ;
+      cardMap[c.uid] = maxQ;
+    }
+    for (const plan of state.openerPlans) {
+      for (const uid of Object.keys(plan.picks)) {
+        if (!(uid in cardMap)) { delete plan.picks[uid]; continue; }
+        const clamped = Math.min(plan.picks[uid], cardMap[uid]);
+        if (clamped <= 0) delete plan.picks[uid]; else plan.picks[uid] = clamped;
+      }
+    }
+  }
+
+  // =========================================================================
+  // ALL 24 WARNO COUNTRY SVG FLAGS + CANVAS VECTOR FLAGS (100% OFFLINE)
+  // =========================================================================
+  function flagSvg(code) {
+    switch (String(code || '').toUpperCase()) {
+      case 'SOV': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#C8102E"/><polygon points="4.5,1.8 5,3.2 6.4,3.2 5.3,4 5.7,5.4 4.5,4.6 3.3,5.4 3.7,4 2.6,3.2 4,3.2" fill="#FFD700"/></svg>`;
+      case 'US':  return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#F5F5F0"/><rect y="0" width="18" height="1.7" fill="#B22234"/><rect y="3.4" width="18" height="1.7" fill="#B22234"/><rect y="6.8" width="18" height="1.7" fill="#B22234"/><rect y="10.2" width="18" height="1.8" fill="#B22234"/><rect width="8" height="6.8" fill="#3C3B6E"/><circle cx="2.2" cy="2" r="0.6" fill="#F5F5F0"/><circle cx="4.5" cy="2" r="0.6" fill="#F5F5F0"/><circle cx="6.5" cy="2" r="0.6" fill="#F5F5F0"/><circle cx="3.3" cy="3.6" r="0.6" fill="#F5F5F0"/><circle cx="5.5" cy="3.6" r="0.6" fill="#F5F5F0"/><circle cx="2.2" cy="5.2" r="0.6" fill="#F5F5F0"/><circle cx="4.5" cy="5.2" r="0.6" fill="#F5F5F0"/><circle cx="6.5" cy="5.2" r="0.6" fill="#F5F5F0"/></svg>`;
+      case 'RFA': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#181818"/><rect y="4" width="18" height="4" fill="#CC2229"/><rect y="8" width="18" height="4" fill="#FFCE00"/></svg>`;
+      case 'DDR': case 'RDA': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#181818"/><rect y="4" width="18" height="4" fill="#CC2229"/><rect y="8" width="18" height="4" fill="#FFCE00"/><circle cx="9" cy="6" r="2.2" fill="none" stroke="#FFCE00" stroke-width="0.9"/><circle cx="9" cy="6" r="0.8" fill="#FFCE00"/></svg>`;
+      case 'UK':  return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#012169"/><path d="M0 0 L18 12 M18 0 L0 12" stroke="#F5F5F0" stroke-width="2.2"/><path d="M0 0 L18 12 M18 0 L0 12" stroke="#C8102E" stroke-width="1"/><path d="M9 0 V12 M0 6 H18" stroke="#F5F5F0" stroke-width="3.2"/><path d="M9 0 V12 M0 6 H18" stroke="#C8102E" stroke-width="1.8"/></svg>`;
+      case 'FR':  return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="6" height="12" fill="#002395"/><rect x="6" width="6" height="12" fill="#F5F5F0"/><rect x="12" width="6" height="12" fill="#ED2939"/></svg>`;
+      case 'POL': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="6" fill="#F5F5F0"/><rect y="6" width="18" height="6" fill="#DC143C"/></svg>`;
+      case 'TCH': case 'CZE': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="6" fill="#F5F5F0"/><rect y="6" width="18" height="6" fill="#D7141A"/><polygon points="0,0 8.5,6 0,12" fill="#11457E"/></svg>`;
+      case 'CUB': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#002A8F"/><rect y="2.4" width="18" height="2.4" fill="#F5F5F0"/><rect y="7.2" width="18" height="2.4" fill="#F5F5F0"/><polygon points="0,0 8.2,6 0,12" fill="#CF142B"/><polygon points="2.8,4.3 3.2,5.5 4.4,5.5 3.4,6.2 3.8,7.4 2.8,6.7 1.8,7.4 2.2,6.2 1.2,5.5 2.4,5.5" fill="#F5F5F0"/></svg>`;
+      case 'BEL': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="6" height="12" fill="#181818"/><rect x="6" width="6" height="12" fill="#FDDA24"/><rect x="12" width="6" height="12" fill="#EF3340"/></svg>`;
+      case 'ESP': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="3" fill="#AA151B"/><rect y="3" width="18" height="6" fill="#F1BF00"/><rect y="9" width="18" height="3" fill="#AA151B"/><rect x="4" y="4.5" width="2.4" height="3" fill="#AA151B"/></svg>`;
+      case 'NL':  return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#AE1C28"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#21468B"/></svg>`;
+      case 'VEN': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#FCE300"/><rect y="4" width="18" height="4" fill="#003893"/><rect y="8" width="18" height="4" fill="#CF142B"/><circle cx="7" cy="6.4" r="0.5" fill="#F5F5F0"/><circle cx="9" cy="5.6" r="0.5" fill="#F5F5F0"/><circle cx="11" cy="6.4" r="0.5" fill="#F5F5F0"/></svg>`;
+      case 'DK': case 'DEN': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#C60C30"/><rect x="5" width="2.2" height="12" fill="#F5F5F0"/><rect y="4.9" width="18" height="2.2" fill="#F5F5F0"/></svg>`;
+      case 'CAN': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#F5F5F0"/><rect width="4.5" height="12" fill="#D80621"/><rect x="13.5" width="4.5" height="12" fill="#D80621"/><polygon points="9,2.8 9.8,5 11.4,4.8 10.2,6.4 11,7.6 9.3,7.3 9.3,9.2 8.7,9.2 8.7,7.3 7,7.6 7.8,6.4 6.6,4.8 8.2,5" fill="#D80621"/></svg>`;
+      case 'BRZ': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#009C3B"/><polygon points="9,1.5 16,6 9,10.5 2,6" fill="#FFDF00"/><circle cx="9" cy="6" r="2.3" fill="#002776"/><path d="M6.9 5.5 Q9 6.6 11.1 5.9" fill="none" stroke="#F5F5F0" stroke-width="0.6"/></svg>`;
+      case 'COL': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="6" fill="#FCD116"/><rect y="6" width="18" height="3" fill="#003893"/><rect y="9" width="18" height="3" fill="#CE1126"/></svg>`;
+      case 'LUX': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#EF3340"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#00A3E0"/></svg>`;
+      case 'SWI': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#D52B1E"/><rect x="7.7" y="2.5" width="2.6" height="7" fill="#F5F5F0"/><rect x="5.5" y="4.7" width="7" height="2.6" fill="#F5F5F0"/></svg>`;
+      case 'OST': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#ED2939"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#ED2939"/></svg>`;
+      case 'HON': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#CD2A3E"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#436F4D"/></svg>`;
+      case 'ITA': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="6" height="12" fill="#009246"/><rect x="6" width="6" height="12" fill="#F5F5F0"/><rect x="12" width="6" height="12" fill="#CE2B37"/></svg>`;
+      case 'ALB': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#DA291C"/><path d="M9 3 L7.4 4.2 L6 3.8 L6.6 5.8 L5.6 6.8 L7.4 7.2 L7.8 9 L9 8 L10.2 9 L10.6 7.2 L12.4 6.8 L11.4 5.8 L12 3.8 L10.6 4.2 Z" fill="#181818"/></svg>`;
+      case 'CYP': return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#F5F5F0"/><path d="M5.5 6.8 Q8 4.2 12.6 3.8 Q11.5 6.4 9.2 7.2 Q6.8 7.6 5.5 6.8 Z" fill="#D57800"/></svg>`;
+      default:    return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#2c2f2b" stroke="#6a6e68" stroke-width="1"/></svg>`;
+    }
+  }
+
+  function catGlyphSvg(catKey) {
+    switch (catKey) {
+      case 'Logistic': return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="7" width="13" height="9"/><path d="M15 10h4l3 3v3h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/></svg>`;
+      case 'Infantry': return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="5" width="18" height="14"/><line x1="3" y1="5" x2="21" y2="19"/><line x1="21" y1="5" x2="3" y2="19"/></svg>`;
+      case 'Art':      return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>`;
+      case 'Tanks':    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="13" width="18" height="5" rx="2.5"/><path d="M6 13l2-4h6l2 4"/><line x1="14" y1="10" x2="22" y2="10"/></svg>`;
+      case 'Recons':   return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="5" width="18" height="14"/><line x1="3" y1="19" x2="21" y2="5"/></svg>`;
+      case 'DCA':      return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 18c2-5 14-5 16 0"/><line x1="12" y1="14" x2="12" y2="5"/><polyline points="8,8 12,4 16,8"/></svg>`;
+      case 'Helis':    return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><line x1="3" y1="7" x2="21" y2="7"/><line x1="12" y1="7" x2="12" y2="11"/><path d="M7 11h9l3 3h-12z"/><line x1="5" y1="17" x2="19" y2="17"/></svg>`;
+      case 'Planes':   return `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 3l2 6 7 3v2l-7-1v5l3 2v1l-5-1-5 1v-1l3-2v-5l-7 1v-2l7-3z"/></svg>`;
+      default: return '';
+    }
+  }
+
+  // =========================================================================
+  // MUTATIONS, AUTO-SORT, UNDO & P0-2 UNSAVED GUARD
+  // =========================================================================
+  function pushUndo() {
+    state.undoStack.push(JSON.stringify(state.cards));
+    if (state.undoStack.length > 30) state.undoStack.shift();
+  }
+
+  function undoDeck() {
+    if (!state.undoStack.length) return;
+    state.cards = JSON.parse(state.undoStack.pop());
+    clampOpenerPicks();
+    state.dirty = true;
+    notifyDirty();
+    showToast(L('已撤销上一步操作', 'Undid last action'));
+    render();
+  }
+
+  function autoSortDeck() {
+    if (state.cards.length < 2) return;
+    const before = state.cards.map(c => c.uid).join(',');
+    const catRank = {};
+    CATS.forEach((c, i) => { catRank[c.key] = i; });
+    const cardTotalPrice = (c) => {
+      const u = getUnitObj(c.unitId);
+      const tu = c.transportId ? getUnitObj(c.transportId) : null;
+      return (u ? u.price : 0) + (tu ? tu.price : 0);
+    };
+    const sorted = state.cards.slice().sort((a, b) => {
+      const cr = (catRank[a.cat] ?? 99) - (catRank[b.cat] ?? 99);
+      if (cr !== 0) return cr;
+      const pr = cardTotalPrice(a) - cardTotalPrice(b);
+      if (pr !== 0) return pr;
+      const vr = (a.vet | 0) - (b.vet | 0);
+      if (vr !== 0) return vr;
+      const ua = getUnitObj(a.unitId)?.name || a.unitId;
+      const ub = getUnitObj(b.unitId)?.name || b.unitId;
+      const nr = ua.localeCompare(ub);
+      if (nr !== 0) return nr;
+      const ta = a.transportId ? (getUnitObj(a.transportId)?.name || a.transportId) : '';
+      const tb = b.transportId ? (getUnitObj(b.transportId)?.name || b.transportId) : '';
+      return ta.localeCompare(tb);
+    });
+    if (before === sorted.map(c => c.uid).join(',')) {
+      showToast(L('当前卡组已按「总价低→高 · 老练度低→高」排齐', 'Already sorted by total cost & vet'));
+      return;
+    }
+    pushUndo();
+    state.cards = sorted;
+    state.dirty = true;
+    notifyDirty();
+    showToast(L('已自动整理卡组（总价低→高 · 同价老练度低→高，可撤销）', 'Auto-sorted deck (undoable)'));
+    render();
+  }
+
+  function addCardDirect(cat, unitId, vet, transportId) {
+    const rule = getRule(state.divId, cat, unitId);
+    if (!rule) return;
+    const mpKnown = rule.mpKnown !== false && rule.mp > 0;
+    if (mpKnown && countUnitPacks(unitId) >= rule.mp) {
+      showToast(L('该单位已达到最大可带卡数上限', 'Max card pack limit reached'), true);
+      return;
+    }
+    const stats = calcDeckStats(state.divId, state.cards);
+    const cost = nextSlotCost(state.divId, cat, stats.byCat[cat].cards.length);
+    if (cost == null) { showToast(L('该栏位卡槽已满', 'Category slots full'), true); return; }
+    if (stats.usedAP + cost > stats.maxAP) {
+      showToast(L(`激活点不足（需要 ${cost} AP，仅剩 ${stats.remainAP} AP）`, `Not enough AP (need ${cost}, left ${stats.remainAP})`), true);
+      return;
+    }
+    let safeVet = vet;
+    if (!rule.q[safeVet] || rule.q[safeVet] <= 0) safeVet = Math.max(0, rule.q.findIndex(x => x > 0));
+    pushUndo();
+    state.cards.push({ uid: makeCardUid(), cat, unitId, vet: safeVet, transportId: transportId || null, qty: rule.q[safeVet] || 1 });
+    state.dirty = true;
+    state.expandedRosterCats.add(cat);
+    notifyDirty();
+    const u = getUnitObj(unitId), tu = transportId ? getUnitObj(transportId) : null;
+    showToast(`+ ${u ? u.name : unitId}${tu ? ' (' + tu.name + ')' : ''} [${safeVet}★ ×${rule.q[safeVet] || 1}]`);
+    render();
+  }
+
+  function removeCard(uid) {
+    pushUndo();
+    state.cards = state.cards.filter(c => c.uid !== uid);
+    clampOpenerPicks();
+    state.dirty = true;
+    notifyDirty();
+    render();
+  }
+
+  function changeCardVet(uid, vet) {
+    const c = state.cards.find(x => x.uid === uid);
+    if (!c || c.vet === vet) return;
+    const rule = getRule(state.divId, c.cat, c.unitId);
+    if (!rule || !rule.q[vet] || rule.q[vet] <= 0) return;
+    pushUndo();
+    c.vet = vet;
+    c.qty = rule.q[vet];
+    clampOpenerPicks();
+    state.dirty = true;
+    notifyDirty();
+    render();
+  }
+
+  function serializeDeckPayload(deckObj) {
+    const target = deckObj || { id: state.deckId, path: state.deckPath, name: state.deckName, divId: state.divId, cards: state.cards };
+    const meta = getDivMeta(target.divId);
+    return {
+      id: target.id || null,
+      path: target.path || null,
+      name: (target.name || '').trim() || (meta ? L(meta.zh + ' 卡组', meta.en + ' Deck') : 'Deck'),
+      division: target.divId,
+      divisionName: meta ? meta.zh : target.divId,
+      cards: (target.cards || []).map(c => {
+        const u = getUnitObj(c.unitId, target.divId);
+        const tu = c.transportId ? getUnitObj(c.transportId, target.divId) : null;
+        return {
+          slot: c.cat,
+          unitId: c.unitId,
+          unit: u ? u.name : (c.unitName || c.unitId),
+          vet: c.vet | 0,
+          transportId: c.transportId || null,
+          transport: tu ? tu.name : (c.transportName || null),
+          unitPrice: u ? u.price : (c.unitPrice || 0),
+          transportPrice: tu ? tu.price : (c.transportPrice || 0),
+        };
+      }),
+    };
+  }
+
+  function saveCurrentDeck(afterSavedCb = null) {
+    if (!state.cards.length) {
+      showToast(L('空卡组无法保存（请至少添加 1 张卡片）', 'Cannot save an empty deck (add at least 1 card)'), true);
+      return false;
+    }
+    const payload = serializeDeckPayload();
+    state.deckName = payload.name;
+    if (IN_HOST) {
+      state.pendingSaveAction = afterSavedCb;
+      postHost({ type: 'saveDeck', deck: payload });
+      return true;
+    }
+    // Standalone browser local fallback
+    const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const st = calcDeckStats(state.divId, state.cards);
+    const meta = getDivMeta(state.divId);
+    const rec = {
+      id: state.deckId || ('deck_' + Date.now()),
+      path: null,
+      name: payload.name,
+      divId: state.divId,
+      divZh: meta?.zh || state.divId,
+      divEn: meta?.en || state.divId,
+      country: meta?.country || '',
+      co: inferCoalition(meta?.country, meta?.co),
+      updatedAt: now,
+      usedAP: st.usedAP, maxAP: st.maxAP, totalCP: st.totalCP, totalCards: st.totalCards,
+      cards: JSON.parse(JSON.stringify(state.cards)),
+    };
+    const idx = state.savedDecks.findIndex(d => d.id === rec.id);
+    if (idx >= 0) state.savedDecks[idx] = rec; else state.savedDecks.unshift(rec);
+    state.deckId = rec.id;
+    state.selectedHangarId = rec.id;
+    state.dirty = false;
+    notifyDirty();
+    showToast(L('已保存到本地卡组库：', 'Saved deck: ') + rec.name);
+    render();
+    if (afterSavedCb) afterSavedCb();
+    return true;
+  }
+
+  // P0-2: Guarded navigation whenever unsaved changes exist
+  function guardUnsaved(nextFn) {
+    if (!state.dirty || state.view !== 'studio') { nextFn(); return; }
+    openModal(`
+      <div class="modal-head">
+        <span class="modal-title">⚠ ${L('当前卡组有未保存修改', 'Unsaved Deck Changes')}</span>
+        <button class="btn sm" id="mClose" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:13px;color:var(--txt);">${L('卡组「' + esc(state.deckName || '未命名') + '」存在尚未保存的编成改动。离开前是否先保存？', 'Deck "' + esc(state.deckName || 'Untitled') + '" has unsaved changes. Save before continuing?')}</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="mCancel" type="button">${L('取消', 'Cancel')}</button>
+        <button class="btn danger" id="mDiscard" type="button">${L('放弃修改', 'Discard Changes')}</button>
+        <button class="btn primary" id="mSaveGo" type="button">💾 ${L('保存并继续', 'Save & Continue')}</button>
+      </div>
+    `);
+    document.getElementById('mClose').onclick = closeModal;
+    document.getElementById('mCancel').onclick = closeModal;
+    document.getElementById('mDiscard').onclick = () => {
+      state.dirty = false;
+      notifyDirty();
+      closeModal();
+      nextFn();
+    };
+    document.getElementById('mSaveGo').onclick = () => {
+      closeModal();
+      saveCurrentDeck(() => nextFn());
+    };
+  }
+
+  function requestDivisionLoad(divId, onReady) {
+    if (getDivBundle(divId)) { if (onReady) onReady(); return; }
+    if (IN_HOST) {
+      state.loadingDiv = true;
+      state._onDivReady = onReady || null;
+      postHost({ type: 'loadDivision', divId });
+      render();
+    } else if (onReady) {
+      onReady();
+    }
+  }
+
+  function openDeckInStudio(deck) {
+    const enter = () => {
+      state.deckId = deck.id || null;
+      state.deckPath = deck.path || null;
+      state.deckName = deck.name || '';
+      state.divId = deck.divId;
+      state.cards = (deck.cards || []).map(c => ({
+        uid: c.uid || makeCardUid(),
+        cat: c.cat || c.slot,
+        unitId: c.unitId,
+        unitName: c.unitName || c.unit,
+        vet: c.vet | 0,
+        transportId: c.transportId || null,
+        transportName: c.transportName || c.transport || null,
+        qty: c.qty || 1,
+        unitPrice: c.unitPrice || 0,
+        transportPrice: c.transportPrice || 0,
+      }));
+      state.dirty = !!deck._dirtyOnOpen;
+      state.undoStack = [];
+      state.activeCat = 'ALL';
+      state.rosterFocusOnly = false;
+      state.studioTab = 'edit';
+      state.poolSearch = '';
+      state.poolTrait = 'ALL';
+      state.openerPlans.forEach(p => { p.picks = {}; });
+      state.expandedRosterCats = new Set(state.cards.map(c => c.cat));
+      state.view = 'studio';
+      clampOpenerPicks();
+      notifyDirty();
+      render();
+    };
+    requestDivisionLoad(deck.divId, enter);
+  }
+
+  // P0-1: Strict 5-way validation helper for offline / fallback JSON import
+  function strictValidateCards(divId, rawCards) {
+    const bundle = getDivBundle(divId);
+    const meta = getDivMeta(divId);
+    const maxAP = meta?.maxAP || 50;
+    const accepted = [];
+    const warnings = [];
+    const perCatCount = {};
+    const perUnitPack = {};
+    let usedAP = 0;
+
+    for (const c of (rawCards || [])) {
+      const cat = c.slot || c.cat;
+      const rule = getRule(divId, cat, c.unitId);
+      if (!rule) { warnings.push(L(`单位不在当前师团该栏位：${c.unitId || c.unit}`, `Unit not in division/slot: ${c.unitId || c.unit}`)); continue; }
+      const costs = (bundle?.slots?.[cat]?.costs) || [];
+      const curCat = perCatCount[cat] || 0;
+      if (curCat >= costs.length) { warnings.push(L(`${cat} 栏位已满，跳过 ${c.unit || c.unitId}`, `Slot ${cat} full, skipped ${c.unit || c.unitId}`)); continue; }
+      const slotCost = costs[curCat];
+      if (usedAP + slotCost > maxAP) { warnings.push(L(`超出 ${maxAP} AP 上限，跳过 ${c.unit || c.unitId}`, `Exceeds ${maxAP} AP, skipped ${c.unit || c.unitId}`)); continue; }
+      const usedP = perUnitPack[rule.id] || 0;
+      if (rule.mpKnown !== false && rule.mp > 0 && usedP >= rule.mp) { warnings.push(L(`超过单卡上限 (${rule.mp})，跳过 ${c.unit || c.unitId}`, `Exceeds maxPack (${rule.mp}), skipped`)); continue; }
+      let vet = Math.max(0, Math.min(3, c.vet | 0));
+      if (!rule.q[vet] || rule.q[vet] <= 0) {
+        const fixV = rule.q.findIndex(x => x > 0);
+        if (fixV < 0) { warnings.push(L(`无可用老练度：${rule.id}`, `No legal vet: ${rule.id}`)); continue; }
+        warnings.push(L(`${c.unit || rule.id} 老练度 ${vet}★ 非法，已修正为 ${fixV}★`, `Adjusted illegal vet ${vet}★ -> ${fixV}★`));
+        vet = fixV;
+      }
+      let trId = c.transportId || null;
+      if (trId && !(rule.tr || []).includes(trId)) {
+        warnings.push(L(`${c.unit || rule.id} 载具不合法，已回退默认载具`, `Illegal transport reset for ${c.unit || rule.id}`));
+        trId = rule.wot ? null : ((rule.tr && rule.tr[0]) || null);
+      } else if (!trId && !rule.wot && rule.tr && rule.tr.length > 0) {
+        trId = rule.tr[0];
+      }
+      perCatCount[cat] = curCat + 1;
+      perUnitPack[rule.id] = usedP + 1;
+      usedAP += slotCost;
+      accepted.push({ uid: makeCardUid(), cat, unitId: rule.id, vet, transportId: trId, qty: rule.q[vet] || 1 });
+    }
+    return { accepted, warnings };
+  }
+
+  // =========================================================================
+  // PURE OFFLINE 2x HIGH-DPI CANVAS DECK POSTER (.JPG) RENDERER
+  // =========================================================================
+  function drawCanvasFlag(ctx, code, x, y, w, h) {
+    const c = String(code || '').toUpperCase();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    if (c === 'BRZ') {
+      ctx.fillStyle = '#009C3B'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#FFDF00';
+      ctx.beginPath(); ctx.moveTo(x + w * 0.5, y + h * 0.12); ctx.lineTo(x + w * 0.89, y + h * 0.5); ctx.lineTo(x + w * 0.5, y + h * 0.88); ctx.lineTo(x + w * 0.11, y + h * 0.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#002776'; ctx.beginPath(); ctx.arc(x + w * 0.5, y + h * 0.5, h * 0.2, 0, Math.PI * 2); ctx.fill();
+    } else if (c === 'US') {
+      ctx.fillStyle = '#F5F5F0'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#B22234'; for (let i = 0; i < 7; i += 2) ctx.fillRect(x, y + (h / 7) * i, w, h / 7);
+      ctx.fillStyle = '#3C3B6E'; ctx.fillRect(x, y, w * 0.44, h * 0.57);
+    } else if (c === 'SOV') {
+      ctx.fillStyle = '#C8102E'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#FFD700'; ctx.fillRect(x + w * 0.18, y + h * 0.22, w * 0.14, h * 0.18);
+    } else if (c === 'NL' || c === 'LUX') {
+      ctx.fillStyle = c === 'NL' ? '#AE1C28' : '#EF3340'; ctx.fillRect(x, y, w, h / 3);
+      ctx.fillStyle = '#F5F5F0'; ctx.fillRect(x, y + h / 3, w, h / 3);
+      ctx.fillStyle = c === 'NL' ? '#21468B' : '#00A3E0'; ctx.fillRect(x, y + (h * 2) / 3, w, h / 3);
+    } else if (c === 'RFA' || c === 'DDR' || c === 'RDA') {
+      ctx.fillStyle = '#181818'; ctx.fillRect(x, y, w, h / 3);
+      ctx.fillStyle = '#CC2229'; ctx.fillRect(x, y + h / 3, w, h / 3);
+      ctx.fillStyle = '#FFCE00'; ctx.fillRect(x, y + (h * 2) / 3, w, h / 3);
+      if (c !== 'RFA') { ctx.strokeStyle = '#FFCE00'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x + w * 0.5, y + h * 0.5, h * 0.18, 0, Math.PI * 2); ctx.stroke(); }
+    } else if (c === 'FR' || c === 'BEL' || c === 'ITA') {
+      const cols = c === 'FR' ? ['#002395', '#F5F5F0', '#ED2939'] : (c === 'BEL' ? ['#181818', '#FDDA24', '#EF3340'] : ['#009246', '#F5F5F0', '#CE2B37']);
+      cols.forEach((col, i) => { ctx.fillStyle = col; ctx.fillRect(x + (w / 3) * i, y, w / 3 + 0.5, h); });
+    } else if (c === 'UK') {
+      ctx.fillStyle = '#012169'; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = '#F5F5F0'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.moveTo(x + w, y); ctx.lineTo(x, y + h); ctx.stroke();
+      ctx.fillStyle = '#F5F5F0'; ctx.fillRect(x + w * 0.41, y, w * 0.18, h); ctx.fillRect(x, y + h * 0.37, w, h * 0.26);
+      ctx.fillStyle = '#C8102E'; ctx.fillRect(x + w * 0.45, y, w * 0.1, h); ctx.fillRect(x, y + h * 0.42, w, h * 0.16);
+    } else if (c === 'POL') {
+      ctx.fillStyle = '#F5F5F0'; ctx.fillRect(x, y, w, h / 2); ctx.fillStyle = '#DC143C'; ctx.fillRect(x, y + h / 2, w, h / 2);
+    } else if (c === 'TCH' || c === 'CZE') {
+      ctx.fillStyle = '#F5F5F0'; ctx.fillRect(x, y, w, h / 2); ctx.fillStyle = '#D7141A'; ctx.fillRect(x, y + h / 2, w, h / 2);
+      ctx.fillStyle = '#11457E'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w * 0.48, y + h / 2); ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill();
+    } else if (c === 'ESP') {
+      ctx.fillStyle = '#AA151B'; ctx.fillRect(x, y, w, h * 0.25); ctx.fillStyle = '#F1BF00'; ctx.fillRect(x, y + h * 0.25, w, h * 0.5); ctx.fillStyle = '#AA151B'; ctx.fillRect(x, y + h * 0.75, w, h * 0.25);
+    } else if (c === 'CAN') {
+      ctx.fillStyle = '#F5F5F0'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#D80621'; ctx.fillRect(x, y, w * 0.25, h); ctx.fillRect(x + w * 0.75, y, w * 0.25, h);
+      ctx.fillRect(x + w * 0.42, y + h * 0.3, w * 0.16, h * 0.4);
+    } else if (c === 'CUB') {
+      ctx.fillStyle = '#002A8F'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#F5F5F0'; ctx.fillRect(x, y + h * 0.2, w, h * 0.2); ctx.fillRect(x, y + h * 0.6, w, h * 0.2);
+      ctx.fillStyle = '#CF142B'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w * 0.46, y + h / 2); ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill();
+    } else if (c === 'VEN' || c === 'COL') {
+      ctx.fillStyle = '#FCD116'; ctx.fillRect(x, y, w, c === 'COL' ? h * 0.5 : h / 3);
+      ctx.fillStyle = '#003893'; ctx.fillRect(x, y + (c === 'COL' ? h * 0.5 : h / 3), w, c === 'COL' ? h * 0.25 : h / 3);
+      ctx.fillStyle = '#CE1126'; ctx.fillRect(x, y + (c === 'COL' ? h * 0.75 : (h * 2) / 3), w, c === 'COL' ? h * 0.25 : h / 3);
+    } else if (c === 'DK' || c === 'DEN') {
+      ctx.fillStyle = '#C60C30'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#F5F5F0'; ctx.fillRect(x + w * 0.28, y, w * 0.12, h); ctx.fillRect(x, y + h * 0.41, w, h * 0.18);
+    } else {
+      ctx.fillStyle = '#2d312d'; ctx.fillRect(x, y, w, h);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.restore();
+  }
+
+  function truncateCanvasText(ctx, text, maxW) {
+    const s = String(text || '');
+    if (ctx.measureText(s).width <= maxW) return s;
+    let lo = 0, hi = s.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (ctx.measureText(s.slice(0, mid) + '…').width <= maxW) lo = mid; else hi = mid - 1;
+    }
+    return s.slice(0, Math.max(1, lo)) + '…';
+  }
+
+  const posterImgCache = new Map();
+  const posterImgPending = new Set();
+
+  function drawCoverImage(ctx, img, dx, dy, dw, dh) {
+    const iw = img.naturalWidth || img.width || 0;
+    const ih = img.naturalHeight || img.height || 0;
+    if (!iw || !ih) return;
+    const scale = Math.max(dw / iw, dh / ih);
+    const sw = dw / scale, sh = dh / scale;
+    const sx = (iw - sw) / 2, sy = (ih - sh) / 2;
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+
+  function cachePosterImage(unitId, srcUrl, onLoaded) {
+    if (!unitId || !srcUrl) return;
+    const cur = posterImgCache.get(unitId);
+    if (cur && cur.complete && cur.naturalWidth > 0) return;
+    const img = new Image();
+    if (!srcUrl.startsWith('data:')) img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      posterImgCache.set(unitId, img);
+      posterImgPending.delete(unitId);
+      if (typeof onLoaded === 'function') onLoaded();
+    };
+    img.onerror = () => {
+      posterImgPending.delete(unitId);
+    };
+    posterImgPending.add(unitId);
+    img.src = srcUrl;
+  }
+
+  function ensurePosterImages(deckObj) {
+    const cards = (deckObj && deckObj.cards) || [];
+    const needHost = [];
+    for (const c of cards) {
+      const uid = c.unitId;
+      if (!uid) continue;
+      const cached = posterImgCache.get(uid);
+      if (cached && cached.complete && cached.naturalWidth > 0) continue;
+      if (posterImgPending.has(uid)) continue;
+      if (IN_HOST) {
+        posterImgPending.add(uid);
+        needHost.push(uid);
+      } else {
+        const u = getUnitObj(uid, deckObj.divId);
+        if (!u || !u.cardImgUrl) continue;
+        cachePosterImage(uid, u.cardImgUrl, () => {
+          if (typeof state._refreshExportModal === 'function') state._refreshExportModal();
+        });
+      }
+    }
+    if (needHost.length > 0) {
+      postHost({ type: 'loadPosterIcons', unitIds: needHost });
+    }
+  }
+
+  function renderDeckPosterCanvas(deckObj, opts = {}) {
+    const includeCode = opts.includeCode !== false;
+    const deckCodeStr = opts.deckCode || '';
+    const meta = getDivMeta(deckObj.divId) || { zh: deckObj.divZh || deckObj.divId, en: deckObj.divEn || deckObj.divId, country: deckObj.country || '', co: deckObj.co || 'NATO', maxAP: 50 };
+    const stats = calcDeckStats(deckObj.divId, deckObj.cards || []);
+    const accent = state.theme === 'cyan' ? '#14d0d0' : '#fff500';
+    const fontDisp = '"Space Grotesk", "IBM Plex Sans SC", "Microsoft YaHei UI", sans-serif';
+    const fontMono = '"IBM Plex Mono", "IBM Plex Sans SC", "Consolas", monospace';
+    const fontUi   = '"Archivo", "IBM Plex Sans SC", "Microsoft YaHei UI", sans-serif';
+
+    const W = 1360, PAD = 22, HEADER_H = 104, LANE_HEAD_W = 148, CARDS_PER_ROW = 7, CARD_GAP = 8;
+    const CARD_W = Math.floor((W - PAD * 2 - LANE_HEAD_W - 18 - CARD_GAP * (CARDS_PER_ROW - 1)) / CARDS_PER_ROW);
+    const CARD_ART_H = 74, CARD_FOOT_H = 38, CARD_H = CARD_ART_H + CARD_FOOT_H, LANE_GAP = 8;
+
+    const activeLanes = [], emptyLanes = [];
+    for (const c of CATS) {
+      const b = stats.byCat[c.key];
+      if (b.cards.length > 0) {
+        const rows = Math.ceil(b.cards.length / CARDS_PER_ROW);
+        activeLanes.push({ cat: c, b, rows, h: rows * CARD_H + (rows - 1) * CARD_GAP + 16 });
+      } else {
+        emptyLanes.push({ cat: c, b });
+      }
+    }
+
+    const lanesTotalH = activeLanes.length ? activeLanes.reduce((s, x) => s + x.h, 0) + (activeLanes.length - 1) * LANE_GAP : 84;
+    const emptyRowH = emptyLanes.length ? 34 : 0;
+    const FOOTER_H = includeCode && deckCodeStr ? 72 : 42;
+    const H = PAD + HEADER_H + 12 + lanesTotalH + (emptyRowH ? 10 + emptyRowH : 0) + 12 + FOOTER_H + PAD;
+
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = W * scale; canvas.height = H * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = '#101110'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.025)'; ctx.lineWidth = 1;
+    for (let gx = 0; gx < W; gx += 40) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+    for (let gy = 0; gy < H; gy += 40) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+    ctx.strokeStyle = '#2f322e'; ctx.strokeRect(PAD - 1, PAD - 1, W - PAD * 2 + 2, H - PAD * 2 + 2);
+
+    let y = PAD;
+    ctx.fillStyle = '#151815'; ctx.fillRect(PAD, y, W - PAD * 2, HEADER_H);
+    ctx.fillStyle = accent; ctx.fillRect(PAD, y, W - PAD * 2, 3);
+
+    const co = inferCoalition(meta.country, meta.co);
+    drawCanvasFlag(ctx, meta.country, PAD + 18, y + 18, 36, 24);
+    ctx.fillStyle = '#f5f5f0'; ctx.font = '700 24px ' + fontDisp;
+    ctx.fillText(truncateCanvasText(ctx, deckObj.name || meta.zh, 660), PAD + 66, y + 38);
+    ctx.fillStyle = '#a8aca6'; ctx.font = '600 13px ' + fontUi;
+    ctx.fillText(truncateCanvasText(ctx, L(meta.zh + '  ·  ' + meta.en, meta.en + '  ·  ' + meta.zh), 620), PAD + 66, y + 60);
+
+    const coColor = co === 'NATO' ? '#58a6ff' : '#ff6b61';
+    ctx.fillStyle = co === 'NATO' ? 'rgba(88,166,255,0.16)' : 'rgba(255,107,97,0.16)';
+    ctx.strokeStyle = coColor; ctx.fillRect(PAD + 18, y + 48, 36, 16); ctx.strokeRect(PAD + 18.5, y + 48.5, 35, 15);
+    ctx.fillStyle = coColor; ctx.font = '700 10px ' + fontMono; ctx.fillText(co, PAD + 23, y + 59.5);
+
+    const rightX = W - PAD - 18;
+    ctx.textAlign = 'right';
+    ctx.fillStyle = stats.usedAP > stats.maxAP ? '#ff6b61' : accent;
+    ctx.font = '700 26px ' + fontDisp;
+    ctx.fillText(stats.usedAP + ' / ' + stats.maxAP + ' AP', rightX, y + 38);
+    ctx.fillStyle = '#c8ccc6'; ctx.font = '600 12.5px ' + fontMono;
+    ctx.fillText(stats.totalCP + ' CP  ·  ' + stats.totalCards + ' ' + L('卡', 'CARDS') + '  ·  ' + stats.totalUnits + ' ' + L('组单位', 'UNITS'), rightX, y + 59);
+    ctx.textAlign = 'left';
+
+    const barX = PAD + 18, barY = y + HEADER_H - 22, barW = W - PAD * 2 - 36, barH = 10;
+    ctx.fillStyle = '#0c0e0c'; ctx.fillRect(barX, barY, barW, barH);
+    ctx.strokeStyle = '#383c37'; ctx.strokeRect(barX + 0.5, barY + 0.5, barW - 1, barH - 1);
+    let segX = barX + 1;
+    for (const c of CATS) {
+      const b = stats.byCat[c.key];
+      if (!b.ap) continue;
+      const sw = Math.max(3, (b.ap / stats.maxAP) * (barW - 2));
+      ctx.fillStyle = c.color; ctx.fillRect(segX, barY + 1, sw - 1, barH - 2); segX += sw;
+    }
+
+    y += HEADER_H + 12;
+    if (!activeLanes.length) {
+      ctx.fillStyle = '#171917'; ctx.fillRect(PAD, y, W - PAD * 2, 84);
+      ctx.fillStyle = '#858983'; ctx.font = '600 15px ' + fontUi; ctx.textAlign = 'center';
+      ctx.fillText(L('空卡组（尚未添加单位）', 'Empty Deck'), W / 2, y + 48); ctx.textAlign = 'left';
+      y += 84;
+    } else {
+      for (const lane of activeLanes) {
+        const { cat, b, h } = lane;
+        ctx.fillStyle = '#161816'; ctx.fillRect(PAD, y, W - PAD * 2, h);
+        ctx.strokeStyle = '#2c302c'; ctx.strokeRect(PAD + 0.5, y + 0.5, W - PAD * 2 - 1, h - 1);
+        ctx.fillStyle = '#1b1e1b'; ctx.fillRect(PAD + 1, y + 1, LANE_HEAD_W - 1, h - 2);
+        ctx.fillStyle = cat.color; ctx.fillRect(PAD, y, 4, h);
+        ctx.strokeStyle = '#2c302c'; ctx.beginPath(); ctx.moveTo(PAD + LANE_HEAD_W + 0.5, y); ctx.lineTo(PAD + LANE_HEAD_W + 0.5, y + h); ctx.stroke();
+
+        const lx = PAD + 14, midY = y + Math.min(34, h / 2 - 10);
+        ctx.fillStyle = '#f5f5f0'; ctx.font = '700 15px ' + fontDisp; ctx.fillText(L(cat.zh, cat.en), lx, midY + 4);
+        ctx.fillStyle = '#858983'; ctx.font = '700 10.5px ' + fontMono; ctx.fillText(cat.short, PAD + LANE_HEAD_W - 34, midY + 4);
+        ctx.fillStyle = accent; ctx.font = '700 11.5px ' + fontMono; ctx.fillText(b.ap + ' AP  ·  ' + b.cards.length + '/' + (b.costs.length || b.cards.length), lx, midY + 23);
+        ctx.fillStyle = '#a8aca6'; ctx.font = '500 10.5px ' + fontMono; ctx.fillText(b.units + ' ' + L('组', 'u') + '  ·  ' + b.cp + ' CP', lx, midY + 40);
+        for (let pi = 0; pi < Math.min(10, b.costs.length); pi++) { ctx.fillStyle = pi < b.cards.length ? accent : '#2e322e'; ctx.fillRect(lx + pi * 11, midY + 48, 8, 4); }
+
+        const gridX = PAD + LANE_HEAD_W + 9, gridY = y + 8;
+        b.cards.forEach((card, idx) => {
+          const col = idx % CARDS_PER_ROW, row = Math.floor(idx / CARDS_PER_ROW);
+          const cx = gridX + col * (CARD_W + CARD_GAP), cy = gridY + row * (CARD_H + CARD_GAP);
+          const u = getUnitObj(card.unitId, deckObj.divId);
+          const totalP = card.unitP + card.trP;
+
+          ctx.fillStyle = '#121412'; ctx.fillRect(cx, cy, CARD_W, CARD_H);
+          ctx.strokeStyle = '#3f443e'; ctx.strokeRect(cx + 0.5, cy + 0.5, CARD_W - 1, CARD_H - 1);
+          ctx.fillStyle = cat.color; ctx.fillRect(cx, cy, CARD_W, 2.5);
+
+          const artImg = posterImgCache.get(card.unitId);
+          if (artImg && artImg.complete && artImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(cx + 1, cy + 2.5, CARD_W - 2, CARD_ART_H - 2.5);
+            ctx.clip();
+            drawCoverImage(ctx, artImg, cx + 1, cy + 2.5, CARD_W - 2, CARD_ART_H - 2.5);
+            const artGrad = ctx.createLinearGradient(cx, cy + 2.5, cx, cy + CARD_ART_H);
+            artGrad.addColorStop(0, 'rgba(12,14,12,0.58)');
+            artGrad.addColorStop(0.45, 'rgba(12,14,12,0.06)');
+            artGrad.addColorStop(1, 'rgba(12,14,12,0.78)');
+            ctx.fillStyle = artGrad;
+            ctx.fillRect(cx + 1, cy + 2.5, CARD_W - 2, CARD_ART_H - 2.5);
+            ctx.restore();
+          } else {
+            const grad = ctx.createLinearGradient(cx, cy + 2, cx, cy + CARD_ART_H);
+            grad.addColorStop(0, '#1c201c'); grad.addColorStop(0.5, '#131613'); grad.addColorStop(1, '#0d0f0d');
+            ctx.fillStyle = grad; ctx.fillRect(cx + 1, cy + 2.5, CARD_W - 2, CARD_ART_H - 2.5);
+            ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.font = '700 22px ' + fontDisp; ctx.textAlign = 'center';
+            ctx.fillText(cat.short, cx + CARD_W / 2, cy + 44); ctx.textAlign = 'left';
+          }
+
+          const vetStyle = [
+            { bg: 'rgba(14,16,14,0.88)', bd: '#454a44', fg: '#a8aca6' },
+            { bg: 'rgba(24,28,26,0.9)',  bd: '#9aa49f', fg: '#f5f5f0' },
+            { bg: 'rgba(46,33,8,0.92)',  bd: '#ffb700', fg: '#ffb700' },
+            { bg: 'rgba(58,48,4,0.94)',  bd: '#fff500', fg: '#fff500' },
+          ][card.vet] || { bg: '#141614', bd: '#454a44', fg: '#a8aca6' };
+          ctx.fillStyle = vetStyle.bg; ctx.strokeStyle = vetStyle.bd;
+          ctx.fillRect(cx + 6, cy + 7, 28, 16); ctx.strokeRect(cx + 6.5, cy + 7.5, 27, 15);
+          ctx.fillStyle = vetStyle.fg; ctx.font = '700 10.5px ' + fontMono; ctx.fillText(card.vet + '★', cx + 11, cy + 19);
+
+          const pTxt = String(totalP);
+          ctx.font = '700 14px ' + fontDisp; const pW = Math.max(30, ctx.measureText(pTxt).width + 12);
+          ctx.fillStyle = 'rgba(12,14,12,0.88)'; ctx.strokeStyle = state.theme === 'cyan' ? 'rgba(20,208,208,0.45)' : 'rgba(255,245,0,0.42)';
+          ctx.fillRect(cx + CARD_W - pW - 6, cy + 6, pW, 19); ctx.strokeRect(cx + CARD_W - pW - 5.5, cy + 6.5, pW - 1, 18);
+          ctx.fillStyle = accent; ctx.textAlign = 'right'; ctx.fillText(pTxt, cx + CARD_W - 11, cy + 20.5); ctx.textAlign = 'left';
+
+          const qTxt = '×' + card.qty;
+          ctx.font = '700 19px ' + fontDisp; const qW = ctx.measureText(qTxt).width + 10;
+          ctx.fillStyle = 'rgba(10,12,10,0.84)'; ctx.fillRect(cx + 6, cy + CARD_ART_H - 22, qW, 19);
+          ctx.fillStyle = '#4fbf5c'; ctx.fillText(qTxt, cx + 10, cy + CARD_ART_H - 6);
+
+          const tagTxt = (u?.specs || []).includes('_leader') ? 'CMD' : (u?.aps ? 'APS' : ((u?.specs || []).includes('_sf') ? 'SF' : ''));
+          if (tagTxt) {
+            ctx.font = '700 9.5px ' + fontMono; const tw = ctx.measureText(tagTxt).width + 8;
+            ctx.fillStyle = 'rgba(12,14,12,0.88)'; ctx.strokeStyle = tagTxt === 'APS' ? '#35d49a' : accent;
+            ctx.fillRect(cx + CARD_W - tw - 6, cy + CARD_ART_H - 18, tw, 14); ctx.strokeRect(cx + CARD_W - tw - 5.5, cy + CARD_ART_H - 17.5, tw - 1, 13);
+            ctx.fillStyle = tagTxt === 'APS' ? '#35d49a' : accent; ctx.fillText(tagTxt, cx + CARD_W - tw - 2, cy + CARD_ART_H - 8);
+          }
+
+          const fy = cy + CARD_ART_H;
+          ctx.fillStyle = '#181b18'; ctx.fillRect(cx + 1, fy, CARD_W - 2, CARD_FOOT_H - 1);
+          ctx.strokeStyle = '#2d312d'; ctx.beginPath(); ctx.moveTo(cx + 1, fy + 0.5); ctx.lineTo(cx + CARD_W - 1, fy + 0.5); ctx.stroke();
+          if (card.transportName) {
+            ctx.fillStyle = '#7ec8e3'; ctx.font = '600 9.5px ' + fontMono;
+            ctx.fillText(truncateCanvasText(ctx, card.transportName, CARD_W - 12), cx + 6, fy + 13);
+            ctx.fillStyle = '#f5f5f0'; ctx.font = '700 11.5px ' + fontDisp;
+            ctx.fillText(truncateCanvasText(ctx, card.unitName, CARD_W - 12), cx + 6, fy + 29);
+          } else {
+            ctx.fillStyle = '#f5f5f0'; ctx.font = '700 12px ' + fontDisp;
+            ctx.fillText(truncateCanvasText(ctx, card.unitName, CARD_W - 12), cx + 6, fy + 23);
+          }
+        });
+        y += h + LANE_GAP;
+      }
+      y -= LANE_GAP;
+    }
+
+    if (emptyRowH) {
+      y += 10;
+      ctx.fillStyle = '#141614'; ctx.fillRect(PAD, y, W - PAD * 2, emptyRowH);
+      ctx.strokeStyle = '#262926'; ctx.strokeRect(PAD + 0.5, y + 0.5, W - PAD * 2 - 1, emptyRowH - 1);
+      ctx.fillStyle = '#7f847d'; ctx.font = '600 11px ' + fontMono;
+      const eText = L('未编入栏位：', 'Unused Categories: ') + emptyLanes.map(e => L(e.cat.zh, e.cat.en) + ' (0/' + (e.b.costs.length || 0) + ')').join('   ·   ');
+      ctx.fillText(truncateCanvasText(ctx, eText, W - PAD * 2 - 28), PAD + 14, y + 21);
+      y += emptyRowH;
+    }
+
+    y += 12;
+    ctx.fillStyle = '#141714'; ctx.fillRect(PAD, y, W - PAD * 2, FOOTER_H);
+    ctx.strokeStyle = '#2f322e'; ctx.strokeRect(PAD + 0.5, y + 0.5, W - PAD * 2 - 1, FOOTER_H - 1);
+    const verStamp = state.version ? ('SNAPSHOT ' + state.version) : 'WARNerd';
+    if (includeCode && deckCodeStr) {
+      ctx.fillStyle = '#858983'; ctx.font = '700 10.5px ' + fontMono; ctx.fillText('WARNO DECK CODE', PAD + 14, y + 20);
+      ctx.fillStyle = accent; ctx.font = '600 13px ' + fontMono; ctx.fillText(truncateCanvasText(ctx, deckCodeStr, W - PAD * 2 - 28), PAD + 14, y + 40);
+      ctx.fillStyle = '#6f746e'; ctx.font = '600 10.5px ' + fontMono; ctx.fillText('WARNerd // DECK STUDIO  ·  ' + verStamp + '  ·  ' + new Date().toISOString().slice(0, 16).replace('T', ' '), PAD + 14, y + 60);
+    } else {
+      ctx.fillStyle = '#858983'; ctx.font = '600 11.5px ' + fontMono; ctx.fillText('WARNerd // DECK STUDIO  ·  ' + verStamp, PAD + 14, y + 25);
+      ctx.textAlign = 'right'; ctx.fillText(new Date().toISOString().slice(0, 16).replace('T', ' '), W - PAD - 14, y + 25); ctx.textAlign = 'left';
+    }
+    return canvas;
+  }
+
+  function deckToPlainText(deckObj, deckCodeStr) {
+    const meta = getDivMeta(deckObj.divId);
+    const st = calcDeckStats(deckObj.divId, deckObj.cards || []);
+    const lines = [`[${deckObj.name}] ${meta ? meta.zh + ' (' + meta.en + ')' : deckObj.divId} | ${st.usedAP}/${st.maxAP} AP | ${st.totalCP} CP | ${st.totalCards} 卡 / ${st.totalUnits} 组`];
+    for (const c of CATS) {
+      const b = st.byCat[c.key];
+      if (!b.cards.length) continue;
+      lines.push(`【${c.zh} ${b.ap}AP】` + b.cards.map(x => `${x.unitName}${x.transportName ? '(' + x.transportName + ')' : ''} ${x.vet}★×${x.qty}`).join(' / '));
+    }
+    if (deckCodeStr) lines.push('Deck Code: ' + deckCodeStr);
+    return lines.join('\n');
+  }
+
+  function copyTextViaHostOrBrowser(txt, label) {
+    if (IN_HOST) {
+      postHost({ type: 'copyText', text: txt, label });
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => showToast(label)).catch(() => showToast(L('复制失败', 'Copy failed'), true));
+    } else {
+      showToast(L('当前环境不支持剪贴板 API', 'Clipboard unavailable'), true);
+    }
+  }
+
+  // =========================================================================
+  // MODALS: NEW/SWITCH DIV, LOADOUT, UNIFIED IMPORT, UNIFIED EXPORT
+  // =========================================================================
+  function openModal(html, wide = false) {
+    const box = document.getElementById('modalBox');
+    box.className = 'modal' + (wide ? ' wide' : '');
+    box.innerHTML = html;
+    document.getElementById('modalBackdrop').classList.add('open');
+  }
+  function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
+
+  function openNewDeckModal(isSwitchDiv = false) {
+    let selDiv = isSwitchDiv ? state.divId : (state.divisions[0]?.id || '');
+    let coFilter = 'ALL', q = '', draftName = isSwitchDiv ? state.deckName : '';
+
+    const buildGridHtml = () => {
+      const list = state.divisions.filter(d => {
+        const co = inferCoalition(d.country, d.co);
+        if (coFilter !== 'ALL' && co !== coFilter) return false;
+        if (q.trim() && !(d.zh + ' ' + d.en + ' ' + d.country + ' ' + d.id).toLowerCase().includes(q.trim().toLowerCase())) return false;
+        return true;
+      });
+      return list.length ? list.map(d => {
+        const co = inferCoalition(d.country, d.co);
+        const sc = d.slotCounts || {};
+        const slotSummary = CATS.map(c => {
+          const cnt = sc[c.key];
+          return cnt != null ? `<span style="font-family:var(--font-mono);font-size:9.5px;padding:0 3px;background:#161816;border:1px solid var(--line1);color:${cnt>0?'var(--txt2)':'#444'};">${c.short}:${cnt}</span>` : '';
+        }).join('');
+        return `
+          <div class="div-opt ${co.toLowerCase()} ${d.id===selDiv?'active':''}" data-pick-div="${esc(d.id)}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px;">${flagSvg(d.country)} ${esc(L(d.zh, d.en))}</span>
+              <span class="pill ${co.toLowerCase()}">${co}</span>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--txt2);">${esc(L(d.en, d.zh))}</div>
+            ${slotSummary ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:2px;">${slotSummary}</div>` : ''}
+          </div>`;
+      }).join('') : `<div class="empty-box" style="grid-column:1/-1;padding:24px;">${L('无匹配师团', 'No matching divisions')}</div>`;
+    };
+
+    const bindGridClicks = () => {
+      document.querySelectorAll('[data-pick-div]').forEach(el => el.onclick = () => {
+        selDiv = el.dataset.pickDiv;
+        document.querySelectorAll('[data-pick-div]').forEach(x => x.classList.toggle('active', x.dataset.pickDiv === selDiv));
+        const ni = document.getElementById('mDeckName');
+        const selObj = getDivMeta(selDiv);
+        if (ni && selObj) ni.placeholder = L(selObj.zh + ' 实战卡组', selObj.en + ' Deck');
+      });
+    };
+
+    const selObj = getDivMeta(selDiv);
+    openModal(`
+      <div class="modal-head">
+        <span class="modal-title">${isSwitchDiv ? L('切换师团', 'Switch Division') : L('新建卡组 · 1 步选定师团并命名', 'New Deck · 1-Step Division Matrix')}</span>
+        <button class="btn sm" id="mClose" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input class="pool-search" id="mDivSearch" value="" placeholder="${L('搜索师团中文名 / 英文名 / 国家代码…', 'Search division / country…')}">
+          <div class="seg">
+            <button class="btn sm active" data-mco="ALL" type="button">${L('全部', 'ALL')} (${state.divisions.length})</button>
+            <button class="btn sm" data-mco="NATO" type="button">NATO</button>
+            <button class="btn sm" data-mco="PACT" type="button">PACT</button>
+          </div>
+        </div>
+        <div class="div-pick-grid" id="mDivGrid">${buildGridHtml()}</div>
+        ${!isSwitchDiv ? `
+          <div style="display:flex;align-items:center;gap:10px;padding-top:6px;border-top:1px solid var(--line1);">
+            <span style="font-size:12px;font-weight:700;color:var(--txt2);white-space:nowrap;">${L('卡组名称', 'Deck Name')}</span>
+            <input class="pool-search" id="mDeckName" value="${esc(draftName)}" placeholder="${esc(selObj ? L(selObj.zh + ' 实战卡组', selObj.en + ' Deck') : '')}">
+          </div>` : `<div style="font-size:11.5px;color:var(--warn);">${L('提示：切换师团将清空当前编辑器中的已选卡片。', 'Note: Switching division clears current cards.')}</div>`}
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="mCancel" type="button">${L('取消', 'Cancel')}</button>
+        <button class="btn primary" id="mConfirm" type="button">${isSwitchDiv ? L('确认切换师团', 'Switch Division') : L('进入组卡工作台 →', 'Start Building →')}</button>
+      </div>
+    `, true);
+
+    document.getElementById('mClose').onclick = closeModal;
+    document.getElementById('mCancel').onclick = closeModal;
+    bindGridClicks();
+
+    // P1-3: IME-safe partial DOM filter for division modal
+    const ds = document.getElementById('mDivSearch');
+    const refreshDivGrid = () => { const g = document.getElementById('mDivGrid'); if (g) { g.innerHTML = buildGridHtml(); bindGridClicks(); } };
+    ds.addEventListener('compositionstart', () => { imeComposing = true; });
+    ds.addEventListener('compositionend', (e) => { imeComposing = false; q = e.target.value; refreshDivGrid(); });
+    ds.addEventListener('input', (e) => { if (imeComposing) return; q = e.target.value; refreshDivGrid(); });
+
+    document.querySelectorAll('[data-mco]').forEach(b => b.onclick = () => {
+      coFilter = b.dataset.mco;
+      document.querySelectorAll('[data-mco]').forEach(x => x.classList.toggle('active', x.dataset.mco === coFilter));
+      refreshDivGrid();
+    });
+    const ni = document.getElementById('mDeckName');
+    if (ni) ni.oninput = (e) => { draftName = e.target.value; };
+    document.getElementById('mConfirm').onclick = () => {
+      const d = getDivMeta(selDiv);
+      if (!d) return;
+      closeModal();
+      const applyDiv = () => {
+        if (isSwitchDiv) {
+          if (selDiv !== state.divId) {
+            requestDivisionLoad(selDiv, () => {
+              pushUndo(); state.divId = selDiv; state.cards = []; state.openerPlans.forEach(p => { p.picks = {}; });
+              state.activeCat = 'ALL'; state.dirty = true; notifyDirty(); render();
+            });
+          }
+        } else {
+          openDeckInStudio({ id: null, path: null, name: (draftName || '').trim() || L(d.zh + ' 卡组', d.en + ' Deck'), divId: selDiv, cards: [], _dirtyOnOpen: true });
+        }
+      };
+      if (isSwitchDiv) guardUnsaved(applyDiv); else applyDiv();
+    };
+  }
+
+  function openLoadoutModal(cat, unitId, editCardUid = null) {
+    const rule = getRule(state.divId, cat, unitId), u = getUnitObj(unitId);
+    if (!rule || !u) return;
+    const existing = editCardUid ? state.cards.find(c => c.uid === editCardUid) : null;
+    let selVet = existing ? existing.vet : (state.poolVetPref[unitId] ?? rule.q.findIndex(x => x > 0));
+    if (!rule.q[selVet] || rule.q[selVet] <= 0) selVet = Math.max(0, rule.q.findIndex(x => x > 0));
+    const trOptions = [];
+    if (rule.wot) trOptions.push({ id: null, name: L('无载具（徒步部署）', 'On Foot (No Transport)'), price: 0, speed: u.speed, fav: null, w: [] });
+    for (const tid of (rule.tr || [])) {
+      const tu = getUnitObj(tid);
+      if (tu) trOptions.push({ id: tid, name: tu.name, price: tu.price, speed: tu.speed, roadSpeed: tu.roadSpeed, fav: tu.fav, hp: tu.hp, w: tu.w || [] });
+    }
+    let selTr = existing ? existing.transportId : (trOptions.length ? trOptions[0].id : null);
+
+    const draw = () => {
+      const qty = rule.q[selVet] || 1;
+      const trObj = trOptions.find(x => x.id === selTr) || { price: 0, name: '—' };
+      const eachCP = u.price + trObj.price, totalCP = eachCP * qty;
+      openModal(`
+        <div class="modal-head">
+          <span class="modal-title">${existing ? L('调整配装 · ', 'Configure Loadout · ') : L('加入卡组 · ', 'Add to Deck · ')}${esc(u.name)}</span>
+          <button class="btn sm" id="mClose" type="button">✕</button>
+        </div>
+        <div class="modal-body">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 10px;background:var(--bg-base);border:1px solid var(--line1);">
+            <div>
+              <div style="font-size:11px;color:var(--txt2);margin-bottom:4px;">${L('1. 选择老练度星级', '1. Select Veterancy')}</div>
+              <div class="vet-strip">
+                ${[0,1,2,3].map(v => {
+                  const ok = rule.q[v] > 0;
+                  return `<button class="vbtn ${selVet===v?'active':''}" data-mvet="${v}" ${ok?'':'disabled'} type="button">${v}★ ${ok ? '×' + rule.q[v] : ''}</button>`;
+                }).join('')}
+              </div>
+            </div>
+            <div style="text-align:right;font-family:var(--font-mono);">
+              <div style="font-size:11px;color:var(--txt2);">${L('单组', 'Each')}: <b style="color:var(--txt);">${u.price} + ${trObj.price} = ${eachCP} CP</b></div>
+              <div style="font-size:15px;font-weight:700;color:var(--accent);">${L('本卡总投入', 'Card Total')}: ${totalCP} CP (×${qty})</div>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:11.5px;font-weight:700;color:var(--txt2);margin-bottom:6px;">${L('2. 选择运输载具', '2. Select Transport')}</div>
+            <div class="tr-opt-grid">
+              ${trOptions.map(t => `
+                <div class="tr-opt ${t.id===selTr?'active':''}" data-mtr="${t.id || '__NONE__'}">
+                  <div style="display:flex;justify-content:space-between;gap:6px;align-items:baseline;">
+                    <b style="font-size:12.5px;color:${t.id===selTr?'var(--accent)':'var(--txt)'};">${esc(t.name)}</b>
+                    <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--accent);">+${t.price} CP</span>
+                  </div>
+                  <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--txt2);">${t.id ? `HP ${t.hp || '—'} · FAV ${t.fav ?? 0} · ${t.speed || 0}/${t.roadSpeed || 0} km/h` : L('无需额外载具费用', 'Zero extra cost')}</div>
+                  ${t.w && t.w.length ? `<div style="font-family:var(--font-mono);font-size:10px;color:var(--txt-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.w.join(' · '))}</div>` : ''}
+                </div>`).join('')}
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" id="mCancel" type="button">${L('取消', 'Cancel')}</button>
+          <button class="btn primary" id="mConfirm" type="button">${existing ? L('保存修改', 'Apply') : L(`+ 加入卡组 (${eachCP} CP × ${qty})`, `+ Add (${eachCP} CP × ${qty})`)}</button>
+        </div>
+      `);
+      document.getElementById('mClose').onclick = closeModal;
+      document.getElementById('mCancel').onclick = closeModal;
+      document.querySelectorAll('[data-mvet]').forEach(b => b.onclick = () => { selVet = +b.dataset.mvet; draw(); });
+      document.querySelectorAll('[data-mtr]').forEach(el => el.onclick = () => { selTr = el.dataset.mtr === '__NONE__' ? null : el.dataset.mtr; draw(); });
+      document.getElementById('mConfirm').onclick = () => {
+        closeModal();
+        if (existing) {
+          pushUndo();
+          existing.vet = selVet; existing.qty = rule.q[selVet] || 1; existing.transportId = selTr;
+          clampOpenerPicks();
+          state.dirty = true; notifyDirty(); render();
+        } else {
+          state.poolVetPref[unitId] = selVet; addCardDirect(cat, unitId, selVet, selTr);
+        }
+      };
+    };
+    draw();
+  }
+
+  // UNIFIED IMPORT MODAL (C# DeckCodec & DeckStore authoritative in Host!)
+  function openUnifiedImportModal() {
+    guardUnsaved(() => {
+      let tab = 'code';
+      let raw = '', deckTitle = '';
+      state.lastDecodedPreview = null;
+
+      const renderPreviewBox = () => {
+        const pv = document.getElementById('mImpPreview');
+        const btn = document.getElementById('mDoImp');
+        if (!pv) return;
+        const p = state.lastDecodedPreview;
+        if (!raw.trim()) { pv.innerHTML = ''; if (btn) btn.disabled = true; return; }
+        if (!p) { pv.innerHTML = `<div style="font-size:11.5px;color:var(--txt2);">${L('正在通过 DeckCodec 解析校验…', 'Validating via DeckCodec…')}</div>`; if (btn) btn.disabled = true; return; }
+        if (p.error) {
+          pv.innerHTML = `<div style="padding:8px 10px;background:rgba(255,107,97,0.12);border:1px solid var(--err);color:var(--err);font-size:12px;">✕ ${esc(p.error)}</div>`;
+          if (btn) btn.disabled = true;
+          return;
+        }
+        const warnHtml = (p.warnings && p.warnings.length)
+          ? `<div style="margin-top:5px;padding-top:5px;border-top:1px dashed rgba(255,183,0,0.45);font-size:11px;color:var(--warn);">⚠ ${esc(p.warnings.slice(0, 4).join('；'))}</div>` : '';
+        pv.innerHTML = `
+          <div style="padding:10px 12px;background:rgba(79,191,92,0.08);border:1px solid var(--ok);display:flex;flex-direction:column;gap:4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+              <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ok);">✔ ${flagSvg(p.country)} ${esc(L(p.divZh || p.divId, p.divEn || p.divId))}</span>
+              <span style="font-family:var(--font-mono);font-size:11.5px;">${p.usedAP ?? '—'}/${p.maxAP ?? 50} AP · ${(p.cards || []).length} ${L('卡', 'C')}</span>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:11px;color:var(--txt2);">${(p.cards || []).slice(0, 8).map(c => `[${c.vet}★] ${c.unit || c.unitId}`).join(' · ')}${(p.cards || []).length > 8 ? ' …' : ''}</div>
+            ${warnHtml}
+          </div>`;
+        if (btn) btn.disabled = false;
+      };
+      state._refreshImportPreview = renderPreviewBox;
+
+      const draw = () => {
+        const bodyHtml = tab === 'code' ? `
+          <div style="font-size:12px;color:var(--txt2);">${L('粘贴来自游戏内 / WarYes / WARNerd 的 Base64 卡组码（由 C# DeckCodec 严格校验）：', 'Paste Base64 code from WARNO / WarYes / WARNerd (authoritatively validated by DeckCodec):')}</div>
+          <textarea class="textarea" id="mCodeInput" placeholder="FhJ0woLTy+BSgPvOgg==">${esc(raw)}</textarea>
+          <div id="mImpPreview"></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:12px;color:var(--txt2);white-space:nowrap;">${L('导入后名称', 'Deck Name')}</span>
+            <input class="pool-search" id="mImpName" value="${esc(deckTitle)}" placeholder="${L('留空则按师团自动命名', 'Auto-named if empty')}">
+          </div>` : `
+          <div class="dropzone" id="mDropZone">
+            <div style="font-family:var(--font-disp);font-size:15px;font-weight:700;color:var(--accent);">↑ ${L('选择或拖拽 .json 卡组文件（DeckStore 严格校验）', 'Browse or Drop .json Deck File (Strict Validation)')}</div>
+            <div style="font-size:12px;color:var(--txt2);">${L('导入时自动校验 schema、卡槽、AP 上限、最大卡数、老练度与载具合法性', 'Strictly validates schema, slot, AP cap, maxPack, vet & legal transport')}</div>
+            <button class="btn sm primary" id="mPickJsonBtn" type="button">${L('浏览本地 .json 文件', 'Browse .json File')}</button>
+          </div>`;
+
+        openModal(`
+          <div class="modal-head">
+            <span class="modal-title">↓ ${L('导入卡组（WARNO 卡组码 / .json）', 'Import Deck (WARNO Code / .json)')}</span>
+            <button class="btn sm" id="mClose" type="button">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="seg">
+              <button class="btn sm ${tab==='code'?'active':''}" data-itab="code" type="button">${L('WARNO 卡组码', 'WARNO Deck Code')}</button>
+              <button class="btn sm ${tab==='json'?'active':''}" data-itab="json" type="button">${L('本地 .json 文件', 'Local .json File')}</button>
+            </div>
+            ${bodyHtml}
+          </div>
+          <div class="modal-foot">
+            <button class="btn" id="mCancel" type="button">${L('取消', 'Cancel')}</button>
+            ${tab==='code' ? `<button class="btn primary" id="mDoImp" disabled type="button">${L('导入并进入编辑 →', 'Import & Edit →')}</button>` : ''}
+          </div>
+        `);
+
+        document.getElementById('mClose').onclick = () => { state._refreshImportPreview = null; closeModal(); };
+        document.getElementById('mCancel').onclick = () => { state._refreshImportPreview = null; closeModal(); };
+        document.querySelectorAll('[data-itab]').forEach(b => b.onclick = () => { tab = b.dataset.itab; draw(); });
+
+        if (tab === 'code') {
+          const ta = document.getElementById('mCodeInput');
+          let debTimer = null;
+          ta.oninput = (e) => {
+            raw = e.target.value;
+            state.lastDecodedPreview = null;
+            renderPreviewBox();
+            clearTimeout(debTimer);
+            if (raw.trim()) {
+              debTimer = setTimeout(() => {
+                if (IN_HOST) postHost({ type: 'decodeDeckCode', code: raw.trim() });
+                else {
+                  state.lastDecodedPreview = { error: L('离线独立预览请通过 WARNerd 主程序测试完整 87 师团 DeckCodec 解码', 'Connect to WARNerd host for full 87-division DeckCodec decode') };
+                  renderPreviewBox();
+                }
+              }, 160);
+            }
+          };
+          document.getElementById('mImpName').oninput = (e) => { deckTitle = e.target.value; };
+          document.getElementById('mDoImp').onclick = () => {
+            const p = state.lastDecodedPreview;
+            if (!p || p.error) return;
+            state._refreshImportPreview = null;
+            closeModal();
+            openDeckInStudio({
+              id: null, path: null,
+              name: (deckTitle || '').trim() || L((p.divZh || p.divId) + ' (导入)', (p.divEn || p.divId) + ' (Imported)'),
+              divId: p.divId,
+              cards: p.cards || [],
+              _dirtyOnOpen: true,
+            });
+            showToast(L('卡组码导入成功！记得点「保存」存入本地卡组库', 'Deck code imported! Click Save to persist'));
+          };
+          renderPreviewBox();
+        } else {
+          const dz = document.getElementById('mDropZone');
+          const triggerPick = () => {
+            if (IN_HOST) postHost({ type: 'importDeckJsonFile' });
+            else document.getElementById('jsonFileInput').click();
+          };
+          dz.onclick = triggerPick;
+          document.getElementById('mPickJsonBtn').onclick = (e) => { e.stopPropagation(); triggerPick(); };
+          dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('dragover'); };
+          dz.ondragleave = () => dz.classList.remove('dragover');
+          dz.ondrop = (e) => {
+            e.preventDefault(); dz.classList.remove('dragover');
+            const f = e.dataTransfer?.files?.[0];
+            if (f) handleBrowserJsonFile(f);
+          };
+        }
+      };
+      draw();
+    });
+  }
+
+  function handleBrowserJsonFile(file) {
+    const fr = new FileReader();
+    fr.onload = () => {
+      try {
+        const text = String(fr.result || '');
+        if (IN_HOST) { postHost({ type: 'importDeckJsonText', text, fileName: file.name }); return; }
+        const j = JSON.parse(text);
+        if (j.schema !== 1 || !j.division || !Array.isArray(j.cards)) throw new Error('Invalid schema');
+        requestDivisionLoad(j.division, () => {
+          const { accepted, warnings } = strictValidateCards(j.division, j.cards);
+          closeModal();
+          openDeckInStudio({ id: null, path: null, name: j.name || file.name.replace(/\.json$/i, ''), divId: j.division, cards: accepted, _dirtyOnOpen: true });
+          showToast(L(`已严格校验并导入 ${accepted.length} 张卡` + (warnings.length ? `（跳过/修正 ${warnings.length} 项）` : ''), `Imported ${accepted.length} cards` + (warnings.length ? ` (${warnings.length} adjusted)` : '')));
+        });
+      } catch (err) {
+        showToast(L('JSON 解析失败：', 'JSON parse error: ') + err.message, true);
+      }
+    };
+    fr.readAsText(file, 'utf8');
+  }
+
+  // UNIFIED EXPORT MODAL (HERO: High-Res .JPG Poster + Authoritative C# WARNO Deck Code)
+  function openUnifiedExportModal(deckObj) {
+    const target = deckObj || { name: state.deckName, divId: state.divId, cards: state.cards };
+    const meta = getDivMeta(target.divId) || { zh: target.divZh || target.divId, en: target.divEn || target.divId, country: target.country || '' };
+    const stats = calcDeckStats(target.divId, target.cards || []);
+    let includeCodeOnImg = true;
+    let curCanvas = null;
+    state.lastEncodedCode = '';
+    state.lastEncodedError = '';
+
+    const refreshPreview = () => {
+      const codeStr = state.lastEncodedCode || '';
+      curCanvas = renderDeckPosterCanvas(target, { includeCode: includeCodeOnImg, deckCode: codeStr });
+      const imgEl = document.getElementById('mPosterImg');
+      if (imgEl) imgEl.src = curCanvas.toDataURL('image/jpeg', 0.92);
+      const metaEl = document.getElementById('mPosterMeta');
+      if (metaEl) metaEl.textContent = curCanvas.width + '×' + curCanvas.height + ' px · JPEG';
+      const ta = document.getElementById('mExpCodeTa');
+      if (ta) ta.value = codeStr || state.lastEncodedError || (IN_HOST ? L('正在向 DeckCodec 请求编码…', 'Encoding via DeckCodec…') : L('（连接 WARNerd 主程序后由 DeckCodec 生成）', '(Generated by WARNerd host DeckCodec)'));
+      const copyBtn = document.getElementById('mCopyCode');
+      if (copyBtn) copyBtn.disabled = !codeStr;
+    };
+    state._refreshExportModal = refreshPreview;
+
+    openModal(`
+      <div class="modal-head">
+        <span class="modal-title">↑ ${L('导出与分享（卡组墙战报图 .jpg + WARNO 卡组码）', 'Export & Share (.jpg Poster + WARNO Code)')}</span>
+        <button class="btn sm" id="mClose" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;">
+            ${flagSvg(meta.country)} <b style="color:var(--txt);">${esc(target.name)}</b>
+            <span style="color:var(--txt2);">· ${esc(L(meta.zh, meta.en))}</span>
+            <span class="pill accent">${stats.usedAP}/${stats.maxAP} AP · ${stats.totalCards}${L('卡','C')}</span>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--txt2);cursor:pointer;">
+            <input type="checkbox" id="mChkCodeImg" checked> ${L('战报图底部附印卡组码', 'Print deck code on poster')}
+          </label>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:7px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:12px;font-weight:700;color:var(--accent);">1. ${L('整张卡组墙高清战报图（适合直接发 QQ / 微信 / Discord）', '1. High-Res 8-Lane Deck Wall Poster (.jpg)')}</span>
+            <span id="mPosterMeta" style="font-family:var(--font-mono);font-size:11px;color:var(--txt-soft);"></span>
+          </div>
+          <div class="poster-preview-box"><img id="mPosterImg" alt="Deck Wall Poster Preview"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn lg primary" id="mDownloadJpg" type="button">📷 ${L('保存 .jpg 战报图', 'Save .jpg Poster')}</button>
+            <button class="btn lg" id="mCopyImg" type="button">🖼 ${L('复制图片到剪贴板（直接粘贴发群）', 'Copy Image to Clipboard')}</button>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--line1);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:12px;font-weight:700;color:var(--txt);">2. ${L('真 WARNO 游戏卡组代码（C# DeckCodec 权威编码）', '2. Bit-Exact WARNO Base64 Deck Code')}</span>
+            <button class="btn sm primary" id="mCopyCode" disabled type="button">📋 ${L('一键复制卡组码', 'Copy Deck Code')}</button>
+          </div>
+          <textarea class="textarea" id="mExpCodeTa" style="min-height:52px;" readonly></textarea>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px dashed var(--line1);">
+          <span style="font-size:11px;color:var(--txt-soft);">${L('次级备份格式：', 'Secondary formats:')}</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn sm" id="mCopyText" type="button">📝 ${L('复制纯文本清单', 'Copy Text Roster')}</button>
+            <button class="btn sm" id="mExportJson" type="button">💾 ${L('导出 .json 本地备份', 'Export .json Backup')}</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="mDone" type="button">${L('关闭', 'Close')}</button>
+      </div>
+    `, true);
+
+    refreshPreview();
+    ensurePosterImages(target);
+    if (IN_HOST && (target.cards || []).length > 0) {
+      postHost({ type: 'encodeDeckCode', deck: serializeDeckPayload(target) });
+    } else if (!(target.cards || []).length) {
+      state.lastEncodedError = L('空卡组无法生成卡组码', 'Empty deck cannot be encoded');
+      refreshPreview();
+    }
+
+    const cleanup = () => { state._refreshExportModal = null; closeModal(); };
+    document.getElementById('mClose').onclick = cleanup;
+    document.getElementById('mDone').onclick = cleanup;
+    document.getElementById('mChkCodeImg').onchange = (e) => { includeCodeOnImg = e.target.checked; refreshPreview(); };
+
+    document.getElementById('mDownloadJpg').onclick = () => {
+      if (!curCanvas) return;
+      const dataUrl = curCanvas.toDataURL('image/jpeg', 0.92);
+      const suggested = (target.name || 'warnerd-deck').replace(/[\\/:*?"<>|]/g, '_') + '.jpg';
+      if (IN_HOST) {
+        postHost({ type: 'savePosterJpg', fileName: suggested, base64: dataUrl.split(',')[1] || '' });
+      } else {
+        const a = document.createElement('a'); a.href = dataUrl; a.download = suggested; a.click();
+        showToast(L('已下载高清卡组墙战报图 (.jpg)', 'Downloaded .jpg Poster'));
+      }
+    };
+
+    document.getElementById('mCopyImg').onclick = () => {
+      if (!curCanvas) return;
+      if (IN_HOST) {
+        const pngUrl = curCanvas.toDataURL('image/png');
+        postHost({ type: 'copyImagePng', base64: pngUrl.split(',')[1] || '' });
+        return;
+      }
+      if (!navigator.clipboard || !window.ClipboardItem) {
+        showToast(L('当前环境不支持图片剪贴板，请点「保存 .jpg」', 'Clipboard image unsupported — use Save .jpg'), true);
+        return;
+      }
+      curCanvas.toBlob((blob) => {
+        if (!blob) return;
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+          .then(() => showToast(L('卡组墙图片已复制，可直接 Ctrl+V 粘贴发群！', 'Poster image copied! Paste with Ctrl+V')))
+          .catch(() => showToast(L('浏览器限制本地页面写图到剪贴板，请点「保存 .jpg」', 'Browser restricted clipboard write — use Save .jpg'), true));
+      }, 'image/png');
+    };
+
+    document.getElementById('mCopyCode').onclick = () => {
+      if (state.lastEncodedCode) copyTextViaHostOrBrowser(state.lastEncodedCode, L('WARNO 卡组码已复制到剪贴板', 'WARNO code copied'));
+    };
+    document.getElementById('mCopyText').onclick = () => copyTextViaHostOrBrowser(deckToPlainText(target, state.lastEncodedCode), L('纯文本兵力清单已复制', 'Text roster copied'));
+    document.getElementById('mExportJson').onclick = () => {
+      const payload = serializeDeckPayload(target);
+      if (IN_HOST) { postHost({ type: 'exportDeckJson', deck: payload }); return; }
+      const blob = new Blob([JSON.stringify({ schema: 1, ...payload }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = (payload.name || 'warnerd-deck').replace(/[\\/:*?"<>|]/g, '_') + '.json'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      showToast(L('已导出 .json 备份', 'Exported .json backup'));
+    };
+  }
+
+  // =========================================================================
+  // TACTICAL QUICK-PEEK DRAWER (WITH CROSS-PAGE JUMP TO UNIT DETAIL / COMPARE)
+  // =========================================================================
+  function openUnitPeek(unitId) { state.peekUnitId = unitId; renderPeekDrawer(); }
+
+  function renderPeekDrawer() {
+    const el = document.getElementById('peekDrawer');
+    const u = state.peekUnitId ? getUnitObj(state.peekUnitId) : null;
+    if (!u) { el.classList.remove('open'); return; }
+    const specsHtml = (u.specs || []).map(k => { const m = SPEC_LABEL[k]; return `<span class="tstat spec">${esc(m ? L(m.zh, m.en) : k)}</span>`; }).join('');
+    el.innerHTML = `
+      <div class="modal-head"><span class="modal-title">${L('单位战术快览', 'TACTICAL QUICK-PEEK')}</span><button class="btn sm" id="closePeek" type="button">✕</button></div>
+      <div class="modal-body">
+        ${u.cardImgUrl ? `<div style="height:140px;background:url('${esc(u.cardImgUrl)}') center/cover no-repeat;border:1px solid var(--line2);"></div>` : ''}
+        <div>
+          <div style="font-family:var(--font-disp);font-size:20px;font-weight:700;">${esc(u.name)}</div>
+          <div style="font-family:var(--font-mono);font-size:11px;color:var(--txt2);margin-top:2px;">ID: Unit_${esc(u.id)}</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+          <div style="padding:8px;background:var(--bg-base);border:1px solid var(--line1);"><div style="font-size:10.5px;color:var(--txt2);">${L('基础价格','COST')}</div><div style="font-family:var(--font-disp);font-size:18px;font-weight:700;color:var(--accent);">${u.price} CP</div></div>
+          <div style="padding:8px;background:var(--bg-base);border:1px solid var(--line1);"><div style="font-size:10.5px;color:var(--txt2);">${L('生命值','HP')}</div><div style="font-family:var(--font-disp);font-size:18px;font-weight:700;">${u.hp || '—'}</div></div>
+          <div style="padding:8px;background:var(--bg-base);border:1px solid var(--line1);"><div style="font-size:10.5px;color:var(--txt2);">${L('正面装甲','FAV')}</div><div style="font-family:var(--font-disp);font-size:18px;font-weight:700;">${u.fav ?? '—'}</div></div>
+          <div style="padding:8px;background:var(--bg-base);border:1px solid var(--line1);"><div style="font-size:10.5px;color:var(--txt2);">${L('最高穿深','BEST AP')}</div><div style="font-family:var(--font-disp);font-size:18px;font-weight:700;color:var(--warn);">${u.bestAp || 0}</div></div>
+          <div style="padding:8px;background:var(--bg-base);border:1px solid var(--line1);"><div style="font-size:10.5px;color:var(--txt2);">${L('野地/公路','SPEED')}</div><div style="font-family:var(--font-mono);font-size:13px;font-weight:700;margin-top:3px;">${u.speed || 0}/${u.roadSpeed || 0}</div></div>
+          <div style="padding:8px;background:var(--bg-base);border:1px solid var(--line1);"><div style="font-size:10.5px;color:var(--txt2);">${L('最大射程','MAX RNG')}</div><div style="font-family:var(--font-mono);font-size:13px;font-weight:700;margin-top:3px;">${Math.max(u.maxRngG || 0, u.maxRngH || 0, u.maxRngA || 0) || '—'} m</div></div>
+        </div>
+        <div>
+          <div style="font-size:11.5px;font-weight:700;color:var(--txt2);margin-bottom:5px;">${L('主要武装摘要', 'PRIMARY WEAPONS')}</div>
+          <div style="display:flex;flex-direction:column;gap:4px;">${(u.w && u.w.length) ? u.w.map(wn => `<div style="padding:5px 8px;background:var(--bg-base);border:1px solid var(--line1);font-family:var(--font-mono);font-size:11.5px;">• ${esc(wn)}</div>`).join('') : `<div style="color:var(--txt-soft);font-size:12px;">${L('无武装 / 支援载具','Unarmed')}</div>`}</div>
+        </div>
+        <div>
+          <div style="font-size:11.5px;font-weight:700;color:var(--txt2);margin-bottom:5px;">${L('特性与特殊系统', 'TRAITS & SYSTEMS')}</div>
+          <div class="pcard-telemetry">
+            ${u.era ? '<span class="tstat spec">ERA</span>' : ''}
+            ${u.aps ? '<span class="tstat aps">APS</span>' : ''}
+            ${u.aaRadar ? '<span class="tstat spec">RADAR AA</span>' : ''}
+            ${u.sead ? '<span class="tstat spec">SEAD</span>' : ''}
+            ${u.ecm > 0 ? `<span class="tstat">ECM ${u.ecm}%</span>` : ''}
+            ${u.supply ? `<span class="tstat">SUP ${u.supply}</span>` : ''}
+            ${specsHtml || '<span class="tstat">—</span>'}
+          </div>
+        </div>
+        <div style="margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:10px;border-top:1px solid var(--line1);">
+          <button class="btn primary" id="peekOpenDetail" type="button">↗ ${L('查看单位详情', 'Unit Detail')}</button>
+          <button class="btn" id="peekOpenCompare" type="button">⇄ ${L('送往单位对比', 'Compare Unit')}</button>
+        </div>
+      </div>`;
+    el.classList.add('open');
+    document.getElementById('closePeek').onclick = () => { state.peekUnitId = null; el.classList.remove('open'); };
+    document.getElementById('peekOpenDetail').onclick = () => {
+      if (IN_HOST) postHost({ type: 'openUnitDetail', unitId: 'Unit_' + u.id });
+      else showToast(L('宿主模式将直接跳转至单位详情页：Unit_' + u.id, 'Host navigates to Unit Detail: Unit_' + u.id));
+    };
+    document.getElementById('peekOpenCompare').onclick = () => {
+      if (IN_HOST) postHost({ type: 'openUnitCompare', unitId: 'Unit_' + u.id });
+      else showToast(L('宿主模式将直接跳转至单位对比页：Unit_' + u.id, 'Host navigates to Unit Compare: Unit_' + u.id));
+    };
+  }
+
+  // =========================================================================
+  // SHARED RENDERERS: SEGMENTED AP STRIP & 8-ROW SWIMLANE WALL
+  // =========================================================================
+  function renderSegmentedApStrip(stats) {
+    const segs = CATS.map(c => {
+      const b = stats.byCat[c.key];
+      if (!b.ap) return '';
+      const w = (b.ap / stats.maxAP) * 100;
+      return `<div class="ap-seg" style="width:${w.toFixed(2)}%;background:${c.color};" title="${L(c.zh,c.en)}: ${b.ap} AP (${b.cards.length} ${L('卡','cards')} · ${b.cp} CP)"></div>`;
+    }).join('');
+    return `
+      <div class="ap-strip">
+        <div class="ap-strip-left">
+          <span class="ap-big ${stats.usedAP > stats.maxAP ? 'over' : ''}">${stats.usedAP}<span style="font-size:12.5px;color:var(--txt2);font-weight:600;"> / ${stats.maxAP} AP</span></span>
+          <span class="ap-rem">${L('剩余', 'Left')} <b style="color:${stats.remainAP < 0 ? 'var(--err)' : 'var(--txt)'};">${stats.remainAP}</b> AP</span>
+        </div>
+        <div class="ap-seg-track" title="${L('8 栏位激活点分段占比', 'Segmented AP by category')}">${segs}</div>
+        <div class="ap-strip-right">
+          <span>${L('总兵力', 'Total')} <b>${stats.totalCP} CP</b></span>
+          <span><b>${stats.totalCards}</b> ${L('卡', 'Cards')}</span>
+          <span><b>${stats.totalUnits}</b> ${L('组单位', 'Units')}</span>
+        </div>
+      </div>`;
+  }
+
+  function renderWallGridHtml(divId, stats, compact = false, clickableLaneJump = false) {
+    if (!stats.totalCards) return `<div class="empty-box">${L('该卡组目前为空', 'This deck has no cards yet')}</div>`;
+    const lanesHtml = CATS.map(c => {
+      const b = stats.byCat[c.key];
+      const hasCards = b.cards.length > 0;
+      const jumpAttr = clickableLaneJump ? `data-jump-cat="${c.key}" title="${L('点击跳回编辑该栏位', 'Click to edit this category')}"` : '';
+      if (!hasCards) {
+        return `
+          <div class="wlane ${compact?'compact':''} empty-lane">
+            <div class="wlane-head" style="border-left-color:${c.color};" ${jumpAttr}>
+              <span style="font-family:var(--font-disp);font-size:12px;font-weight:700;">${L(c.zh, c.en)}</span>
+              <span style="font-family:var(--font-mono);font-size:10px;color:var(--txt-soft);">0/${b.costs.length || 0}</span>
+            </div>
+            <div class="wlane-empty-msg">${b.costs.length ? L('未编入单位', 'No cards assigned') : L('该师团无此栏位槽位', 'No slots in division')}</div>
+          </div>`;
+      }
+      const pips = b.costs.map((_, i) => `<span class="wpip ${i < b.cards.length ? 'on' : ''}"></span>`).join('');
+      const cardsHtml = b.cards.map(card => {
+        const u = getUnitObj(card.unitId, divId);
+        const totalP = card.unitP + card.trP;
+        const artUrl = u && u.cardImgUrl ? u.cardImgUrl : null;
+        const artStyle = artUrl ? `style="background-image:url('${esc(artUrl)}');"` : '';
+        const tag = (u?.specs || []).includes('_leader') ? `<span class="wtag">${L('指挥','CMD')}</span>`
+          : (u?.aps ? '<span class="wtag aps">APS</span>' : ((u?.specs || []).includes('_sf') ? `<span class="wtag">${L('特种','SF')}</span>` : ''));
+        return `
+          <div class="wcard" style="border-top-color:${c.color};" data-peek="${esc(card.unitId)}" title="${esc(card.unitName + (card.transportName ? ' (' + card.transportName + ')' : '') + ' · ' + card.vet + '★ ×' + card.qty + ' · ' + totalP + ' CP')}">
+            <div class="wcard-art" ${artStyle}>
+              ${artUrl ? '' : `<div class="wcard-glyph" style="color:${c.color};">${catGlyphSvg(c.key)}</div>`}
+              <div class="wcard-overlay">
+                <div class="wcard-ov-top">
+                  <span class="wvet v${card.vet}">${card.vet}★</span>
+                  <span class="wprice">${totalP}</span>
+                </div>
+                <div class="wcard-ov-bot">
+                  <span class="wqty">×${card.qty}</span>
+                  ${tag}
+                </div>
+              </div>
+            </div>
+            <div class="wcard-foot">
+              ${card.transportName ? `<div class="wcard-tr">${esc(card.transportName)}</div>` : ''}
+              <div class="wcard-name">${esc(card.unitName)}</div>
+            </div>
+          </div>`;
+      }).join('');
+      return `
+        <div class="wlane ${compact?'compact':''}">
+          <div class="wlane-head" style="border-left-color:${c.color};" ${jumpAttr}>
+            <div class="wlane-title"><span>${L(c.zh, c.en)}</span><span style="font-family:var(--font-mono);font-size:10px;color:var(--txt-soft);">${c.short}</span></div>
+            <div class="wlane-stat"><span style="color:var(--accent);font-weight:700;">${b.ap} AP</span><span>${b.cards.length}/${b.costs.length || b.cards.length}</span></div>
+            <div class="wlane-stat"><span>${b.units}${L('组','u')}</span><span>${b.cp} CP</span></div>
+            ${pips ? `<div class="wlane-pips">${pips}</div>` : ''}
+          </div>
+          <div class="wlane-cards">${cardsHtml}</div>
+        </div>`;
+    }).join('');
+    return `<div class="wall-lanes">${lanesHtml}</div>`;
+  }
+
+  // =========================================================================
+  // VIEW RENDERERS (WITH PARTIAL DOM UPDATES FOR IME-SAFE SEARCH)
+  // =========================================================================
+  function renderPreviewBar() {
+    if (IN_HOST) return;
+    document.getElementById('previewBar').innerHTML = `
+      <div class="pb-left">
+        <span class="brand-title">WARNerd // DECK STUDIO</span>
+        <span class="brand-sub">PRODUCTION TEMPLATE PREVIEW</span>
+      </div>
+      <div class="pb-right">
+        <div class="seg">
+          <button class="btn sm ${state.theme==='yellow'?'active':''}" id="pbYellow" type="button">${L('谷地黄', 'Yellow')}</button>
+          <button class="btn sm ${state.theme==='cyan'?'active':''}" id="pbCyan" type="button">${L('武陵青', 'Cyan')}</button>
+        </div>
+        <div class="seg">
+          <button class="btn sm ${state.lang==='zh'?'active':''}" id="pbCN" type="button">CN</button>
+          <button class="btn sm ${state.lang==='en'?'active':''}" id="pbEN" type="button">EN</button>
+        </div>
+      </div>`;
+    document.getElementById('pbYellow').onclick = () => { state.theme = 'yellow'; render(); };
+    document.getElementById('pbCyan').onclick = () => { state.theme = 'cyan'; render(); };
+    document.getElementById('pbCN').onclick = () => { state.lang = 'zh'; render(); };
+    document.getElementById('pbEN').onclick = () => { state.lang = 'en'; render(); };
+  }
+
+  function buildHangarListHtml() {
+    const filtered = state.savedDecks.filter(d => {
+      const co = inferCoalition(d.country, d.co);
+      if (state.hangarCo !== 'ALL' && co !== state.hangarCo) return false;
+      const q = state.hangarSearch.trim().toLowerCase();
+      if (q && !(d.name + ' ' + (d.divZh || '') + ' ' + (d.divEn || '') + ' ' + (d.country || '')).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (!filtered.some(d => d.id === state.selectedHangarId)) state.selectedHangarId = filtered[0]?.id || null;
+    const html = filtered.length ? filtered.map(d => {
+      const co = inferCoalition(d.country, d.co);
+      const st = calcDeckStats(d.divId, d.cards || []);
+      const usedAP = d.usedAP != null && !getDivBundle(d.divId) ? d.usedAP : st.usedAP;
+      const maxAP = d.maxAP || st.maxAP || 50;
+      const totalCP = d.totalCP != null && !getDivBundle(d.divId) ? d.totalCP : st.totalCP;
+      const ribbon = CATS.map(c => {
+        const w = st.usedAP > 0 ? (st.byCat[c.key].ap / st.usedAP) * 100 : 0;
+        return w > 0 ? `<div style="width:${w.toFixed(1)}%;background:${c.color};"></div>` : '';
+      }).join('');
+      return `
+        <div class="hitem ${co.toLowerCase()} ${d.id===state.selectedHangarId?'selected':''}" data-sel-deck="${esc(d.id)}">
+          <div class="hitem-top">
+            <span class="hitem-name">${esc(d.name)}</span>
+            <span class="pill ${co.toLowerCase()}">${co}</span>
+          </div>
+          <div class="hitem-div">${flagSvg(d.country)}<span>${esc(L(d.divZh || d.divId, d.divEn || d.divId))}</span></div>
+          <div class="hitem-ribbon">${ribbon}</div>
+          <div class="hitem-meta">
+            <span><b style="color:var(--accent);">${usedAP}/${maxAP} AP</b> · ${totalCP} CP</span>
+            <span>${(d.cards || []).length || d.totalCards || 0} ${L('卡','C')} · ${esc((d.updatedAt || '').slice(5, 16))}</span>
+          </div>
+        </div>`;
+    }).join('') : `<div class="empty-box" style="padding:24px;">${L('暂无匹配的本地卡组', 'No matching saved decks')}</div>`;
+    return { filtered, html };
+  }
+
+  function renderHangarPreviewPane(selDeck) {
+    if (!selDeck) {
+      return `<div class="empty-box" style="margin:24px;">
+        <div>${L('点击左侧本地卡组即可预览 8 行横向卡组墙，或点击上方「+ 新建 / ↓ 导入」开始组卡', 'Select a saved deck to preview its 8-lane Deck Wall, or create / import a new deck')}</div>
+        <div style="display:flex;gap:8px;margin-top:4px;">
+          <button class="btn primary" id="hpEmptyNew" type="button">+ ${L('新建卡组', 'New Deck')}</button>
+          <button class="btn" id="hpEmptyImp" type="button">↓ ${L('导入卡组', 'Import Deck')}</button>
+        </div>
+      </div>`;
+    }
+    const meta = getDivMeta(selDeck.divId) || { zh: selDeck.divZh || selDeck.divId, en: selDeck.divEn || selDeck.divId, country: selDeck.country || '', co: selDeck.co || 'NATO' };
+    const co = inferCoalition(meta.country, meta.co);
+    const st = calcDeckStats(selDeck.divId, selDeck.cards || []);
+    return `
+      <div class="hangar-preview-head">
+        <div style="display:flex;flex-direction:column;gap:4px;min-width:0;">
+          <div style="font-family:var(--font-disp);font-size:18px;font-weight:700;color:var(--txt);">${esc(selDeck.name)}</div>
+          <div style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--txt2);">
+            ${flagSvg(meta.country)} <b style="color:var(--txt);">${esc(L(meta.zh, meta.en))}</b>
+            <span style="font-family:var(--font-mono);font-size:11px;">${esc(L(meta.en, meta.zh))}</span>
+            <span class="pill ${co.toLowerCase()}">${co}</span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+          <button class="btn" id="hpExport" type="button">📷 ${L('导出', 'Export')}</button>
+          <button class="btn" id="hpClone" type="button">${L('克隆', 'Clone')}</button>
+          <button class="btn danger" id="hpDel" type="button">${L('删除', 'Delete')}</button>
+          <button class="btn lg primary" id="hpEdit" type="button">🛠 ${L('进入编辑 →', 'Edit Deck →')}</button>
+        </div>
+      </div>
+      ${renderSegmentedApStrip(st)}
+      <div class="hangar-preview-body" id="hangarPreviewBody">
+        <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--txt2);">
+          <span>${L('卡组墙快速预览（点击任意卡片可速览单位属性）', 'Deck Wall Preview (click any card to quick-peek)')}</span>
+          <span style="font-family:var(--font-mono);font-size:11px;">${L('更新于 ', 'Updated ')}${esc(selDeck.updatedAt || '—')}</span>
+        </div>
+        ${renderWallGridHtml(selDeck.divId, st, true, false)}
+      </div>`;
+  }
+
+  function bindHangarPreviewEvents(selDeck) {
+    document.querySelectorAll('[data-peek]').forEach(el => el.onclick = () => openUnitPeek(el.dataset.peek));
+    const en = document.getElementById('hpEmptyNew'); if (en) en.onclick = () => openNewDeckModal(false);
+    const ei = document.getElementById('hpEmptyImp'); if (ei) ei.onclick = openUnifiedImportModal;
+    if (!selDeck) return;
+    document.getElementById('hpEdit').onclick = () => openDeckInStudio(selDeck);
+    document.getElementById('hpExport').onclick = () => {
+      requestDivisionLoad(selDeck.divId, () => openUnifiedExportModal(selDeck));
+    };
+    document.getElementById('hpClone').onclick = () => {
+      if (IN_HOST) { postHost({ type: 'duplicateDeck', id: selDeck.id, path: selDeck.path, newName: selDeck.name + L(' (副本)', ' (Copy)') }); return; }
+      const copy = JSON.parse(JSON.stringify(selDeck));
+      copy.id = 'deck_' + Date.now(); copy.name = selDeck.name + L(' (副本)', ' (Copy)');
+      copy.updatedAt = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      state.savedDecks.unshift(copy); state.selectedHangarId = copy.id;
+      showToast(L('已克隆卡组副本', 'Deck cloned')); render();
+    };
+    document.getElementById('hpDel').onclick = () => {
+      openModal(`
+        <div class="modal-head"><span class="modal-title">${L('确认删除本地卡组', 'Confirm Delete Deck')}</span><button class="btn sm" id="mClose" type="button">✕</button></div>
+        <div class="modal-body"><div style="font-size:13px;">${L('确定删除本地卡组「' + esc(selDeck.name) + '」？删除后将从 data/decks 移除。', 'Delete local deck "' + esc(selDeck.name) + '"?')}</div></div>
+        <div class="modal-foot">
+          <button class="btn" id="mCancel" type="button">${L('取消', 'Cancel')}</button>
+          <button class="btn danger" id="mDelOk" type="button">${L('确认删除', 'Delete')}</button>
+        </div>
+      `);
+      document.getElementById('mClose').onclick = closeModal;
+      document.getElementById('mCancel').onclick = closeModal;
+      document.getElementById('mDelOk').onclick = () => {
+        closeModal();
+        if (IN_HOST) { postHost({ type: 'deleteDeck', id: selDeck.id, path: selDeck.path }); return; }
+        state.savedDecks = state.savedDecks.filter(x => x.id !== selDeck.id);
+        if (state.deckId === selDeck.id) state.deckId = null;
+        state.selectedHangarId = state.savedDecks[0]?.id || null;
+        showToast(L('已删除本地卡组', 'Deck deleted')); render();
+      };
+    };
+  }
+
+  function updateHangarListOnly() {
+    const { filtered, html } = buildHangarListHtml();
+    const listBody = document.getElementById('hangarListBody');
+    if (listBody) listBody.innerHTML = html;
+    const selDeck = filtered.find(d => d.id === state.selectedHangarId) || null;
+    const rightPane = document.getElementById('hangarRightPane');
+    if (rightPane) rightPane.innerHTML = renderHangarPreviewPane(selDeck);
+    document.querySelectorAll('[data-sel-deck]').forEach(el => el.onclick = () => {
+      state.selectedHangarId = el.dataset.selDeck;
+      const d = state.savedDecks.find(x => x.id === state.selectedHangarId);
+      if (d && !getDivBundle(d.divId) && IN_HOST) postHost({ type: 'loadDivision', divId: d.divId });
+      updateHangarListOnly();
+    });
+    bindHangarPreviewEvents(selDeck);
+  }
+
+  function renderHangar() {
+    const { filtered, html } = buildHangarListHtml();
+    const selDeck = filtered.find(d => d.id === state.selectedHangarId) || null;
+    if (selDeck && !getDivBundle(selDeck.divId) && IN_HOST) {
+      postHost({ type: 'loadDivision', divId: selDeck.divId });
+    }
+    const banner = state.errorBanner ? `<div class="notice-banner error"><span>⚠ ${esc(state.errorBanner)}</span><button class="btn sm" id="btnDismissErr" type="button">✕</button></div>` : '';
+    document.getElementById('mainStage').innerHTML = `
+      ${banner}
+      <div class="hangar-split">
+        <aside class="hangar-left">
+          <div class="hangar-left-head">
+            <div class="hangar-left-top">
+              <h2>🗂 ${L('本地卡组库', 'LOCAL HANGAR')} <span class="pill">${state.savedDecks.length}</span></h2>
+              <div style="display:flex;gap:6px;">
+                <button class="btn sm" id="hImport" type="button">↓ ${L('导入', 'Import')}</button>
+                <button class="btn sm primary" id="hNewDeck" type="button">+ ${L('新建', 'New')}</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <input class="pool-search" id="hSearch" value="${esc(state.hangarSearch)}" placeholder="${L('搜索卡组名或师团…', 'Search saved decks…')}">
+              <div class="seg">
+                <button class="btn sm ${state.hangarCo==='ALL'?'active':''}" data-hco="ALL" type="button">${L('全','All')}</button>
+                <button class="btn sm ${state.hangarCo==='NATO'?'active':''}" data-hco="NATO" type="button">NATO</button>
+                <button class="btn sm ${state.hangarCo==='PACT'?'active':''}" data-hco="PACT" type="button">PACT</button>
+              </div>
+            </div>
+          </div>
+          <div class="hangar-list-body" id="hangarListBody">${html}</div>
+        </aside>
+        <section class="hangar-right" id="hangarRightPane">${renderHangarPreviewPane(selDeck)}</section>
+      </div>`;
+
+    const derr = document.getElementById('btnDismissErr'); if (derr) derr.onclick = () => { state.errorBanner = ''; render(); };
+    document.getElementById('hNewDeck').onclick = () => openNewDeckModal(false);
+    document.getElementById('hImport').onclick = openUnifiedImportModal;
+
+    // P1-3: IME-safe partial DOM update on Hangar search!
+    const hs = document.getElementById('hSearch');
+    hs.addEventListener('compositionstart', () => { imeComposing = true; });
+    hs.addEventListener('compositionend', (e) => { imeComposing = false; state.hangarSearch = e.target.value; updateHangarListOnly(); });
+    hs.addEventListener('input', (e) => { if (imeComposing) return; state.hangarSearch = e.target.value; updateHangarListOnly(); });
+
+    document.querySelectorAll('[data-hco]').forEach(b => b.onclick = () => { state.hangarCo = b.dataset.hco; render(); });
+    document.querySelectorAll('[data-sel-deck]').forEach(el => el.onclick = () => {
+      state.selectedHangarId = el.dataset.selDeck;
+      const d = state.savedDecks.find(x => x.id === state.selectedHangarId);
+      if (d && !getDivBundle(d.divId) && IN_HOST) postHost({ type: 'loadDivision', divId: d.divId });
+      updateHangarListOnly();
+    });
+    bindHangarPreviewEvents(selDeck);
+  }
+
+  // RIGHT POOL PARTIAL BUILDER (for P1-3 IME-safe search!)
+  function buildPoolItems() {
+    const bundle = getDivBundle(state.divId);
+    if (!bundle || !bundle.slots) return [];
+    const catsToShow = state.activeCat === 'ALL' ? CATS : CATS.filter(c => c.key === state.activeCat);
+    const items = [];
+    const q = state.poolSearch.trim().toLowerCase();
+    for (const c of catsToShow) {
+      for (const rule of (bundle.slots[c.key]?.pool || [])) {
+        const u = getUnitObj(rule.id);
+        if (!u) continue;
+        if (q && !(u.name + ' ' + u.id + ' ' + (u.w || []).join(' ')).toLowerCase().includes(q)) continue;
+        if (state.poolTrait === 'cmd' && !(u.specs || []).includes('_leader')) continue;
+        if (state.poolTrait === 'armor' && !(u.era || u.aps || (u.fav != null && u.fav >= 12))) continue;
+        if (state.poolTrait === 'sf' && !((u.specs || []).includes('_sf') || (u.specs || []).includes('_para') || (u.specs || []).includes('_choc'))) continue;
+        if (state.poolTrait === 'aa' && !((u.maxRngH || 0) > 0 || (u.maxRngA || 0) > 0 || u.aaRadar || u.sead)) continue;
+        if (state.poolTrait === 'tr' && !(rule.tr && rule.tr.length > 0)) continue;
+        items.push({ cat: c, rule, u });
+      }
+    }
+    items.sort((a, b) => {
+      if (state.poolSort === 'priceAsc') return a.u.price - b.u.price;
+      if (state.poolSort === 'priceDesc') return b.u.price - a.u.price;
+      if (state.poolSort === 'apDesc') return ((b.u.bestAp || 0) - (a.u.bestAp || 0)) || (b.u.price - a.u.price);
+      if (state.poolSort === 'rngDesc') return Math.max(b.u.maxRngG||0, b.u.maxRngH||0, b.u.maxRngA||0) - Math.max(a.u.maxRngG||0, a.u.maxRngH||0, a.u.maxRngA||0);
+      return a.u.name.localeCompare(b.u.name);
+    });
+    return items;
+  }
+
+  function buildPoolGridHtml(poolItems) {
+    if (state.loadingDiv) return `<div class="empty-box" style="padding:30px;">${L('正在加载师团兵池数据…', 'Loading division unit pool…')}</div>`;
+    if (!poolItems.length) return `<div class="empty-box" style="padding:28px;">${L('当前筛选条件下无匹配单位', 'No units match current filter')}</div>`;
+    return `<div class="pool-grid">${poolItems.map(({ cat, rule, u }) => {
+      const mpKnown = rule.mpKnown !== false && rule.mp > 0;
+      const usedP = countUnitPacks(u.id);
+      const remainP = mpKnown ? Math.max(0, rule.mp - usedP) : null;
+      const maxed = mpKnown && remainP <= 0;
+      let selV = state.poolVetPref[u.id];
+      if (selV == null || !rule.q[selV] || rule.q[selV] <= 0) selV = Math.max(0, rule.q.findIndex(x => x > 0));
+      const curQty = rule.q[selV] || 1;
+      const trCount = (rule.tr || []).length + (rule.wot ? 1 : 0);
+      const trHint = (rule.tr && rule.tr.length) ? ((getUnitObj(rule.tr[0])?.name || rule.tr[0]) + (trCount > 1 ? ` +${trCount - 1}` : '')) : L('自带机动 / 无载具', 'Self-propelled');
+      const maxR = Math.max(u.maxRngG || 0, u.maxRngH || 0, u.maxRngA || 0);
+      const statsChips = [
+        u.hp ? `<span class="tstat">HP <b>${u.hp}</b></span>` : '',
+        u.fav != null && u.fav > 0 ? `<span class="tstat">FAV <b>${u.fav}</b></span>` : '',
+        (u.bestAp || 0) > 0 ? `<span class="tstat ap">AP <b>${u.bestAp}</b></span>` : '',
+        maxR > 0 ? `<span class="tstat">RNG <b>${maxR}m</b></span>` : '',
+        u.supply ? `<span class="tstat">SUP <b>${u.supply}</b></span>` : '',
+        u.era ? `<span class="tstat spec">ERA</span>` : '',
+        u.aps ? `<span class="tstat aps">APS</span>` : '',
+        u.aaRadar ? `<span class="tstat spec">RADAR</span>` : '',
+        (u.specs || []).includes('_leader') ? `<span class="tstat spec">${L('指挥', 'CMD')}</span>` : '',
+        (u.specs || []).includes('_sf') ? `<span class="tstat spec">${L('特种', 'SF')}</span>` : '',
+        (u.specs || []).includes('_para') ? `<span class="tstat spec">${L('先遣', 'FD')}</span>` : '',
+      ].filter(Boolean).slice(0, 6).join('');
+
+      const packCls = maxed ? 'full' : (mpKnown && remainP === 1 && rule.mp > 1 ? 'low' : '');
+      const packTxt = mpKnown ? (remainP + '/' + rule.mp) : '—';
+      return `
+        <div class="pcard ${maxed?'maxed':''}">
+          ${u.cardImgUrl ? `<div class="pcard-art-bg" style="background-image:url('${esc(u.cardImgUrl)}');"></div>` : ''}
+          <div class="pcard-top">
+            <div class="pcard-name-col">
+              <div class="pcard-title-row">
+                <span style="width:6px;height:6px;background:${cat.color};flex-shrink:0;"></span>
+                <span class="pcard-name" data-peek="${esc(u.id)}" title="${esc(u.name)}">${esc(u.name)}</span>
+                <button class="info-ico" data-peek="${esc(u.id)}" title="${L('单位战术快览', 'Tactical Quick-Peek')}" type="button">i</button>
+              </div>
+              <div class="pcard-wpn">${u.w && u.w.length ? esc(u.w.join(' · ')) : esc(trHint)}</div>
+            </div>
+            <div class="pcard-price">${u.price}<small>CP</small></div>
+          </div>
+          <div class="pcard-mid">
+            <div class="pcard-telemetry">${statsChips}</div>
+            <div class="pcard-qty-hero" title="${L(`当前 ${selV}★ 每卡可用 ${curQty} 组`, `${curQty} units/card at ${selV}★`)}">×${curQty}</div>
+          </div>
+          <div class="pcard-foot">
+            <div class="vet-strip">
+              ${[0,1,2,3].map(v => {
+                const ok = rule.q[v] > 0;
+                return `<button class="vbtn ${selV===v?'active':''}" data-pvet="${esc(u.id)}:${v}" ${ok?'':'disabled'} title="${ok ? v + '★：×' + rule.q[v] : L('不可用', 'Unavailable')}" type="button">${v}★</button>`;
+              }).join('')}
+            </div>
+            <div class="pcard-add-wrap">
+              <span class="pack-badge ${packCls}" title="${mpKnown ? L(`剩余 ${remainP} 张 / 上限 ${rule.mp} 张`, `${remainP} of ${rule.mp} cards left`) : L('未注明卡数上限', 'Pack limit unspecified')}">${packTxt}</span>
+              <button class="btn sm primary" data-add-unit="${cat.key}:${esc(u.id)}" ${maxed?'disabled':''} type="button">${trCount > 1 ? L('+ 选载具', '+ Loadout') : L('+ 加入', '+ Add')}</button>
+            </div>
+          </div>
+        </div>`;
+    }).join('')}</div>`;
+  }
+
+  function bindPoolGridEvents() {
+    document.querySelectorAll('#poolBody [data-peek]').forEach(el => el.onclick = () => openUnitPeek(el.dataset.peek));
+    document.querySelectorAll('#poolBody [data-pvet]').forEach(b => b.onclick = () => {
+      const idx = b.dataset.pvet.lastIndexOf(':');
+      state.poolVetPref[b.dataset.pvet.slice(0, idx)] = +b.dataset.pvet.slice(idx + 1);
+      updatePoolGridOnly();
+    });
+    document.querySelectorAll('#poolBody [data-add-unit]').forEach(b => b.onclick = () => {
+      const idx = b.dataset.addUnit.indexOf(':');
+      const cat = b.dataset.addUnit.slice(0, idx), uid = b.dataset.addUnit.slice(idx + 1);
+      const rule = getRule(state.divId, cat, uid); if (!rule) return;
+      const trOpts = (rule.tr || []).length + (rule.wot ? 1 : 0);
+      let selV = state.poolVetPref[uid];
+      if (selV == null || !rule.q[selV] || rule.q[selV] <= 0) selV = Math.max(0, rule.q.findIndex(x => x > 0));
+      if (trOpts > 1) openLoadoutModal(cat, uid, null);
+      else addCardDirect(cat, uid, selV, (rule.tr && rule.tr.length) ? rule.tr[0] : null);
+    });
+  }
+
+  function updatePoolGridOnly() {
+    const pb = document.getElementById('poolBody');
+    const prevTop = pb ? pb.scrollTop : 0;
+    const items = buildPoolItems();
+    if (pb) { pb.innerHTML = buildPoolGridHtml(items); pb.scrollTop = prevTop; }
+    const pill = document.getElementById('poolCountPill');
+    const curCatObj = CATS.find(c => c.key === state.activeCat);
+    if (pill) pill.textContent = (curCatObj ? L(curCatObj.zh, curCatObj.en) : L('全部 8 栏', 'ALL 8 TABS')) + ' · ' + items.length;
+    bindPoolGridEvents();
+  }
+
+  function renderStudioSplit(stats) {
+    const rosterCats = (state.rosterFocusOnly && state.activeCat !== 'ALL') ? CATS.filter(c => c.key === state.activeCat) : CATS;
+    const rosterHtml = rosterCats.map(c => {
+      const b = stats.byCat[c.key];
+      if (!b.costs.length && !b.cards.length) return '';
+      const isCur = state.activeCat === c.key;
+      const expanded = b.cards.length > 0 || isCur || state.expandedRosterCats.has(c.key);
+      const nextCost = nextSlotCost(state.divId, c.key, b.cards.length);
+      const listHtml = expanded ? `
+        <div class="rgroup-list">
+          ${b.cards.length ? b.cards.map(card => {
+            const rule = getRule(state.divId, c.key, card.unitId);
+            const hasMultiTr = rule && (((rule.tr || []).length + (rule.wot ? 1 : 0)) > 1);
+            const mpKnown = rule && rule.mpKnown !== false && rule.mp > 0;
+            const canDup = rule && (!mpKnown || countUnitPacks(card.unitId) < rule.mp) && nextCost != null && stats.usedAP + nextCost <= stats.maxAP;
+            return `
+              <div class="drow" style="border-left-color:${c.color};">
+                <div class="drow-top">
+                  <div class="drow-name-wrap">
+                    <span class="drow-qty">×${card.qty}</span>
+                    <span class="drow-name" data-peek="${esc(card.unitId)}">${esc(card.unitName)}</span>
+                  </div>
+                  <span class="drow-price">${card.unitP + card.trP} CP <span style="font-size:10px;color:var(--txt-soft);font-weight:400;">(${card.cardCP})</span></span>
+                </div>
+                <div class="drow-mid">
+                  <div class="vet-strip">
+                    ${[0,1,2,3].map(v => {
+                      const ok = rule && rule.q[v] > 0;
+                      return `<button class="vbtn ${card.vet===v?'active':''}" data-cvet="${esc(card.uid)}:${v}" ${ok?'':'disabled'} title="${ok ? v + '★: ×' + rule.q[v] : ''}" type="button">${v}★</button>`;
+                    }).join('')}
+                  </div>
+                  ${card.transportName || (rule && rule.tr && rule.tr.length) ? `<span class="tr-pill ${hasMultiTr?'clickable':''}" ${hasMultiTr?`data-edit-tr="${esc(card.uid)}"`:''}>${card.transportName ? esc(card.transportName) + ' +' + card.trP : L('徒步', 'On foot')}${hasMultiTr ? ' ⚙' : ''}</span>` : ''}
+                  <div class="drow-actions">
+                    <button class="btn sm" data-peek="${esc(card.unitId)}" title="${L('战术快览','Quick Peek')}" type="button">i</button>
+                    <button class="btn sm" data-dup-card="${esc(card.uid)}" ${canDup?'':'disabled'} title="${L('再加 1 张','Duplicate')}" type="button">+1</button>
+                    <button class="btn sm danger" data-rm-card="${esc(card.uid)}" title="${L('移除','Remove')}" type="button">✕</button>
+                  </div>
+                </div>
+              </div>`;
+          }).join('') : `<div style="font-size:11.5px;color:var(--txt-soft);padding:4px 2px;">${L('尚未编入单位 — 从右侧兵池点「+ 加入」即可', 'Empty category — click + Add from right pool')}</div>`}
+        </div>` : '';
+      return `
+        <div class="rgroup ${isCur?'cur-cat':''} ${!expanded?'empty-collapsed':''}" data-rgroup="${c.key}">
+          <div class="rgroup-head" data-focus-cat="${c.key}">
+            <div class="rgroup-title"><span style="width:7px;height:7px;background:${c.color};display:inline-block;"></span><span>${L(c.zh, c.en)}</span><span style="font-family:var(--font-mono);font-size:11px;color:var(--txt2);font-weight:400;">${b.cards.length}/${b.costs.length}</span></div>
+            <div class="rgroup-meta"><span>${b.ap} AP</span><span>${b.cp} CP</span>${nextCost != null ? `<span class="pill" style="font-size:9.5px;">+${nextCost} AP</span>` : `<span class="pill warn" style="font-size:9.5px;">FULL</span>`}</div>
+          </div>
+          ${listHtml}
+        </div>`;
+    }).join('');
+
+    const poolItems = buildPoolItems();
+    const curCatObj = CATS.find(c => c.key === state.activeCat);
+    return `
+      <div class="studio-split">
+        <section class="pane pane-left">
+          <div class="pane-head">
+            <div class="pane-title">${L('当前卡组编成', 'DECK ROSTER')} <span class="pill">${stats.totalCards} ${L('卡','CARDS')}</span></div>
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+              ${state.activeCat !== 'ALL' ? `<button class="btn sm ${state.rosterFocusOnly?'active':''}" id="btnFocusOnly" type="button">${state.rosterFocusOnly ? L('专注：仅', 'Only ') + L(curCatObj.zh, curCatObj.en) : L('专注当前栏', 'Focus Tab')}</button>` : ''}
+              <button class="btn sm" id="btnAutoSort" ${state.cards.length>1?'':'disabled'} title="${L('按总价（单位+载具）低→高、同价老练度 0★→3★ 自动排齐', 'Auto-sort cards by total cost asc, then vet asc')}" type="button">⇅ ${L('自动整理','Sort')}</button>
+              <button class="btn sm" id="btnUndo" ${state.undoStack.length?'':'disabled'} type="button">↶ ${L('撤销','Undo')}</button>
+              <button class="btn sm danger" id="btnClearDeck" ${state.cards.length?'':'disabled'} type="button">${L('清空','Clear')}</button>
+            </div>
+          </div>
+          <div class="pane-body" id="rosterBody">${rosterHtml}</div>
+        </section>
+
+        <section class="pane pane-right">
+          <div class="pane-head">
+            <div class="pane-title">
+              ${L('师团可用兵池', 'AVAILABLE UNITS')}
+              <span class="pill accent" id="poolCountPill">${curCatObj ? L(curCatObj.zh, curCatObj.en) : L('全部 8 栏', 'ALL 8 TABS')} · ${poolItems.length}</span>
+            </div>
+            ${state.activeCat !== 'ALL' ? `<button class="btn sm" id="btnShowAllCats" type="button">${L('查看全部栏位', 'Show All Tabs')}</button>` : ''}
+          </div>
+          <div class="pool-controls">
+            <div class="pool-row">
+              <input class="pool-search" id="pSearch" value="${esc(state.poolSearch)}" placeholder="${L('搜索单位名、武器口径或 ID（支持中文输入法）…', 'Search unit name, weapon, or ID…')}">
+              <select class="pool-select" id="pSort">
+                <option value="priceAsc" ${state.poolSort==='priceAsc'?'selected':''}>${L('价格 ↑','Cost ↑')}</option>
+                <option value="priceDesc" ${state.poolSort==='priceDesc'?'selected':''}>${L('价格 ↓','Cost ↓')}</option>
+                <option value="apDesc" ${state.poolSort==='apDesc'?'selected':''}>${L('穿深 AP ↓','Best AP ↓')}</option>
+                <option value="rngDesc" ${state.poolSort==='rngDesc'?'selected':''}>${L('射程 ↓','Range ↓')}</option>
+                <option value="name" ${state.poolSort==='name'?'selected':''}>${L('名称 A-Z','Name A-Z')}</option>
+              </select>
+            </div>
+            <div class="pool-row">
+              ${[['ALL',L('全部','All')],['cmd',L('指挥 CMD','Command')],['armor',L('重甲/ERA/APS','Heavy/ERA/APS')],['sf',L('特种/先遣','SF / Forward')],['aa',L('防空/反辐射','AA / SEAD')],['tr',L('含载具','Transported')]].map(([k, lbl]) => `<button class="trait-chip ${state.poolTrait===k?'active':''}" data-ptrait="${k}" type="button">${lbl}</button>`).join('')}
+            </div>
+          </div>
+          <div class="pane-body" id="poolBody">${buildPoolGridHtml(poolItems)}</div>
+        </section>
+      </div>`;
+  }
+
+  function renderDeckWall(stats) {
+    return `
+      <div class="subview-scroll" id="wallScroll">
+        <div class="wall-wrap">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;background:var(--bg-panel);border:1px solid var(--line1);">
+            <span style="font-size:12px;color:var(--txt2);">${L('8 行横向泳道卡组墙（2:1 立绘槽位）· 点泳道头可跳回编辑，点卡片可速览属性', '8-Row Swimlane Deck Wall · Click any lane header to edit, click card to quick-peek')}</span>
+            <div style="display:flex;gap:7px;flex-wrap:wrap;">
+              <button class="btn sm" id="wAutoSortBtn" ${state.cards.length>1?'':'disabled'} type="button">⇅ ${L('自动整理', 'Auto-Sort')}</button>
+              <button class="btn sm primary" id="wExportBtn" type="button">📷 ${L('导出 .jpg 战报图 / 卡组码', 'Export .jpg Poster / Code')}</button>
+            </div>
+          </div>
+          ${renderWallGridHtml(state.divId, stats, false, true)}
+        </div>
+      </div>`;
+  }
+
+  // P1-2 (Tactical Risk Advisor with Mode Presets & Division-Aware Exemptions) + P2-1 (Custom Budget + 3 Plans)
+  function renderAnalyticsView(stats) {
+    const bundle = getDivBundle(state.divId);
+    const modeCfg = RISK_MODES[state.riskMode] || RISK_MODES['1v1'];
+
+    // Inspect division capabilities so specialized divisions aren't falsely flagged!
+    let divHasHeavyAt = false, divHasFd = false, divHasAirAa = false;
+    if (bundle && bundle.slots) {
+      for (const c of CATS) {
+        for (const rule of (bundle.slots[c.key]?.pool || [])) {
+          const u = getUnitObj(rule.id);
+          if (!u) continue;
+          if ((u.bestAp || 0) >= 18) divHasHeavyAt = true;
+          if ((u.specs || []).includes('_para') || (u.specs || []).includes('_sf')) divHasFd = true;
+          if ((u.maxRngA || 0) >= 2000 || u.aaRadar) divHasAirAa = true;
+        }
+      }
+    }
+
+    let fobCount = 0, supUnits = 0, cmdUnits = 0, aaHeliCards = 0, aaAirCards = 0, heavyAtUnits = 0, fdUnits = 0, reconUnits = 0;
+    const vetCounts = [0, 0, 0, 0];
+    for (const c of CATS) {
+      for (const card of stats.byCat[c.key].cards) {
+        const u = getUnitObj(card.unitId); if (!u) continue;
+        vetCounts[card.vet] += card.qty;
+        if ((u.specs || []).includes('_fob')) fobCount += card.qty;
+        if (u.supply && u.supply > 0) supUnits += card.qty;
+        if ((u.specs || []).includes('_leader')) cmdUnits += card.qty;
+        if (c.key === 'DCA' || (u.maxRngH || 0) >= 1500) aaHeliCards++;
+        if ((u.maxRngA || 0) >= 2000 || u.aaRadar) aaAirCards++;
+        if ((u.bestAp || 0) >= 18) heavyAtUnits += card.qty;
+        if ((u.specs || []).includes('_para') || (u.specs || []).includes('_sf')) fdUnits += card.qty;
+        if (c.key === 'Recons') reconUnits += card.qty;
+      }
+    }
+
+    const diags = [
+      {
+        title: L('补给与 FOB', 'Supply & FOB'),
+        val: `FOB ${fobCount} · ${L('补给','Sup')} ${supUnits}`,
+        cls: (supUnits >= modeCfg.sup || fobCount > 0) ? '' : (supUnits > 0 ? 'warn' : 'bad'),
+        desc: (supUnits >= modeCfg.sup || fobCount > 0) ? L(`符合 ${modeCfg.zh} 常规补给量`, `Sufficient for ${modeCfg.en}`) : L(`${modeCfg.zh} 参考建议 ≥ ${modeCfg.sup} 组补给车或 FOB`, `Advisory: ≥ ${modeCfg.sup} supply units or FOB`),
+      },
+      {
+        title: L('指挥体系 (CV)', 'Command Net'),
+        val: `${cmdUnits} ${L('组','CVs')}`,
+        cls: cmdUnits >= modeCfg.cv ? '' : (cmdUnits > 0 ? 'warn' : 'bad'),
+        desc: cmdUnits >= modeCfg.cv ? L('占点与光环覆盖稳健', 'Solid command coverage') : L(`${modeCfg.zh} 参考建议 ≥ ${modeCfg.cv} 组指挥`, `Advisory: ≥ ${modeCfg.cv} CVs`),
+      },
+      {
+        title: L('防空覆盖', 'Air Defense'),
+        val: `${L('直','H')} ${aaHeliCards} · ${L('空','A')} ${aaAirCards}`,
+        cls: (!divHasAirAa && aaHeliCards >= modeCfg.aaH) ? '' : ((aaHeliCards >= modeCfg.aaH && aaAirCards >= modeCfg.aaA) ? '' : 'warn'),
+        desc: (aaHeliCards >= modeCfg.aaH && (aaAirCards >= modeCfg.aaA || !divHasAirAa)) ? L('中高空与反直升机防空齐备', 'Heli & jet AA covered') : L('提示：反直或中高空防空可能存在空档', 'Risk: potential gap in heli or jet AA'),
+      },
+      {
+        title: L('重型反甲 (AP≥18)', 'Heavy AT (AP≥18)'),
+        val: !divHasHeavyAt ? L('师团豁免', 'Div Trait') : `${heavyAtUnits} ${L('组','u')}`,
+        cls: !divHasHeavyAt ? 'exempt' : (heavyAtUnits >= modeCfg.heavyAt ? '' : (heavyAtUnits > 0 ? 'warn' : 'bad')),
+        desc: !divHasHeavyAt ? L('当前师团兵池无 AP≥18 单位（属师团特性）', 'Division pool has no AP≥18 units (exempt)') : (heavyAtUnits >= modeCfg.heavyAt ? L('具备应对重型装甲矛头的能力', 'Capable against heavy armor') : L(`${modeCfg.zh} 参考建议 ≥ ${modeCfg.heavyAt} 组高穿深反甲`, `Advisory: ≥ ${modeCfg.heavyAt} heavy AT units`)),
+      },
+      {
+        title: L('侦察视野', 'Recon Density'),
+        val: `${reconUnits} ${L('组','u')}`,
+        cls: reconUnits >= modeCfg.recon ? '' : 'warn',
+        desc: reconUnits >= modeCfg.recon ? L('侦察眼线密度健康', 'Healthy recon coverage') : L(`${modeCfg.zh} 参考建议 ≥ ${modeCfg.recon} 组侦察单位`, `Advisory: ≥ ${modeCfg.recon} recon units`),
+      },
+      {
+        title: L('先遣/特种', 'Forward / SF'),
+        val: (!divHasFd || modeCfg.fd === 0) ? L('按需选配', 'Optional') : `${fdUnits} ${L('组','u')}`,
+        cls: (!divHasFd || modeCfg.fd === 0) ? 'exempt' : (fdUnits > 0 ? '' : 'warn'),
+        desc: !divHasFd ? L('该师团无先遣单位，属重装/阵地型打法', 'No forward-deploy units in division') : (fdUnits > 0 ? L('具备开局抢点先手能力', 'Has opener contest power') : L('未编入先遣兵力，开局偏稳健推进', 'No forward-deploy picked')),
+      },
+    ];
+
+    clampOpenerPicks();
+    const plan = state.openerPlans[state.openerPlanIdx] || state.openerPlans[0];
+    let openerCP = 0, openerUnits = 0;
+    const flatCards = [];
+    for (const c of CATS) {
+      for (const card of stats.byCat[c.key].cards) {
+        const cnt = plan.picks[card.uid] || 0, unitCost = card.unitP + card.trP;
+        openerCP += cnt * unitCost; openerUnits += cnt;
+        flatCards.push({ cat: c, card, cnt, unitCost });
+      }
+    }
+
+    return `
+      <div class="subview-scroll" id="analyticsScroll">
+        <div class="analytics-grid">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="acard">
+              <div class="acard-title">
+                <div>
+                  <span>${L('编成风险提示', 'TACTICAL RISK ADVISOR')}</span>
+                  <div style="font-family:var(--font-ui);font-size:11px;font-weight:400;color:var(--txt2);margin-top:2px;">${L('结合对局规模预设与师团兵池特性的参考提示，非绝对优劣评分', 'Mode & division-aware risk hints (advisory only, not an absolute score)')}</div>
+                </div>
+                <div class="seg">
+                  ${Object.entries(RISK_MODES).map(([k, m]) => `<button class="btn sm ${state.riskMode===k?'active':''}" data-rmode="${k}" type="button">${L(m.zh, m.en)}</button>`).join('')}
+                </div>
+              </div>
+              <div class="diag-grid">${diags.map(d => `<div class="diag-item ${d.cls}"><div class="diag-top"><span>${d.title}</span><span style="font-family:var(--font-mono);color:${d.cls==='bad'?'var(--err)':(d.cls==='warn'?'var(--warn)':(d.cls==='exempt'?'var(--txt2)':'var(--ok)'))};">${d.val}</span></div><div class="diag-desc">${d.desc}</div></div>`).join('')}</div>
+            </div>
+            <div class="acard">
+              <div class="acard-title"><span>${L('8 栏兵力 CP 分布', 'CP BREAKDOWN')}</span><span style="font-family:var(--font-mono);font-size:11.5px;color:var(--txt2);">${stats.totalCP} CP</span></div>
+              <div class="bar-list">${CATS.map(c => { const b = stats.byCat[c.key], pct = stats.totalCP > 0 ? (b.cp / stats.totalCP) * 100 : 0; return `<div class="bl-row"><span style="color:${c.color};font-weight:700;">${L(c.zh,c.en)} (${b.ap}AP)</span><div class="bl-track"><div class="bl-fill" style="width:${pct.toFixed(1)}%;background:${c.color};"></div></div><span style="text-align:right;">${b.cp} CP (${Math.round(pct)}%)</span></div>`; }).join('')}</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line1);font-family:var(--font-mono);font-size:11px;color:var(--txt2);"><span>${L('老练度兵力分布：','Vet:')}</span>${[0,1,2,3].map(v => `<span><b style="color:var(--txt);">${v}★</b> ${vetCounts[v]}</span>`).join(' · ')}</div>
+            </div>
+          </div>
+          <div class="acard">
+            <div class="acard-title">
+              <span>${L('开局配兵演练器', 'OPENER SKETCHPAD')}</span>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <div class="seg">${[1000,1500,2000].map(b => `<button class="btn sm ${plan.budget===b?'active':''}" data-obudget="${b}" type="button">${b}</button>`).join('')}</div>
+                <input class="budget-inp" id="inpCustomBudget" type="number" min="300" max="9999" step="50" value="${plan.budget}" title="${L('自定义开局预算 (CP)', 'Custom opener budget (CP)')}">
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div class="seg">
+                ${state.openerPlans.map((p, i) => `<button class="btn sm ${state.openerPlanIdx===i?'active':''}" data-oplan="${i}" type="button">${L(p.name, p.nameEn)}</button>`).join('')}
+              </div>
+              <button class="btn sm" id="btnResetOpener" type="button">${L('清空本方案','Reset Plan')}</button>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--bg-base);border:1px solid var(--line2);">
+              <div>
+                <div style="font-size:11px;color:var(--txt2);">${L(plan.name, plan.nameEn)} · ${L('已配首发兵力','Opener')} (${openerUnits} ${L('组','u')})</div>
+                <div style="font-family:var(--font-disp);font-size:20px;font-weight:700;color:${openerCP > plan.budget ? 'var(--err)' : 'var(--accent)'};">${openerCP} / ${plan.budget} CP</div>
+              </div>
+              <div style="font-family:var(--font-mono);font-size:12.5px;font-weight:700;color:${openerCP > plan.budget ? 'var(--err)' : 'var(--ok)'};">
+                ${openerCP > plan.budget ? L('超支 ','Over ') + (openerCP - plan.budget) : L('结余 ','Left ') + (plan.budget - openerCP)} CP
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px;max-height:420px;overflow-y:auto;">
+              ${flatCards.length ? flatCards.map(({ cat, card, cnt, unitCost }) => `
+                <div class="opener-row ${cnt>0?'picked':''}">
+                  <div style="min-width:0;">
+                    <div style="font-weight:700;font-size:12px;display:flex;align-items:center;gap:5px;"><span style="width:6px;height:6px;background:${cat.color};flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(card.unitName)}${card.transportName ? ' (' + esc(card.transportName) + ')' : ''}</span></div>
+                    <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--txt2);">${unitCost} CP/${L('组','u')} · ${card.vet}★ ${L('可用','avail')} ${card.qty}</div>
+                  </div>
+                  <div class="stepper"><button class="btn sm" data-ostep="${esc(card.uid)}:-1" ${cnt<=0?'disabled':''} type="button">−</button><span style="min-width:22px;text-align:center;font-weight:700;">${cnt}</span><button class="btn sm" data-ostep="${esc(card.uid)}:1" ${cnt>=card.qty?'disabled':''} type="button">+</button></div>
+                  <span style="font-family:var(--font-mono);font-size:11.5px;font-weight:700;min-width:56px;text-align:right;color:${cnt>0?'var(--accent)':'var(--txt-soft)'};">${cnt * unitCost} CP</span>
+                </div>`).join('') : `<div style="padding:18px;text-align:center;color:var(--txt-soft);">${L('先在编辑页向卡组添加单位即可演练开局','Add cards in Builder to simulate opener')}</div>`}
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderStudio() {
+    const meta = getDivMeta(state.divId) || { id: state.divId, zh: state.divId || '—', en: state.divId || '—', country: '', co: 'NATO', maxAP: 50 };
+    const co = inferCoalition(meta.country, meta.co);
+    const stats = calcDeckStats(state.divId, state.cards);
+
+    const railHtml = CATS.map(c => {
+      const b = stats.byCat[c.key], costs = b.costs, filled = b.cards.length;
+      const boxes = costs.length ? costs.map((apCost, i) => {
+        const cls = i < filled ? 'filled' : ('c' + Math.min(4, apCost) + (i === filled ? ' next' : ''));
+        return `<span class="sbox ${cls}">${apCost}</span>`;
+      }).join('') : `<span style="font-size:10px;color:var(--txt-soft);">${L('无编成槽位', 'No slots')}</span>`;
+      return `
+        <div class="cat-cell ${state.activeCat===c.key?'active':''} ${costs.length===0?'zero-slots':''}" data-cat="${c.key}" title="${L('点击三端联动定位该栏位', 'Click to jump both panes to this category')}">
+          <div class="cat-top"><span class="cat-name">${L(c.zh, c.en)}</span><span class="cat-ap">${b.ap} AP · ${filled}/${costs.length}</span></div>
+          <div class="slot-boxes">${boxes}</div>
+          <div class="cat-foot"><span>${b.units} ${L('单位','u')}</span><span>${b.cp} CP</span></div>
+        </div>`;
+    }).join('');
+
+    let bodyHtml = '';
+    if (state.studioTab === 'edit') bodyHtml = renderStudioSplit(stats);
+    else if (state.studioTab === 'wall') bodyHtml = renderDeckWall(stats);
+    else bodyHtml = renderAnalyticsView(stats);
+
+    const banner = state.errorBanner ? `<div class="notice-banner error"><span>⚠ ${esc(state.errorBanner)}</span><button class="btn sm" id="btnDismissErr" type="button">✕</button></div>` : '';
+    document.getElementById('mainStage').innerHTML = `
+      ${banner}
+      <div class="studio-header">
+        <div class="sh-identity">
+          <div class="sh-row1">
+            <button class="btn sm" id="sBackHangar" type="button">← ${L('卡组库', 'Hangar')} (${state.savedDecks.length})</button>
+            <input class="deck-title-inp" id="sDeckName" value="${esc(state.deckName)}" title="${L('点击编辑卡组名称', 'Click to rename deck')}">
+            <span class="pill ${state.dirty ? 'dirty' : 'saved'}">${state.dirty ? L('● 未保存', '● UNSAVED') : L('✓ 已保存', '✓ SAVED')}</span>
+          </div>
+          <div class="sh-row2">
+            <span class="sh-div-label">${flagSvg(meta.country)} <span>${esc(L(meta.zh, meta.en))}</span> <span class="sh-div-sub">${esc(L(meta.en, meta.zh))}</span></span>
+            <span class="pill ${co.toLowerCase()}">${co}</span>
+            <button class="btn sm" id="sSwitchDiv" type="button">${L('切换师团', 'Change Division')}</button>
+          </div>
+        </div>
+        <div class="sh-actions">
+          <div class="seg">
+            <button class="btn lg ${state.studioTab==='edit'?'active':''}" data-stab="edit" type="button">${L('编辑', 'Builder')}</button>
+            <button class="btn lg ${state.studioTab==='wall'?'active':''}" data-stab="wall" type="button">🖼 ${L('卡组墙', 'Wall')}</button>
+            <button class="btn lg ${state.studioTab==='analytics'?'active':''}" data-stab="analytics" type="button">📊 ${L('透视 & 开局', 'Analytics')}</button>
+          </div>
+          <button class="btn lg" id="sImport" type="button">↓ ${L('导入', 'Import')}</button>
+          <button class="btn lg" id="sExport" type="button">📷 ${L('导出', 'Export')}</button>
+          <button class="btn lg primary" id="sSave" type="button">💾 ${L('保存卡组', 'Save')}</button>
+        </div>
+      </div>
+      <div class="ap-rail">${railHtml}</div>
+      ${renderSegmentedApStrip(stats)}
+      ${bodyHtml}
+    `;
+
+    const derr = document.getElementById('btnDismissErr'); if (derr) derr.onclick = () => { state.errorBanner = ''; render(); };
+    document.getElementById('sBackHangar').onclick = () => guardUnsaved(() => { state.view = 'hangar'; render(); });
+    document.getElementById('sDeckName').oninput = (e) => { state.deckName = e.target.value; if (!state.dirty) { state.dirty = true; notifyDirty(); } };
+    document.getElementById('sSwitchDiv').onclick = () => openNewDeckModal(true);
+    document.getElementById('sImport').onclick = openUnifiedImportModal;
+    document.getElementById('sExport').onclick = () => openUnifiedExportModal();
+    document.getElementById('sSave').onclick = () => saveCurrentDeck();
+    document.querySelectorAll('[data-stab]').forEach(b => b.onclick = () => { state.studioTab = b.dataset.stab; render(); });
+    document.querySelectorAll('[data-cat]').forEach(el => el.onclick = () => {
+      const k = el.dataset.cat;
+      if (state.studioTab !== 'edit') {
+        state.studioTab = 'edit'; state.activeCat = k; state.expandedRosterCats.add(k); state.pendingScrollCat = k;
+      } else {
+        state.activeCat = state.activeCat === k ? 'ALL' : k;
+        if (state.activeCat !== 'ALL') { state.expandedRosterCats.add(state.activeCat); state.pendingScrollCat = state.activeCat; }
+      }
+      render();
+    });
+
+    bindStudioBodyEvents();
+  }
+
+  function bindStudioBodyEvents() {
+    document.querySelectorAll('[data-peek]').forEach(el => el.onclick = () => openUnitPeek(el.dataset.peek));
+    if (state.studioTab === 'edit') {
+      const sortB = document.getElementById('btnAutoSort'); if (sortB) sortB.onclick = autoSortDeck;
+      const undo = document.getElementById('btnUndo'); if (undo) undo.onclick = undoDeck;
+      const clr = document.getElementById('btnClearDeck'); if (clr) clr.onclick = () => { pushUndo(); state.cards = []; clampOpenerPicks(); state.dirty = true; notifyDirty(); render(); };
+      const allB = document.getElementById('btnShowAllCats'); if (allB) allB.onclick = () => { state.activeCat = 'ALL'; state.rosterFocusOnly = false; render(); };
+      const focB = document.getElementById('btnFocusOnly'); if (focB) focB.onclick = () => { state.rosterFocusOnly = !state.rosterFocusOnly; render(); };
+
+      document.querySelectorAll('[data-focus-cat]').forEach(el => el.onclick = () => {
+        const k = el.dataset.focusCat;
+        state.activeCat = k;
+        if (state.expandedRosterCats.has(k)) state.expandedRosterCats.delete(k); else state.expandedRosterCats.add(k);
+        render();
+      });
+      document.querySelectorAll('[data-cvet]').forEach(b => b.onclick = () => {
+        const idx = b.dataset.cvet.lastIndexOf(':');
+        changeCardVet(b.dataset.cvet.slice(0, idx), +b.dataset.cvet.slice(idx + 1));
+      });
+      document.querySelectorAll('[data-edit-tr]').forEach(el => el.onclick = () => { const c = state.cards.find(x => x.uid === el.dataset.editTr); if (c) openLoadoutModal(c.cat, c.unitId, c.uid); });
+      document.querySelectorAll('[data-dup-card]').forEach(b => b.onclick = () => { const c = state.cards.find(x => x.uid === b.dataset.dupCard); if (c) addCardDirect(c.cat, c.unitId, c.vet, c.transportId); });
+      document.querySelectorAll('[data-rm-card]').forEach(b => b.onclick = () => removeCard(b.dataset.rmCard));
+
+      // P1-3: IME-safe partial DOM update on Pool search!
+      const ps = document.getElementById('pSearch');
+      if (ps) {
+        ps.addEventListener('compositionstart', () => { imeComposing = true; });
+        ps.addEventListener('compositionend', (e) => { imeComposing = false; state.poolSearch = e.target.value; updatePoolGridOnly(); });
+        ps.addEventListener('input', (e) => { if (imeComposing) return; state.poolSearch = e.target.value; updatePoolGridOnly(); });
+      }
+      const psort = document.getElementById('pSort');
+      if (psort) psort.onchange = (e) => { state.poolSort = e.target.value; updatePoolGridOnly(); };
+      document.querySelectorAll('[data-ptrait]').forEach(b => b.onclick = () => {
+        state.poolTrait = b.dataset.ptrait;
+        document.querySelectorAll('[data-ptrait]').forEach(x => x.classList.toggle('active', x.dataset.ptrait === state.poolTrait));
+        updatePoolGridOnly();
+      });
+      bindPoolGridEvents();
+    } else if (state.studioTab === 'wall') {
+      const ws = document.getElementById('wAutoSortBtn'); if (ws) ws.onclick = autoSortDeck;
+      const we = document.getElementById('wExportBtn'); if (we) we.onclick = () => openUnifiedExportModal();
+      document.querySelectorAll('[data-jump-cat]').forEach(el => el.onclick = () => {
+        const k = el.dataset.jumpCat;
+        state.studioTab = 'edit'; state.activeCat = k; state.expandedRosterCats.add(k); state.pendingScrollCat = k; render();
+      });
+    } else {
+      document.querySelectorAll('[data-rmode]').forEach(b => b.onclick = () => { state.riskMode = b.dataset.rmode; render(); });
+      document.querySelectorAll('[data-oplan]').forEach(b => b.onclick = () => { state.openerPlanIdx = +b.dataset.oplan; render(); });
+      document.querySelectorAll('[data-obudget]').forEach(b => b.onclick = () => { state.openerPlans[state.openerPlanIdx].budget = +b.dataset.obudget; render(); });
+      const cb = document.getElementById('inpCustomBudget');
+      if (cb) cb.onchange = (e) => {
+        const v = Math.max(300, Math.min(9999, parseInt(e.target.value, 10) || 1500));
+        state.openerPlans[state.openerPlanIdx].budget = v; render();
+      };
+      const ro = document.getElementById('btnResetOpener'); if (ro) ro.onclick = () => { state.openerPlans[state.openerPlanIdx].picks = {}; render(); };
+      document.querySelectorAll('[data-ostep]').forEach(b => b.onclick = () => {
+        const idx = b.dataset.ostep.lastIndexOf(':');
+        const uid = b.dataset.ostep.slice(0, idx), d = +b.dataset.ostep.slice(idx + 1);
+        const card = state.cards.find(x => x.uid === uid); if (!card) return;
+        const plan = state.openerPlans[state.openerPlanIdx];
+        const next = Math.max(0, Math.min(card.qty || 99, (plan.picks[uid] || 0) + d));
+        if (next === 0) delete plan.picks[uid]; else plan.picks[uid] = next;
+        render();
+      });
+    }
+  }
+
+  // SCROLL-PRESERVING RENDER
+  function render() {
+    const savedScroll = {
+      roster: document.getElementById('rosterBody')?.scrollTop || 0,
+      pool: document.getElementById('poolBody')?.scrollTop || 0,
+      hList: document.getElementById('hangarListBody')?.scrollTop || 0,
+      hPrev: document.getElementById('hangarPreviewBody')?.scrollTop || 0,
+      wall: document.getElementById('wallScroll')?.scrollTop || 0,
+      ana: document.getElementById('analyticsScroll')?.scrollTop || 0,
+    };
+
+    document.body.classList.toggle('theme-wuling', state.theme === 'cyan');
+    renderPreviewBar();
+    if (state.view === 'hangar') renderHangar();
+    else renderStudio();
+    renderPeekDrawer();
+
+    const setTop = (id, v) => { const el = document.getElementById(id); if (el) el.scrollTop = v; };
+    setTop('rosterBody', savedScroll.roster);
+    setTop('poolBody', savedScroll.pool);
+    setTop('hangarListBody', savedScroll.hList);
+    setTop('hangarPreviewBody', savedScroll.hPrev);
+    setTop('wallScroll', savedScroll.wall);
+    setTop('analyticsScroll', savedScroll.ana);
+
+    if (state.pendingScrollCat) {
+      const rb = document.getElementById('rosterBody');
+      const pb = document.getElementById('poolBody');
+      const targetKey = state.pendingScrollCat;
+      state.pendingScrollCat = null;
+      if (pb) pb.scrollTop = 0;
+      const targetEl = rb && rb.querySelector(`[data-rgroup="${targetKey}"]`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        targetEl.classList.add('pulse-hit');
+        setTimeout(() => targetEl.classList.remove('pulse-hit'), 900);
+      }
+    }
+  }
+
+  // =========================================================================
+  // C# <-> JS HOST BRIDGE CONTRACT (SINGLE SOURCE OF TRUTH)
+  // =========================================================================
+  function handleHostMessage(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    switch (msg.type) {
+      case 'setTheme':
+        state.theme = msg.theme === 'cyan' ? 'cyan' : 'yellow';
+        render();
+        break;
+      case 'setLang':
+        state.lang = msg.lang === 'en' ? 'en' : 'zh';
+        render();
+        break;
+      case 'closeTransient':
+        closeModal();
+        state.peekUnitId = null;
+        renderPeekDrawer();
+        break;
+      case 'setInit':
+        if (msg.theme) state.theme = msg.theme === 'cyan' ? 'cyan' : 'yellow';
+        if (msg.lang) state.lang = msg.lang === 'en' ? 'en' : 'zh';
+        state.version = msg.version || '';
+        state.sourceLabel = msg.sourceLabel || '';
+        state.errorBanner = msg.error || '';
+        if (Array.isArray(msg.divisions)) {
+          state.divisions = msg.divisions;
+          if (!state.divId && state.divisions.length) state.divId = state.divisions[0].id;
+        }
+        if (msg.resetCache) state.divisionDataCache = {};
+        if (Array.isArray(msg.savedDecks)) {
+          state.savedDecks = msg.savedDecks;
+          if (!state.savedDecks.some(d => d.id === state.selectedHangarId)) state.selectedHangarId = state.savedDecks[0]?.id || null;
+        }
+        render();
+        break;
+      case 'setSavedDecks':
+        state.savedDecks = Array.isArray(msg.savedDecks) ? msg.savedDecks : [];
+        if (msg.selectId) state.selectedHangarId = msg.selectId;
+        else if (!state.savedDecks.some(d => d.id === state.selectedHangarId)) state.selectedHangarId = state.savedDecks[0]?.id || null;
+        render();
+        break;
+      case 'setDivisionData':
+        if (msg.error) {
+          state.loadingDiv = false;
+          state.errorBanner = msg.error;
+          showToast(msg.error, true);
+          render();
+          break;
+        }
+        if (msg.divId) {
+          state.divisionDataCache[msg.divId] = { div: msg.div || null, slots: msg.slots || {}, units: msg.units || {} };
+          state.loadingDiv = false;
+          const cb = state._onDivReady;
+          state._onDivReady = null;
+          if (cb) cb(); else render();
+        }
+        break;
+      case 'deckSaved':
+        if (msg.ok) {
+          state.dirty = false;
+          if (msg.id) state.deckId = msg.id;
+          if (msg.path) state.deckPath = msg.path;
+          if (msg.name) state.deckName = msg.name;
+          if (Array.isArray(msg.savedDecks)) state.savedDecks = msg.savedDecks;
+          notifyDirty();
+          showToast(msg.message || L('已保存到本地卡组库', 'Saved to local hangar'));
+          const cb = state.pendingSaveAction;
+          state.pendingSaveAction = null;
+          render();
+          if (cb) cb();
+        } else {
+          state.pendingSaveAction = null;
+          showToast(msg.error || L('保存失败', 'Save failed'), true);
+        }
+        break;
+      case 'codeEncoded':
+        state.lastEncodedCode = msg.ok ? (msg.code || '') : '';
+        state.lastEncodedError = msg.ok ? '' : (msg.error || L('编码失败', 'Encode failed'));
+        if (state._refreshExportModal) state._refreshExportModal();
+        break;
+      case 'posterIcons': {
+        posterImgPending.clear();
+        const icons = (msg.icons && typeof msg.icons === 'object') ? msg.icons : {};
+        const keys = Object.keys(icons);
+        if (!keys.length) break;
+        let remaining = keys.length;
+        const doneOne = () => {
+          remaining--;
+          if (remaining <= 0 && typeof state._refreshExportModal === 'function') state._refreshExportModal();
+        };
+        for (const uid of keys) {
+          const dataUrl = icons[uid];
+          if (!dataUrl) { doneOne(); continue; }
+          const img = new Image();
+          img.onload = () => { posterImgCache.set(uid, img); doneOne(); };
+          img.onerror = doneOne;
+          img.src = dataUrl;
+        }
+        break;
+      }
+      case 'codeDecoded':
+        state.lastDecodedPreview = msg.ok ? msg : { error: msg.error || L('解码失败', 'Decode failed') };
+        if (state._refreshImportPreview) state._refreshImportPreview();
+        break;
+      case 'deckImported':
+        closeModal();
+        if (msg.ok && msg.deck) {
+          openDeckInStudio({ ...msg.deck, _dirtyOnOpen: true });
+          const warnCount = (msg.warnings && msg.warnings.length) || 0;
+          showToast(msg.message || (warnCount ? L(`导入完成（含 ${warnCount} 条校验修正）`, `Imported (${warnCount} adjustments)`) : L('导入成功！记得点「保存」', 'Imported! Click Save to persist')));
+        } else {
+          showToast(msg.error || L('导入失败', 'Import failed'), true);
+        }
+        break;
+      case 'actionResult':
+        if (msg.ok) showToast(msg.message || L('操作成功', 'Done'));
+        else showToast(msg.error || msg.message || L('操作失败', 'Action failed'), true);
+        break;
+      case 'restoreDraft':
+        if (msg.draft) {
+          state.view = msg.draft.view || 'studio';
+          state.studioTab = msg.draft.studioTab || 'edit';
+          state.deckId = msg.draft.deckId || null;
+          state.deckPath = msg.draft.deckPath || null;
+          state.deckName = msg.draft.deckName || '';
+          state.divId = msg.draft.divId || state.divId;
+          state.cards = Array.isArray(msg.draft.cards) ? msg.draft.cards : [];
+          state.dirty = !!msg.draft.dirty;
+          clampOpenerPicks();
+          render();
+        }
+        break;
+    }
+  }
+
+  if (IN_HOST) {
+    window.chrome.webview.addEventListener('message', (e) => handleHostMessage(e.data));
+  }
+
+  document.getElementById('jsonFileInput').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) handleBrowserJsonFile(file);
+  });
+  document.getElementById('modalBackdrop').addEventListener('click', (e) => { if (e.target.id === 'modalBackdrop') closeModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closeModal(); state.peekUnitId = null; renderPeekDrawer(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && state.view === 'studio' && state.studioTab === 'edit') {
+      if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+      e.preventDefault(); undoDeck();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && state.view === 'studio') {
+      e.preventDefault(); saveCurrentDeck();
+    }
+  });
+
+  // Debug & Automated Audit Hook (for /deckwebaudit & /fontaudit)
+  window.__warnerdDeck = {
+    receive: handleHostMessage,
+    getState: () => ({
+      view: state.view,
+      studioTab: state.studioTab,
+      divId: state.divId,
+      deckName: state.deckName,
+      dirty: state.dirty,
+      cardCount: state.cards.length,
+      savedCount: state.savedDecks.length,
+      activeCat: state.activeCat,
+      riskMode: state.riskMode,
+      openerPlanIdx: state.openerPlanIdx,
+      theme: state.theme,
+      lang: state.lang,
+    }),
+    openExport: () => openUnifiedExportModal(),
+    autoSort: () => autoSortDeck(),
+    switchTab: (t) => { state.studioTab = t; render(); },
+    selectView: (v) => { state.view = v; render(); },
+  };
+
+  // Initial boot: notify C# host ready; if opened standalone without host, show minimal mock guidance
+  if (IN_HOST) {
+    render();
+    postHost({ type: 'ready' });
+  } else {
+    state.version = 'STANDALONE';
+    state.divisions = [
+      { id: 'BRZ_3a_Divisao_multi', descriptor: 'BRZ_3a_Divisao_multi', zh: '巴西第3陆军师', en: '3A DIVISAO DE EXERCITO', country: 'BRZ', co: 'NATO', maxAP: 50, slotCounts: { Logistic: 6, Infantry: 10, Art: 7, Tanks: 8, Recons: 9, DCA: 5, Helis: 0, Planes: 8 } },
+    ];
+    state.divisionDataCache['BRZ_3a_Divisao_multi'] = {
+      slots: {
+        Logistic: { costs: [1,1,2,3,3,3], pool: [{ id: 'FOB_BRZ', mp: 1, mpKnown: true, q: [1,0,0,0], wot: true, tr: [] }] },
+        Infantry: { costs: [1,1,1,1,1,1,1,1,2,2], pool: [{ id: 'Fuzileiros_BRZ', mp: 3, mpKnown: true, q: [9,6,4,0], wot: false, tr: ['EE15_BRZ', 'M113BR'] }] },
+        Art: { costs: [1,1,1,2,2,3,3], pool: [] },
+        Tanks: { costs: [1,1,1,1,2,2,3,3], pool: [] },
+        Recons: { costs: [1,1,1,1,1,2,3,3,3], pool: [] },
+        DCA: { costs: [1,1,2,3,3], pool: [] },
+        Helis: { costs: [], pool: [] },
+        Planes: { costs: [1,1,1,2,2,3,3,3], pool: [] },
+      },
+      units: {
+        FOB_BRZ: { id: 'FOB_BRZ', name: 'PONTO DE ABASTECIMENTO', price: 175, hp: 50, supply: 16000, specs: ['_fob'], w: [] },
+        Fuzileiros_BRZ: { id: 'Fuzileiros_BRZ', name: 'FUZILEIROS', price: 45, hp: 10, bestAp: 16, maxRngG: 850, specs: ['_ifv'], w: ['7,62mm BATTLE RIFLE', '84mm ANTI-TANK'] },
+        EE15_BRZ: { id: 'EE15_BRZ', name: 'EE-15', price: 20, hp: 6, speed: 60, roadSpeed: 100, fav: 0, w: [] },
+        M113BR: { id: 'M113BR', name: 'M113BR', price: 20, hp: 10, speed: 50, roadSpeed: 65, fav: 2, w: ['12,7mm HMG'] },
+      },
+    };
+    state.savedDecks = [{
+      id: 'demo_1', name: '生产模板独立预览示例', divId: 'BRZ_3a_Divisao_multi', divZh: '巴西第3陆军师', divEn: '3A DIVISAO DE EXERCITO',
+      country: 'BRZ', co: 'NATO', updatedAt: '2026-12-09 12:00',
+      cards: [
+        { uid: makeCardUid(), cat: 'Logistic', unitId: 'FOB_BRZ', vet: 0, transportId: null, qty: 1 },
+        { uid: makeCardUid(), cat: 'Infantry', unitId: 'Fuzileiros_BRZ', vet: 1, transportId: 'EE15_BRZ', qty: 6 },
+      ],
+    }];
+    state.selectedHangarId = 'demo_1';
+    render();
+  }
+})();
+</script>
+</body>
+</html>

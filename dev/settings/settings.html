@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WARNerd · 系统设置 / 2.1</title>
+<link rel="stylesheet" href="../../assets/fonts/warnerd-fonts.css">
+<style>
+*{box-sizing:border-box}
+:root{--a:#fff100;--ink:#f1f3ef;--muted:#a0a7a8;--edge:#393d3c;--panel:#191b1b;--mono:"IBM Plex Mono",Consolas,monospace;--head:"Space Grotesk","IBM Plex Sans SC",sans-serif;--r:0px}
+body{margin:0;background:#101111;color:var(--ink);font:14px "IBM Plex Sans SC","Microsoft YaHei UI",sans-serif}
+body.cyan{--a:#00e2df;--panel:#161c1d;--edge:#344246}
+button,select,input{font:inherit;color:inherit;accent-color:var(--a)}
+button,select{border:1px solid #484d4c;background:#202323;border-radius:var(--r);padding:0 16px;height:36px;cursor:pointer;font-weight:600}
+button:hover,select:hover{border-color:var(--a);color:var(--a)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--a);outline-offset:3px}
+button:disabled,select:disabled{opacity:.43;cursor:default}
+button.primary,.seg button.on,.langs button.on{background:var(--a);color:#101111;border-color:var(--a)}
+.flex,header,footer,.row,.seg,.langs,.credit,.cap,.actions,.title{display:flex;align-items:center}
+header,footer{background:#121414;padding:0 3.4vw;gap:18px;border-bottom:1px solid var(--edge)}
+header{height:64px}
+.brand{font:700 25px var(--head);letter-spacing:-1px}
+.brand b,.accent{color:var(--a)}
+.crumb,.mono,.cap,small{font:12px var(--mono);color:var(--muted)}
+.crumb{border-left:1px solid var(--edge);padding-left:18px}
+.push{margin-left:auto}
+.langs{gap:4px}.langs button{height:29px;padding:0 10px;font:600 12px var(--mono)}
+#app{display:flex;flex-direction:column;min-height:100vh}
+main{width:min(93.2%,1370px);margin:auto;padding:18px 0 20px}
+.title{gap:16px;margin-bottom:22px}
+h1,h2,p{margin:0}h1{font:700 32px var(--head);line-height:1.2}
+.title:before{content:"";width:5px;height:31px;background:var(--a)}
+.title small{letter-spacing:2px;font-weight:600}
+.title:after{content:"";height:1px;background:var(--edge);flex:1}
+.grid{display:grid;grid-template-columns:1fr 1.09fr;gap:22px}
+.column{display:flex;flex-direction:column;gap:18px}
+section,dialog{background:var(--panel);border:1px solid var(--edge);border-radius:var(--r);overflow:hidden}
+section{padding:0 22px;display:flex;flex-direction:column}
+h2{height:52px;font-size:17px;color:var(--a);gap:11px;border-bottom:1px solid var(--edge)}
+h2 small{font-size:11px;letter-spacing:1.3px;margin-left:3px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.row{justify-content:space-between;gap:14px;min-height:63px;border-bottom:1px solid #ffffff12;flex:1;padding:9px 0}
+.row:last-child,.credit:last-child{border:0}
+.row strong{font-size:15px}
+p{color:var(--muted);font-size:12px;margin-top:4px;line-height:1.45}
+.control,.seg{width:51%;flex-shrink:0}
+.seg{gap:4px}.seg button{flex:1;padding:0 6px;white-space:nowrap;font-size:13px}
+.seg i{display:inline-block;width:10px;height:10px;background:var(--sw);margin-right:7px;outline:1px solid #10111155}
+#theme button.on{color:var(--ink);border-color:var(--a);background:color-mix(in srgb,var(--a) 7%,#191919)}
+select{font:600 14px var(--mono);padding-left:13px}
+.toggle{width:42px;height:22px;border-radius:14px;padding:3px;background:#404545;border:none}
+.toggle:before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#d3d7d6}
+.toggle[aria-checked=true]{background:var(--a)}.toggle[aria-checked=true]:before{background:#111;transform:translateX(20px)}
+
+:root{color-scheme:dark;--space:clamp(10px,calc(5vh - 27px),22px);--bar:clamp(52px,7vh,66px);--heading:clamp(40px,6vh,54px)}
+header{height:var(--bar)}
+main{padding:var(--space) 0}
+.title{margin-bottom:var(--space)}
+h1{font-size:clamp(26px,3.6vh,34px)}
+h2{height:var(--heading);flex-shrink:0}
+.grid{gap:var(--space)}
+.column{gap:var(--space)}
+.row{min-height:clamp(48px,calc(8vh - 8px),76px);padding:5px 0;position:relative}
+.row strong{display:block;white-space:nowrap;line-height:1.25}
+.row.changed:before{content:"";position:absolute;left:-14px;width:4px;height:4px;background:var(--a)}
+.row p{margin-top:3px;line-height:1.25}
+button{transition:border-color .14s,background-color .14s}
+button:disabled:hover{color:inherit;border-color:#484d4c}
+button.primary:disabled{opacity:1;background:#242828;color:#858e8e;border-color:#373d3c}
+button.primary:hover:not(:disabled){filter:brightness(1.09)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline-offset:2px}
+.toggle:before{transition:transform .15s}
+.fields{display:flex;gap:6px}
+select{width:0;flex:1;cursor:pointer}
+#custom{padding:0 11px;font-size:13px}
+#shadeBox{display:flex;align-items:center;gap:14px}
+#shade{margin:0;flex:1;min-width:0;cursor:pointer;height:4px}
+output{font:600 14px var(--mono);text-align:right;width:42px}
+.preview{padding:0;min-width:0}
+.preview h2{padding:0 20px;gap:9px}
+.live{font:600 10px var(--mono);letter-spacing:1.2px;color:var(--a);margin-left:3px}
+.live:before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:2px}
+#compare{display:flex;align-items:center;gap:7px;height:28px;padding:0 10px;font-size:12px;color:var(--ink)}
+#compare:disabled{color:#a2aaaa;opacity:.78}
+#compare svg,.cap svg{width:15px;height:15px}
+#compare[aria-pressed=true]{color:var(--a);border-color:var(--a)}
+#stage{position:relative;flex:1;contain:size;min-height:200px;border-block:1px solid var(--edge);overflow:hidden}
+.layer{position:absolute;inset:0;display:grid;place-items:center;background-color:#0e1010;background-image:linear-gradient(#ffffff09 1px,transparent 1px),linear-gradient(90deg,#ffffff09 1px,transparent 1px);background-size:20px 20px;background-position:center center}
+.layer:after{content:"";position:absolute;inset:10px 14px;pointer-events:none;--line:linear-gradient(#69706d,#69706d);background:var(--line) top left,var(--line) top right,var(--line) bottom left,var(--line) bottom right,var(--line) top left,var(--line) top right,var(--line) bottom left,var(--line) bottom right;background-size:10px 1px,10px 1px,10px 1px,10px 1px,1px 10px,1px 10px,1px 10px,1px 10px;background-repeat:no-repeat}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#reference{position:absolute;inset:0;margin:auto;outline:1px dashed #f5f7f7aa;outline-offset:2px;pointer-events:none;display:none}
+#stage.comparing.different #reference{display:block}
+#stage.different .badge:not(.after){border-style:dashed}
+#stage:not(.comparing) :is(#old,#handle,.badge,#split){display:none}
+.badge{position:absolute;bottom:12px;background:#141716ef;color:white;border:1px solid #636768;padding:4px 8px;font-size:11px;left:18px}
+.badge.after{left:auto;right:18px;color:var(--a)}
+#split{position:absolute;inset:0;margin:0;opacity:0;cursor:ew-resize;width:100%;height:100%;touch-action:none;appearance:none}
+#split::-webkit-slider-thumb{appearance:none;width:1px;height:100%}
+#handle{position:absolute;inset:0 auto 0 var(--split);background:var(--a);width:2px;pointer-events:none;display:grid;place-items:center}
+#handle svg{width:32px;height:32px;padding:6px;background:var(--a);color:#111;border-radius:50%;transform:translateX(-15px);box-shadow:0 1px 9px #0007}
+#split:focus-visible+#handle svg{outline:2px solid white;outline-offset:3px}
+#mini{cursor:zoom-in}
+.scene{position:relative;isolation:isolate;overflow:hidden;background:#161919 var(--art) center/cover;container-type:size;border:1px solid #a3a8a5;box-shadow:0 6px 22px #000c;border-radius:var(--corner);color:white;text-shadow:0 1px 2px #0008}
+.scene:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#050606a8,transparent 58%),linear-gradient(90deg,#0002,transparent 41%,#0005),rgb(0 0 0 / var(--shade));z-index:-1}
+.strip{background:#242827;display:flex;align-items:center;justify-content:space-between;font:1.2cqw var(--mono);padding:.45cqw 1cqw}
+.scene.full{border:0;border-radius:0}
+.full .strip{display:none}
+.online,.motto,.hero,.menu,.sceneLang,.meta,.hardTitle{position:absolute}
+.online{left:4%;top:7%;font:1.05cqw var(--mono);letter-spacing:.04em}
+.online:before{content:"●";color:#60eb8b;margin-right:.65cqw}
+.sceneLang{right:4%;top:6%;display:flex;gap:.5cqw;font:600 1cqw var(--mono)}
+.sceneLang i{font-style:normal;background:#161819;border:1px solid #ffffff33;padding:.35cqw .9cqw}
+.sceneLang .sel{background:var(--a);color:#101111;text-shadow:none}
+.hero{left:4%;bottom:21%;font:700 6cqw/.96 var(--head);letter-spacing:-.04em}
+.hero svg{display:block;width:26cqw;height:1.45cqw;stroke:none;fill:var(--a);font:700 11px var(--mono);letter-spacing:.04em}
+.hero aside{padding-left:1cqw;border-left:.2cqw solid var(--a);margin-top:1cqw;font:600 1.5cqw/1.4 var(--head);letter-spacing:0}
+.hero aside div{font:400 1.14cqw/1.8 "IBM Plex Sans SC",sans-serif}
+.menu{right:4%;bottom:21%;text-align:right;font-size:2cqw;line-height:2.15;font-weight:700}
+.entry.sel{color:var(--a)}
+.entry em{font:1cqw var(--mono);margin-right:1.5cqw}
+.menu .entry{padding-right:1.3cqw;position:relative}
+.menu .entry.sel:after{content:"";position:absolute;background:var(--a);width:.5cqw;height:.5cqw;right:0;top:45%}
+.links{border-top:1px solid #fff3;margin-top:.4cqw;padding-top:.7cqw;font-size:1.35cqw;line-height:1.75;display:inline-block}
+.meta,.motto{left:4%;bottom:6%;width:92%;display:flex;align-items:center;gap:2cqw;font:1cqw var(--mono)}
+.motto:after,.motto:before{content:"";height:1px;background:#fff5;flex:1}
+.meta{bottom:2%;justify-content:space-between;font-size:.93cqw;color:#ddd}
+.hardTitle{left:4%;top:6%;font:700 2.6cqw var(--head)}
+.hardTitle div{font:1.05cqw "IBM Plex Sans SC",sans-serif}
+.tilegrid{position:absolute;top:54%;left:50%;transform:translate(-50%,-50%);display:grid;grid-template-columns:1fr 1fr;gap:1.6cqmin}
+.tilegrid .entry{width:35cqmin;aspect-ratio:1;background:#111515e8;border:1px solid #fff4;text-align:center;font-size:2.65cqmin;display:grid;place-content:center;gap:1.6cqmin;border-radius:var(--corner)}
+.tilegrid .sel{border-color:var(--a)}
+.tilegrid svg{width:10cqmin;height:10cqmin;margin:auto;stroke-width:1.2}
+.tilegrid span{font-size:1.55cqmin;color:#d0d0d0}
+@container (aspect-ratio > 1.85){
+  .menu{font-size:3.5cqh}.entry em{font-size:2cqh}.links{font-size:2.5cqh}
+  .hero{font-size:10cqh}.hero svg{width:44cqh;height:2.45cqh}
+  .hero aside{font-size:2.6cqh;margin-top:2cqh}.hero aside div{font-size:2cqh}
+  .meta,.motto,.online,.sceneLang,.strip,.hardTitle div{font-size:1.7cqh}
+  .strip,.sceneLang i{padding:.65cqh 1.5cqh}.hardTitle{font-size:4.4cqh}
+}
+.cap{height:36px;margin:0 20px;gap:10px}
+.cap button{border:0;font-size:12px;background:none;padding:0;height:auto;gap:6px}
+.wall{padding:0 20px 16px}
+.wall .flex{border-top:1px solid var(--edge);height:38px;gap:10px}
+.wall strong{font-size:14px;position:relative}
+.wall.changed strong:before{content:"";position:absolute;left:-10px;top:calc(50% - 2px);width:4px;height:4px;background:var(--a)}
+#artName{font-size:12px;color:var(--muted)}
+#artNo{color:var(--a);font-weight:600}
+#film{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(54px,1fr);gap:7px;overflow-x:auto;scrollbar-width:thin}
+#artName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;flex:1}
+#artNo{white-space:nowrap}
+#film button{position:relative;padding:0;overflow:hidden;height:clamp(42px,6vh,64px);border:1px solid #555}
+#film img{display:block;width:100%;height:100%;object-fit:cover;opacity:.67}
+#film button:is(:hover,.on) img{opacity:1}
+#film button:is(:hover,.on){border-color:var(--a)}
+#film button.on:after{content:"✓";position:absolute;bottom:0;right:0;color:black;background:var(--a);width:17px;height:16px;line-height:16px;font-size:12px}
+.credits{display:grid;grid-template-columns:.85fr 1.1fr 1.1fr 1.35fr;align-items:center;margin-top:var(--space);height:clamp(66px,9vh,88px);padding:0 18px}
+.credits h2{border:0;display:block;height:auto;padding-left:5px}
+.credits small{display:block;margin:3px 0 0}
+.credit{height:36px;gap:13px;border-left:1px solid var(--edge);padding-left:clamp(14px,2.1vw,38px)}
+.credit svg{width:32px;height:32px;flex:none;color:var(--a);stroke-width:1.4}
+.credit b{display:block;font:600 clamp(12px,1.08vw,15px) var(--mono)}
+.credit span{font-size:12px;color:var(--muted)}
+footer{border-block:1px solid var(--edge);min-height:calc(var(--bar) + 6px)}
+.actions{gap:10px}.actions button{min-width:100px}
+.primary{min-width:135px!important}
+#status{color:var(--muted);font-size:13px}
+#status.dirty{color:var(--a)}
+dialog{color:var(--ink);width:min(435px,94vw);padding:0 22px 20px;overflow:auto}
+dialog::backdrop{background:#000b}
+.dialogFoot{display:flex;justify-content:end;gap:9px;margin-top:20px}
+#sizeForm .flex{gap:14px}
+#sizeForm label{display:grid;gap:7px;flex:1;min-width:0;margin:16px 0 6px;font-size:13px}
+#sizeForm input{width:100%;padding:8px 10px;font:600 16px var(--mono);background:#101111;border:1px solid var(--edge);border-radius:var(--r)}
+#sizeForm input[aria-invalid=true]{border-color:#ff906e}
+#validation{color:#ffb39b}
+#large{position:fixed;inset:0;z-index:5;background:#080909;place-items:center}
+#large:not([hidden]){display:grid}
+#closeLarge{position:absolute;top:2%;left:50%;transform:translateX(-50%);font-size:13px;background:#101111e0}
+#large .entry{cursor:pointer}
+#trial{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);width:min(94vw,580px);padding:18px 22px;background:#161919fa;border:1px solid #656767;box-shadow:0 10px 55px #000b;border-radius:var(--r)}
+#trial h3{margin:0;font-size:18px}
+#timer{position:absolute;top:16px;right:20px;font:600 20px var(--mono);color:var(--a)}
+#progress{position:absolute;inset:auto 0 0;height:3px;background:var(--a);transform-origin:left}
+@media(min-width:900px){
+  #trial:not([hidden]){bottom:1.4%;width:min(95vw,850px);padding:10px 16px;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:2px 18px}
+  #trial h3{font-size:16px}
+  #trial p{margin:0;grid-column:1}
+  #trial .dialogFoot,#timer{margin:0;position:static;grid-row:1/4;grid-column:3}
+  #timer{grid-column:2}
+  #large:has(#trial:not([hidden])) .tilegrid{top:50%;gap:1.2cqmin}
+  #large:has(#trial:not([hidden])) .tilegrid .entry{width:33cqmin}
+}
+@media(max-width:1100px){section{padding-inline:16px}.row strong{font-size:14px}.seg button{font-size:12px}#custom{padding:0 7px}.credit{gap:8px}.credit svg{width:24px}.grid{grid-template-columns:1fr 1fr}}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.preview{min-height:500px}.credits{grid-template-columns:1fr 1fr;height:auto;gap:18px;padding-block:16px}.credit{padding-left:8px;border:0}.crumb{display:none}footer{gap:8px}.actions button,footer button{min-width:0!important;padding:0 10px}.title small{font-size:10px}}
+@media(max-width:600px){.row:not(.switchrow){flex-direction:column;align-items:stretch;gap:7px;padding:9px 0}.seg,.control{width:100%}.preview{min-height:380px}header{gap:8px}h2 small,.title small{display:none}.credits{grid-template-columns:1fr}section{padding-inline:14px}.actions{gap:5px}footer{flex-wrap:wrap;padding-block:10px;justify-content:space-between}#status{order:3;width:100%;text-align:center}.preview h2,.wall{padding-inline:12px}.cap{margin-inline:12px}#film{gap:4px}#film button{height:34px}.live{display:none}#dimensions{font-size:10px}#closeLarge{white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#app{height:100vh;min-height:0}
+header,footer{flex-shrink:0}
+main{min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:12px}
+body.embedded header{display:none}
+@media(max-width:600px){.row.changed:before{left:-9px}}
+@media(max-height:640px) and (min-width:951px){
+  .title{margin-bottom:8px}
+  .title h1{font-size:23px}
+  .title:before{height:25px}
+  .credits{height:58px;margin-top:8px}
+  main{padding:8px 0}
+  footer{min-height:50px}
+}
+</style>
+<body>
+<div id="app">
+<header><div class="brand"><b>WAR</b>Nerd</div><span class="crumb">/ &nbsp; SYSTEM SETTINGS</span><div class="langs push" id="language"></div><button id="back" data-label="← 主页|← Home"></button></header>
+<main>
+<div class="title"><h1 data-label="系统设置|Settings"></h1><small> SYSTEM PREFERENCES</small></div>
+<div class="grid">
+<div class="column">
+<section>
+<h2 class="flex"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="1"/><path d="M12 17v4M7 21h10"/></svg><span data-label="显示与窗口|Display"></span><small>// DISPLAY</small></h2>
+<div class="row"><div><strong data-label="显示模式|Display mode"></strong><p data-label="更改显示设置后可试用 15 秒|15-second trial before saving"></p></div><div class="seg" id="mode"></div></div>
+<div class="row"><div><strong data-label="窗口尺寸|Window size"></strong><p id="hint"></p></div><div class="control fields"><select id="size"></select><button id="custom" data-label="自定义|Custom"></button></div></div>
+<div class="row switchrow"><div><strong data-label="记住窗口位置|Remember position"></strong><p data-label="下次启动时恢复上次的位置|Restore position on launch"></p></div><button class="toggle" id="remember" role="switch"></button></div>
+</section>
+<section id="appearance">
+<h2 class="flex"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20h2c3 0 3-4 1-5s-1-4 2-4h2c6 0 2-11-7-11Z"/><circle cx="7" cy="11" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="8" r="1"/></svg><span data-label="界面与主页|Appearance"></span><small>// INTERFACE</small></h2>
+<div class="row"><strong data-label="主题配色|Color theme"></strong><div class="seg" id="theme"></div></div>
+<div class="row"><strong data-label="控件边角|Corners"></strong><div class="seg" id="corners"></div></div>
+<div class="row"><strong data-label="主页布局|Home layout"></strong><div class="seg" id="layout"></div></div>
+<div class="row"><strong data-label="背景遮罩|Background dimming"></strong><div class="control" id="shadeBox"><input type="range" min="0" max="90" id="shade"><output for="shade"></output></div></div>
+</section></div>
+<section class="preview">
+<h2 class="flex"><svg viewBox="0 0 24 24"><path d="M1 12Q12 -4 23 12Q12 28 1 12Z"/><circle cx="12" cy="12" r="4"/></svg><span data-label="主页预览|Home preview"></span><span class="live">LIVE</span>
+<button id="compare" class="push" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 1v22M8 4H2v16h6M16 4h6v16h-6M8 10l-2 2 2 2M16 10l2 2-2 2"/></svg><span data-label="前后对比|Compare"></span></button></h2>
+<div id="stage" style="--split:50%">
+<div class="layer"><div class="scene" id="mini" tabindex="0" role="button"></div></div>
+<div class="layer" id="old" aria-hidden="true"><div class="scene" id="previous"></div></div>
+<div id="reference" aria-hidden="true"></div>
+<span class="badge" data-label="已保存|Saved"></span><span class="badge after" data-label="预览|Preview"></span>
+<input type="range" min="0" max="100" value="50" id="split">
+<div id="handle"><svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6"/></svg></div>
+</div>
+<div class="cap"><span id="dimensions"></span><button id="expand" class="push flex"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><span data-label="放大预览|Expand"></span></button></div>
+<div class="wall"><div class="flex"><strong data-label="主页背景|Wallpaper"></strong><span id="artName"></span><span id="artNo" class="mono push"></span></div><div id="film"></div></div>
+</section></div>
+<section class="credits">
+<h2><span data-label="制作团队|Contributors"></span><small>// CREDITS</small></h2>
+<div class="credit"><svg viewBox="0 0 36 36"><path d="M18 2l3.5 12.5L34 18l-12.5 3.5L18 34l-3.5-12.5L2 18l12.5-3.5Z"/><path d="M23 6a13 13 0 0 1 7 7M6 13a13 13 0 0 1 7-7m0 24a13 13 0 0 1-7-7m24 0a13 13 0 0 1-7 7"/></svg><div><b>GPT-6.3 Astra</b><span data-label="项目统筹与验收|Project & QA"></span></div></div>
+<div class="credit"><svg viewBox="0 0 36 36"><path d="M4 20 6 5l8 6q4-1 8 0l8-6 2 15q1 11-14 11T4 20Z"/><path d="M11 18v3m14-3v3m-9 2 2 1 2-1M2 23l5-1m22 0 5 1"/></svg><div><b>Gemini 4 Neon</b><span data-label="视觉与交互设计|Visual & UX design"></span></div></div>
+<div class="credit"><svg viewBox="0 0 36 36"><path d="M4 19q5-10 16-4 6 4 8 2-1-6 6-8-2 4 0 8-4 0-5 3-4 10-14 9Q5 28 4 19Zm0 1q4 3 11 1l4 4m-9-15q0-5-5-5m8 5q0-4 4-5"/><circle cx="10" cy="18" r=".7"/></svg><div><b>DeepSeek V4.1-Flash-1017</b><span data-label="程序开发|Engineering"></span></div></div>
+</section></main>
+<footer><button id="reset" data-label="恢复默认|Defaults"></button><span id="status" role="status" class="push"></span><div class="actions"><button id="undo" data-label="撤销更改|Revert"></button><button class="primary" id="save"></button></div></footer>
+</div>
+<dialog id="customDialog" aria-labelledby="customTitle">
+<form id="sizeForm" novalidate>
+<h2 class="flex" id="customTitle" data-label="自定义窗口尺寸|Custom window size"></h2>
+<div class="flex"><label><span data-label="宽度 / px|Width / px"></span><input id="widthPx" type="number" min="1120" max="7680" required></label>
+<label><span data-label="高度 / px|Height / px"></span><input id="heightPx" type="number" min="720" max="4320" required></label></div>
+<p data-label="最小 1120 × 720，最大 7680 × 4320。|Minimum 1120 × 720, maximum 7680 × 4320."></p>
+<p role="alert" id="validation"></p>
+<div class="dialogFoot"><button type="button" id="cancelSize" data-label="取消|Cancel"></button><button type="submit" class="primary" data-label="预览尺寸|Preview size"></button></div>
+</form></dialog>
+<dialog id="discard" aria-labelledby="discardTitle"><h2 class="flex" id="discardTitle" data-label="放弃更改并返回主页？|Discard changes and return home?"></h2><p data-label="主页将使用上次保存的设置。|Home will use your saved settings."></p><div class="dialogFoot"><button id="stay" data-label="继续编辑|Keep editing"></button><button id="leave" data-label="放弃更改|Discard"></button></div></dialog>
+<div hidden id="large" role="dialog" aria-modal="true">
+<div class="scene" id="zoom"></div><button id="closeLarge" data-label="返回设置 · Esc|Back to settings · Esc"></button>
+<div id="trial" hidden><h3 data-label="保留新的显示设置？|Keep these display settings?"></h3><span id="timer"></span><p id="trialInfo"></p><p data-label="到时自动还原显示模式与尺寸，其他修改仍可编辑。|Timeout restores only the display mode and size. Other edits are kept."></p><div class="dialogFoot"><button id="rollback" data-label="还原 · Esc|Restore · Esc"></button><button class="primary" id="keep" data-label="保留并应用|Keep & apply"></button></div><div id="progress"></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id)
+const bridge=window.chrome?.webview
+const send=(type,data={})=>bridge?.postMessage({type,...data})
+document.body.classList.toggle('embedded',!!bridge||new URLSearchParams(location.search).has('host'))
+const defaults={mode:0,size:"1280x800",remember:true,language:0,theme:0,corners:0,layout:0,art:0,shade:50}
+const sizes=[[1120,720],[1280,800],[1366,768],[1440,900],[1600,900],[1920,1080],[2560,1440]]
+const pictures=['SOV_Armor_1','SOV_Inf_1','FRG_Armor_1','FRG_Inf_1','FRA_Armor_1','GB_Armor_1','US_UMSC_1']
+const labels=['苏联装甲|Soviet armor','苏联步兵|Soviet infantry','西德装甲|West German armor','西德步兵|West German infantry','法国装甲|French armor','英国装甲|British armor','美国海军陆战队|US Marines']
+const choices={language:['CN','EN'],mode:['窗口化|Windowed','无边框全屏|Fullscreen'],theme:['谷地黄|Valley','武陵青|Wuling'],corners:['直角|Square','圆角|Rounded'],layout:['简报|Briefing','硬核|Hardcore']}
+const tr=str=>str.split('|')[draft.language]||str.split('|')[0]
+const path=i=>bridge?(pictures[i]?'https://warnerd-background.local/'+encodeURIComponent(pictures[i]):''):'../../background/'+pictures[i]+'.png'
+const knownArt=new Map(pictures.map((p,i)=>[p.toLowerCase(),labels[i]]))
+
+const key='warnerd.settings.sample.v2.1'
+const validSize=(w,h)=>Number.isInteger(w)&&Number.isInteger(h)&&w>=1120&&h>=720&&w<=7680&&h<=4320
+let saved={...defaults}
+try{
+  const data=!bridge&&JSON.parse(localStorage.getItem(key))
+  if(data) for(const k of Object.keys(defaults)){
+    const val=data[k]
+    if(k==='size' && typeof val==='string' && /^\d+x\d+$/.test(val) && validSize(...val.split('x').map(Number))
+      || k==='remember' && typeof val==='boolean'
+      || Number.isInteger(val) && val>=0 && val<(k==='shade'?91:k==='art'?pictures.length:choices[k]?.length)) saved[k]=val
+  }
+}catch{}
+let draft={...saved},comparing=false,active=0,trial=null,lastFocus
+const changed=k=>draft[k]!==saved[k]
+const edits=()=>Object.keys(defaults).filter(changed)
+const needsTrial=()=>changed('mode')||(!draft.mode&&changed('size'))
+const dims=s=>s.mode?[screen.width||innerWidth,screen.height||innerHeight]:s.size.split('x').map(Number)
+const entries=[
+  ['单位详情|UNIT COMPENDIUM','浏览单位 · 跨版本对比|Browse units & compare builds','浏览全阵营兵种武器参数、装甲穿透与跨版本数值对比|Browse unit datasheets, armor curves & cross-build stats','M3 4h18v16H3zM7 8h4v4H7zM15 8h3m-3 4h3M7 16h11'],
+  ['师团组卡|DECK BUILDER','组卡 · AP / 老练度校验|AP & veterancy checks','组建师团卡组，实时校验 AP 点数、槽位与老练度|Build battlegroups with real-time AP & veterancy validation','M12 3 2 8l10 5 10-5Z M2 12l10 5 10-5M2 16l10 5 10-5'],
+  ['版本改动|PATCH DIFFS','两版对比 · 应用内阅读|Compare snapshots','任选两个历史快照进行字段级对比，应用内直接阅读|Compare any two historical snapshots field by field','M3 7h18l-4-4M21 17H3l4 4M8 11v2m4-2v2m4-2v2'],
+  ['其他|FIELD MANUAL','机制 · 术语 · 工具|Mechanics, glossary & tools','游戏底层机制说明、军事缩略语词典与实战计算器|Core mechanics, military glossary & combat calculators','M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14']
+]
+function scene(el,s){
+  const t=text=>text.split('|')[s.language]
+  el.className='scene'+(s.mode?' full':'')
+  el.style.setProperty('--art',path(s.art)?'url("'+path(s.art)+'")':'none')
+  el.style.setProperty('--a',s.theme?'#00e2df':'#fff100')
+  el.style.setProperty('--corner',s.corners?'8px':'0px')
+  el.style.setProperty('--shade',s.shade/100)
+  const strip='<div class="strip">WARNerd <span>—　□　×</span></div>'
+  const lang='<div class="sceneLang">'+['CN','EN'].map((name,i)=>'<i class="'+(i===s.language?'sel':'')+'">'+name+'</i>').join('')+'</div>'
+  const items=entries.map(([name,sub,desc,icon],i)=>'<div data-index="'+i+'" class="entry '+(active===i?'sel':'')+'">'+(s.layout?
+    '<svg viewBox="0 0 24 24"><path d="'+icon+'"/></svg>'+t(name)+'<span>'+t(sub)+'</span>':
+    '<em>0'+(i+1)+'</em>'+t(name))+'</div>').join('')
+  const hard='<div class="hardTitle">'+t('选择区块|SELECT SECTION')+'<div>'+t('四个区块共用当前版本，版本改动可另选两个版本。|All sections share the active build. Patch Diffs can compare two other builds.')+'</div></div><div class="tilegrid">'+items+'</div>'
+  const brief='<div class="online">DATABASE ONLINE</div><div class="hero"><svg viewBox="0 0 200 11"><text x="0" y="9" textLength="199" lengthAdjust="spacingAndGlyphs">COLD WAR RTT TACTICAL ARCHIVE</text></svg>WARNERD<aside>0'+(active+1)+' // '+t(entries[active][0])+'<div>'+t(entries[active][2])+'</div></aside></div>'+
+    '<div class="menu">'+items+'<div class="links">'+t('版本管理<br>系统设置|Versions<br>Settings')+'</div></div>'+
+    '<div class="motto">'+t('跨越边境 // 直至前线|OVER THE FRONTIER // INTO THE FRONT')+'</div><div class="meta"><span>'+t('↑↓ / 1–4 切换|↑↓ / 1–4 SELECT')+'</span>BUILD — · '+t('主页预览|HOME PREVIEW')+'</div>'
+  el.innerHTML=strip+lang+(s.layout?hard:brief)
+  fit(el,s)
+}
+function fit(el,s){
+  const [w,h]=dims(s),big=el.id==='zoom'
+  const box=big?$('large'):$('stage')
+  const maxW=box.clientWidth-(big?0:44),maxH=box.clientHeight-(big?0:28)
+  // Align both frames on the same vertical span without stretching either scene.
+  const paired=comparing&&!big
+  const ratio=cfg=>{const [x,y]=dims(cfg);return x/y}
+  const scale=paired?Math.min(maxH,maxW/Math.max(ratio(saved),ratio(draft)))/h:
+    Math.min(maxW/w,maxH/h)*(big||s.mode?1:Math.min(.99,.89+(w-1120)/8000))
+  el.style.width=Math.round(w*scale)+'px'
+  el.style.height=Math.round(h*scale)+'px'
+  if(paired&&el.id==='previous'){
+    $('reference').style.width=el.style.width
+    $('reference').style.height=el.style.height
+    $('stage').classList.toggle('different',ratio(saved)!==ratio(draft))
+  }
+}
+function updateSizeLabel(){
+  const d=dims(draft).join(' × ')
+  const original=dims(saved).join(' × ')
+  $('dimensions').textContent=comparing&&original!==d?original+'  →  '+d:d+'   /   '+tr(choices.mode[draft.mode])
+}
+function compare(on){
+  comparing=on
+  $('stage').classList.toggle('comparing',on)
+  $('compare').setAttribute('aria-pressed',on)
+  $('mini').tabIndex=on?-1:0
+  fit($('mini'),draft)
+  if(on){
+    $('split').value=50
+    $('split').oninput()
+    scene($('previous'),saved)
+  }
+  updateSizeLabel()
+}
+$('split').oninput=()=>$('stage').style.setProperty('--split',$('split').value+'%')
+$('compare').onclick=()=>{compare(!comparing);if(comparing)$('split').focus()}
+for(const [name,options] of Object.entries(choices)){
+  for(const [i,label] of options.entries()){
+    const b=document.createElement('button')
+    b.onclick=()=>{
+      draft[name]=i
+      if(name!=='language'){render();return}
+      // Persist the language immediately, never unrelated pending edits.
+      saved.language=i
+      render()
+      try{localStorage.setItem(key,JSON.stringify(saved))}
+      catch{$('status').textContent+=' · '+tr('语言仅本次有效|Language for this session only')}
+    }
+    $(name).append(b)
+  }
+}
+function buildFilm(){
+$('film').replaceChildren()
+pictures.forEach((pic,i)=>{
+  const b=document.createElement('button')
+  if(pic){
+    const img=new Image()
+    img.alt=''
+    img.loading='lazy'
+    img.src=path(i)
+    img.onerror=()=>{b.disabled=true;b.textContent='×'}
+    b.append(img)
+  }else b.textContent='∅'
+  b.onclick=()=>{draft.art=i;render()}
+  $('film').append(b)
+})
+}
+if(!bridge)buildFilm()
+let hostReady=false,lastDraft=''
+function status(message){
+  if(hostReady&&!trial){
+    const json=JSON.stringify(draft)
+    if(json!==lastDraft){lastDraft=json;send('draft',{settings:draft})}
+  }
+  const count=edits().length
+  $('status').classList.toggle('dirty',!!count)
+  $('status').textContent=message||(count?tr(count+' 项更改待应用|'+count+(count===1?' unsaved change':' unsaved changes')):tr('当前设置已应用|Settings applied'))
+  $('save').textContent=tr(needsTrial()?'试用 15 秒|Try for 15s':'应用设置|Apply')
+  $('save').disabled=$('undo').disabled=!count
+  $('reset').disabled=!Object.keys(defaults).some(k=>k!=='language'&&draft[k]!==defaults[k])
+  document.querySelector('.wall').classList.toggle('changed',changed('art'))
+  for(const id of ['size','remember','mode','theme','layout','corners','shade'])
+    $(id).closest('.row').classList.toggle('changed',changed(id))
+}
+function render(){
+  document.documentElement.lang=draft.language?'en':'zh-CN'
+  document.title='WARNerd · '+tr('系统设置|Settings')+' / 2.1'
+  document.body.classList.toggle('cyan',!!draft.theme)
+  document.body.style.setProperty('--r',draft.corners?'8px':'0px')
+  document.querySelectorAll('[data-label]').forEach(el=>el.textContent=tr(el.dataset.label))
+  for(const [id,label] of Object.entries({remember:'记住窗口位置|Remember position',size:'窗口尺寸|Window size',mini:'放大主页预览|Enlarge preview',split:'拖动查看前后对比|Slide to compare',shade:'背景遮罩|Background dimming',large:'主页预览|Home preview'}))
+    $(id).setAttribute('aria-label',tr(label))
+  for(const [name,opts] of Object.entries(choices)){
+    opts.forEach((label,i)=>{
+      const b=$(name).children[i]
+      b.innerHTML=(name==='theme'?'<i style="--sw:'+['#fff100','#00e2df'][i]+'"></i>':'')+tr(label)
+      b.classList.toggle('on',draft[name]===i)
+      b.setAttribute('aria-pressed',draft[name]===i)
+    })
+  }
+  const list=draft.mode?[dims(draft).join('x')]:sizes.map(wh=>wh.join('x'))
+  if(!draft.mode&&!list.includes(draft.size))list.push(draft.size)
+  $('size').replaceChildren(...list.map(size=>new Option(size.replace('x',' × '),size)))
+  $('size').value=draft.mode?list[0]:draft.size
+  $('remember').disabled=$('size').disabled=$('custom').disabled=!!draft.mode
+  $('remember').setAttribute('aria-checked',draft.remember)
+  $('hint').textContent=tr(draft.mode?'跟随当前显示器|Uses current display':'最小 1120 × 720|Minimum 1120 × 720')
+  labels.forEach((label,i)=>{
+    const b=$('film').children[i]
+    b.title=tr(label)
+    b.setAttribute('aria-label',b.title)
+    b.setAttribute('aria-pressed',i===draft.art)
+    b.classList.toggle('on',i===draft.art)
+  })
+  $('artName').textContent=tr(labels[draft.art])
+  $('artNo').textContent=String(draft.art+1).padStart(2,'0')+' / '+String(pictures.length).padStart(2,'0')
+  $('shade').value=draft.shade
+  document.querySelector('output').textContent=draft.shade+'%'
+  status()
+  scene($('mini'),draft)
+  syncCompare()
+  if(comparing)scene($('previous'),saved)
+}
+function syncCompare(){
+  $('compare').disabled=!edits().some(k=>k!=='remember')
+  if($('compare').disabled&&comparing)compare(false)
+  updateSizeLabel()
+}
+$('shade').oninput=e=>{
+  draft.shade=Number(e.target.value)
+  $('mini').style.setProperty('--shade',draft.shade/100)
+  document.querySelector('output').textContent=draft.shade+'%'
+  status()
+  syncCompare()
+}
+$('size').onchange=e=>{draft.size=e.target.value;render()}
+$('remember').onclick=()=>{draft.remember=!draft.remember;render()}
+$('reset').onclick=()=>{draft={...defaults,language:saved.language};render()}
+$('undo').onclick=()=>{draft={...saved};render()}
+const inputs=[$('widthPx'),$('heightPx')]
+$('custom').onclick=()=>{
+  const wh=dims(draft)
+  inputs.forEach((input,i)=>{input.value=wh[i];input.removeAttribute('aria-invalid')})
+  $('validation').textContent=''
+  $('customDialog').showModal()
+  inputs[0].select()
+}
+$('cancelSize').onclick=()=>$('customDialog').close()
+$('sizeForm').onsubmit=e=>{
+  e.preventDefault()
+  const wh=inputs.map(el=>el.valueAsNumber)
+  inputs.forEach(el=>el.setAttribute('aria-invalid',!el.validity.valid))
+  if(!validSize(...wh)){
+    $('validation').textContent=tr('请填写范围内的整数。|Enter whole numbers within the limits.')
+    inputs.find(el=>!el.validity.valid)?.focus()
+    return
+  }
+  draft.size=wh.join('x')
+  $('customDialog').close()
+  render()
+}
+function commit(){
+  if(bridge){send('apply',{settings:draft});return}
+  saved={...draft}
+  render()
+  try{
+    localStorage.setItem(key,JSON.stringify(saved))
+    status(tr('已保存到本机样品|Saved to this browser'))
+  }catch{status(tr('仅本次预览有效|Session only'))}
+}
+function openPreview(test=false){
+  lastFocus=document.activeElement
+  $('large').hidden=false
+  $('app').inert=true
+  $('trial').hidden=!test
+  $('closeLarge').hidden=test
+  active=0
+  scene($('zoom'),draft)
+  if(!test){$('closeLarge').focus();return}
+  $('rollback').focus()
+  const run=trial={deadline:Date.now()+15000}
+  const info=label=>{if(trial===run)$('trialInfo').textContent=dims(draft).join(' × ')+'  /  '+tr(label)}
+  info(bridge?'显示试用|Display trial':'窗口比例预览|Scaled window preview')
+  if(bridge)send('trial',{settings:draft})
+  else if(draft.mode){
+    info('全屏比例预览|Scaled fullscreen preview')
+    if(!document.fullscreenElement&&$('large').requestFullscreen){
+      $('large').requestFullscreen().then(()=>{
+        if(trial===run)info('浏览器全屏试用|Browser fullscreen trial')
+        else if(!trial&&document.fullscreenElement===$('large'))document.exitFullscreen().catch(()=>{})
+      }).catch(()=>{})
+    }
+  }
+  function tick(){
+    if(trial!==run)return
+    const time=run.deadline-Date.now()
+    if(time<=0){finish(false);return}
+    $('timer').textContent=Math.ceil(time/1000)+' s'
+    $('progress').style.transform='scaleX('+Math.min(1,time/15000)+')'
+  }
+  run.interval=setInterval(tick,100)
+  tick()
+}
+function finish(keep=false){
+  if($('large').hidden)return
+  active=0
+  const run=trial
+  trial=null
+  if(run){
+    clearInterval(run.interval)
+    if(document.fullscreenElement===$('large'))document.exitFullscreen().catch(()=>{})
+    if(keep&&Date.now()<run.deadline)commit()
+    else{
+      if(bridge)send('restore')
+      draft.size=saved.size
+      draft.mode=saved.mode
+      render()
+      status(tr('已还原显示设置|Display restored')+(edits().length?tr('，其他修改已保留| · other edits kept'):''))
+    }
+  }
+  $('large').hidden=true
+  $('app').inert=false
+  lastFocus?.focus()
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(trial&&draft.mode&&!document.fullscreenElement)finish()
+})
+$('keep').onclick=()=>finish(true)
+$('rollback').onclick=$('closeLarge').onclick=()=>finish()
+$('save').onclick=()=>needsTrial()?openPreview(true):commit()
+$('back').onclick=()=>edits().length?$('discard').showModal():bridge?send('leave'):openPreview()
+$('stay').onclick=()=>$('discard').close()
+$('leave').onclick=()=>{$('discard').close();draft={...saved};render();if(bridge)send('leave');else openPreview()}
+$('expand').onclick=$('mini').onclick=()=>openPreview()
+$('mini').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();openPreview()}}
+$('zoom').onpointerover=e=>{
+  const entry=e.target.closest('[data-index]')
+  if(entry&&Number(entry.dataset.index)!==active){
+    active=Number(entry.dataset.index)
+    scene($('zoom'),draft)
+  }
+}
+document.addEventListener('keydown',e=>{
+  if(document.querySelector('dialog[open]'))return
+  if(!$('large').hidden){
+    if(e.key==='Escape'){e.preventDefault();finish()}
+    else if(e.key==='Tab'){
+      e.preventDefault()
+      if(trial)(document.activeElement===$('rollback')?$('keep'):$('rollback')).focus()
+      else $('closeLarge').focus()
+    }
+    else if(['ArrowUp','ArrowDown','ArrowRight','ArrowLeft','1','2','3','4'].includes(e.key)){
+      e.preventDefault()
+      active=e.key.length===1?Number(e.key)-1:(active+(['ArrowUp','ArrowLeft'].includes(e.key)?3:1))%4
+      scene($('zoom'),draft)
+    }
+    return
+  }
+  if(e.key==='Escape'&&comparing){compare(false);$('compare').focus()}
+  if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();$('save').click()}
+})
+$('save').title='Ctrl + Enter'
+if(bridge){
+  $('shade').max=100
+  defaults.shade=75
+  $('app').inert=true
+  bridge.addEventListener('message',({data:m})=>{
+    if(m.type==='init'){
+      pictures.splice(0,pictures.length,...m.files)
+      labels.splice(0,labels.length,...pictures.map(file=>file?
+        knownArt.get(file.replace(/\.[^.]+$/,'').toLowerCase())||file:'无背景|No background'))
+      saved={...defaults,...m.settings}
+      draft={...saved,...(m.draft||{})}
+      buildFilm()
+      $('app').inert=false
+      compare(false)
+      render()
+      $('film').children[draft.art]?.scrollIntoView({block:'nearest',inline:'nearest'})
+      document.querySelector('main').scrollTop=0
+      send('ready')
+      hostReady=true
+      if(m.recovered)status(tr('设置页已恢复，请检查更改|Settings recovered. Review changes.'))
+    }else if(m.type==='language'){
+      saved.language=draft.language=m.language
+      render()
+      if(!$('large').hidden)scene($('zoom'),draft)
+    }else if(m.type==='back'){
+      if(!$('large').hidden)finish()
+      else if(document.querySelector('dialog[open]'))document.querySelector('dialog[open]').close()
+      else $('back').click()
+    }else if(m.type==='saved'){
+      saved={...m.settings};draft={...saved};render()
+      status(tr('设置已保存|Settings saved'))
+    }else if(m.type==='restore'||m.type==='error'){
+      if(trial)finish()
+      draft.mode=saved.mode;draft.size=saved.size
+      render()
+      status(m.message||tr('已还原显示设置|Display restored'))
+    }
+  })
+  send('init')
+}else render()
+new ResizeObserver(()=>{
+  fit($('mini'),draft)
+  if(comparing)fit($('previous'),saved)
+}).observe($('stage'))
+new ResizeObserver(()=>{if(!$('large').hidden)fit($('zoom'),draft)}).observe($('large'))
+</script>
+</body></html>

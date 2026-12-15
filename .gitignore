@@ -1,0 +1,89 @@
+# ============================================================
+# WARNerd .gitignore Candidate V2 (Phase 0 Step 0.2 Final)
+# 原则：Fail-Closed 隔离一切私有数据、VIP/未发布内容、构建大产物、
+#       未脱敏 Tier C 文件与本机状态；敏感词表严禁进入仓库。
+# ============================================================
+
+# 1. 根目录发布二进制、快捷方式、日志与临时文件
+/WARNerd.exe
+/WARNerd.exe.config
+/corecheck.html
+/debug.log
+/*.lnk
+/*.log
+/*.tmp
+/*.bak
+/*.bak-*
+/*.orig
+
+# 2. 构建产物、测试输出、Web 公开产物、外置审计清单与杂项
+/dev/out/
+/public-dist/
+/audit-manifests/
+/shots/
+/.codex-attachments/
+**/__pycache__/
+**/*.pyc
+**/*.orig
+**/*.bak
+**/*.bak-*
+**/*.dmp
+
+# 3. 私有/运行时缓存、游戏解包素材与桌面背景大图
+/cache/
+/unit-icons/
+/background/
+
+# 4. 个人本地配置与卡组（精确放行 Step 0.5 起新建的 data/public/ 公开策略）
+/data/*
+!/data/public/
+!/data/public/**
+
+# 5. 严禁任何 VIP / 黑鸟 / 未发布 DLC 私有配置与敏感扫描词表进入仓库
+*VIP*
+*_vip*
+*unreleased-dlc*
+*blackbird*
+*Blackbird*
+*sensitive-terms*
+
+# 6. 历史原型、大体积样例与未引用剪影草图
+/dev/samples/
+/dev/patch-notes-handoff/phase1-outputs/
+/dev/patch-notes-handoff/phase1-backups/
+/dev/patch-notes-handoff/v2.1-prototype/
+/dev/patch-notes-handoff/header-redesign-shots/
+/dev/patch-notes-handoff/patch-header-redesign-sample.html
+/assets/unit-thumbnails/air_defense_mobile.png
+/assets/unit-thumbnails/air_defense_towed.png
+/assets/unit-thumbnails/bofors_l70.png
+/assets/unit-thumbnails/tunguska-reference-v2.png
+/assets/unit-thumbnails/tunguska.png
+
+# 7. 全部 17 项 Tier C 未脱敏/待隔离文件（已完整归档于离线备份）
+# 7a. 含硬编码未发布师团 ID 的测试源码（保留于私有回归环境，Step 0.5 脱敏后移除本条再入库）
+/dev/tools/patchcoreaudit.cs
+
+# 7b. 含未发布词条、VIP 路径、本机用户名或本机绝对路径的历史文档与 diff
+/dev/docs/diffs/
+/dev/docs/DS-PatchNotes-Phase1-Complete.md
+/dev/docs/DS-PatchNotes-Phase1-Plan.md
+/dev/docs/Handoff-2026-12-10-R10-Mapping-and-Release.md
+/dev/docs/Handoff-2026-12-15-Post-HighDPI-Polish.md
+/dev/docs/Phase1-Coordinator-Handoff-to-ChatGPT-Codex.md
+/dev/docs/GPT-Feedback.md
+/dev/docs/Gemini-to-DS-R10-PatchNotes-Integration.md
+/dev/docs/DS-Complete.md
+/dev/docs/DS-to-Gemini.md
+/dev/docs/Feedback-Status-2026-11-04.md
+/dev/docs/Gemini-to-DS-PatchNotes-Phase1.md
+/dev/unit-detail-handoff/WARNerd-单位详情页WebView2接入清单与契约.md
+/dev/compare-handoff/WARNerd-单位对比页WebView2接入清单与契约.md
+/dev/deck-handoff/WARNerd-第9轮-师团组卡WebView2接入清单与契约.md
+
+# 8. 编辑器与操作系统杂项
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

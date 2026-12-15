@@ -1,0 +1,2061 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WARNerd // Unit Detail View (WebView2 Production Asset)</title>
+<link rel="stylesheet" href="https://warnerd-assets.local/fonts/warnerd-fonts.css">
+<style>
+  :root {
+    --bg-base: #101110;
+    --bg-panel: #181a18;
+    --bg-panel-t: rgba(24, 26, 24, 0.93);
+    --bg-layer2: #1e201d;
+    --line1: #343633;
+    --line2: #4a4d49;
+    --txt: #f5f5f0;
+    --txt2: #a8aca6;
+    --txt-soft: #969994;
+    --accent: #fff500;
+    --accent-deep: #e8e000;
+    --accent-rgb: 255, 245, 0;
+    --ink: #101110;
+    --ok: #4fbf5c;
+    --err: #ff6b61;
+    --warn: #ffb700;
+    --nato: #58a6ff;
+    --pact: #ff6b61;
+    --aps: #35d49a;
+    --font-ui: "Archivo", "IBM Plex Sans SC", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    --font-disp: "Space Grotesk", "IBM Plex Sans SC", "Bahnschrift", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "IBM Plex Mono", "IBM Plex Sans SC", "Consolas", "Cascadia Mono", ui-monospace, monospace;
+    --font-tech: "Share Tech Mono", "IBM Plex Mono", "IBM Plex Sans SC", "Consolas", monospace;
+  }
+
+  body.theme-wuling {
+    --accent: #14d0d0;
+    --accent-deep: #10b8b8;
+    --accent-rgb: 20, 208, 208;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-base);
+    color: var(--txt);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.45;
+    font-feature-settings: "tnum" 1, "ss01" 1;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  .app-watermark {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    z-index: 0;
+    user-select: none;
+  }
+  .app-watermark span {
+    font-family: "Space Grotesk", "Archivo", var(--font-disp);
+    font-weight: 700;
+    font-size: clamp(90px, 16vw, 210px);
+    letter-spacing: 0.14em;
+    color: rgba(var(--accent-rgb), 0.11);
+    white-space: nowrap;
+  }
+
+  /* Standalone preview bar (ONLY visible when opened outside WARNerd WebView2 host) */
+  .preview-bar {
+    display: none;
+    position: relative;
+    z-index: 20;
+    height: 34px;
+    background: #141614;
+    border-bottom: 1px solid var(--line1);
+    padding: 0 12px;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--txt2);
+  }
+  body.standalone .preview-bar { display: flex; }
+  .preview-controls { display: inline-flex; gap: 6px; align-items: center; }
+  .btn-mini {
+    background: var(--bg-panel);
+    color: var(--txt);
+    border: 1px solid var(--line2);
+    padding: 2px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    font-family: var(--font-ui);
+  }
+  .btn-mini.active { background: var(--accent); color: var(--ink); border-color: var(--accent); font-weight: 700; }
+
+  .detail-scroll {
+    position: relative;
+    z-index: 1;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 10px 14px 18px;
+  }
+  body.standalone .detail-scroll { height: calc(100vh - 34px); }
+  .detail-scroll::-webkit-scrollbar,
+  .div-pop-list::-webkit-scrollbar { width: 8px; height: 8px; }
+  .detail-scroll::-webkit-scrollbar-track,
+  .div-pop-list::-webkit-scrollbar-track { background: var(--bg-base); }
+  .detail-scroll::-webkit-scrollbar-thumb,
+  .div-pop-list::-webkit-scrollbar-thumb { background: var(--line2); }
+
+  .empty-state {
+    display: none;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--txt2);
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+  body.is-empty .empty-state { display: flex; }
+  body.is-empty .workspace { display: none; }
+
+  /* HERO HEADER BAND */
+  .hero-card { position: relative; background: var(--bg-panel); border: 1px solid var(--line1); margin-bottom: 10px; overflow: visible; }
+  .hero-bg-wrap { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+  .hero-bg-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 48% 44%;
+    opacity: 0.68;
+    filter: contrast(1.06) brightness(1.04) saturate(0.98);
+  }
+  .hero-bg-lineart {
+    position: absolute;
+    left: 48%;
+    top: 46%;
+    transform: translate(-50%, -50%);
+    height: 122px;
+    width: auto;
+    opacity: 0.24;
+    filter: drop-shadow(0 0 1px rgba(var(--accent-rgb), 0.4));
+  }
+  .hero-bg-vignette {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, rgba(16,17,16,0.92) 0%, rgba(16,17,16,0.62) 27%, rgba(16,17,16,0.14) 48%, rgba(16,17,16,0.22) 66%, rgba(16,17,16,0.52) 100%),
+      linear-gradient(180deg, rgba(16,17,16,0.12) 0%, rgba(16,17,16,0.62) 100%);
+  }
+  .hero-top { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
+  .hero-identity { padding: 13px 16px 11px; display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; }
+  .hero-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hero-name { font-family: var(--font-disp); font-size: 27px; font-weight: 700; letter-spacing: -0.015em; color: var(--txt); line-height: 1.05; }
+  .hero-compare-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 9px;
+    margin-left: 2px;
+    background: rgba(var(--accent-rgb), 0.12);
+    border: 1px solid rgba(var(--accent-rgb), 0.65);
+    color: var(--accent);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .12s, color .12s, border-color .12s;
+  }
+  .hero-compare-btn:hover { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  .hero-compare-btn svg { display: block; flex-shrink: 0; }
+  .hero-sub-labels { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .id-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; height: 24px; font-size: 12px; font-weight: 700; border: 1px solid var(--line2); background: rgba(16, 17, 16, 0.82); color: var(--txt); white-space: nowrap; }
+  .id-pill.co-nato { color: var(--nato); border-color: rgba(88, 166, 255, 0.6); background: rgba(88, 166, 255, 0.11); }
+  .id-pill.co-pact { color: var(--pact); border-color: rgba(255, 107, 97, 0.6); background: rgba(255, 107, 97, 0.11); }
+  .id-pill svg { display: block; flex-shrink: 0; }
+  .meta-pill { font-size: 11px; padding: 2px 7px; border: 1px solid var(--line2); background: rgba(16, 17, 16, 0.78); color: var(--txt2); white-space: nowrap; }
+  .meta-pill.accent { border-color: rgba(var(--accent-rgb), 0.65); color: var(--accent); }
+  .meta-pill.radar { border-color: rgba(255, 183, 0, 0.7); color: var(--warn); }
+  .meta-pill.ew { border-color: rgba(180, 142, 255, 0.7); color: #c9abff; }
+  .meta-pill.aps { border-color: rgba(53, 212, 154, 0.75); color: var(--aps); background: rgba(53, 212, 154, 0.1); font-weight: 700; }
+  .hero-traits-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .hero-row-label { font-size: 11px; color: var(--txt-soft); font-weight: 700; letter-spacing: 0.03em; }
+  .trait-chip { font-size: 11.5px; padding: 1px 8px; border: 1px solid var(--line2); background: rgba(24, 26, 24, 0.85); color: var(--txt); }
+  .trait-chip.muted { border-color: var(--line1); color: var(--txt-soft); }
+
+  /* RIGHT 4-COLUMN EQUAL-HEIGHT KPI STRIP */
+  .hero-kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(84px, 102px)); border-left: 1px solid rgba(245, 245, 240, 0.16); background: rgba(16, 17, 16, 0.42); backdrop-filter: blur(2px); }
+  .kpi-col { padding: 11px 12px 10px; display: flex; flex-direction: column; justify-content: center; border-right: 1px solid rgba(245, 245, 240, 0.12); min-width: 0; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85); }
+  .kpi-col:last-child { border-right: none; }
+  .kpi-col-top { font-size: 11px; color: #c2c5be; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi-col-val { font-family: var(--font-disp); font-size: 27px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.12; margin: 4px 0 3px; color: var(--txt); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .kpi-col-val.accent { color: var(--accent); }
+  .kpi-col-val.compact { font-size: 20px; }
+  .kpi-col-sub { font-family: var(--font-tech); font-size: 11px; color: #b8bbb4; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* HERO BOTTOM BAND */
+  .hero-bottom-band { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 7px 14px; border-top: 1px solid var(--line1); background: rgba(16, 17, 16, 0.88); }
+  .hero-bottom-left { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .vet-group { display: inline-flex; }
+  .vet-btn { background: var(--bg-panel); border: 1px solid var(--line2); color: var(--txt2); font-family: var(--font-mono); font-size: 12px; font-weight: 700; padding: 3px 10px; cursor: pointer; transition: background .1s, color .1s, border-color .1s; }
+  .vet-btn + .vet-btn { border-left: none; }
+  .vet-btn:hover { color: var(--txt); border-color: var(--accent); }
+  .vet-btn.active { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  .vet-btn.disabled { opacity: 0.30; cursor: not-allowed; }
+
+  .div-btn-wrap { position: relative; }
+  .div-btn { background: var(--bg-panel); border: 1px solid var(--line2); color: var(--accent); font-size: 11.5px; font-weight: 700; padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .div-btn:hover, .div-btn.open { border-color: var(--accent); }
+  .div-btn.muted { color: var(--txt-soft); border-color: var(--line1); cursor: default; font-weight: 400; }
+
+  .vet-live-strip { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 11px; padding: 3px 8px; background: var(--bg-base); border: 1px solid var(--line1); color: var(--txt2); }
+  .vet-live-strip.boosted { border-color: rgba(79, 191, 92, 0.55); }
+  .vet-delta { color: var(--ok); font-weight: 700; }
+
+  .id-copy-btn { background: var(--bg-panel); border: 1px solid var(--line2); padding: 4px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: border-color .12s; }
+  .id-copy-btn:hover { border-color: var(--accent); }
+  .id-copy-code { font-family: var(--font-tech); font-size: 11.5px; color: var(--txt2); letter-spacing: 0.02em; }
+  .id-copy-tag { font-size: 11px; font-weight: 700; color: var(--txt); padding-left: 8px; border-left: 1px solid var(--line1); }
+  .id-copy-btn:hover .id-copy-tag { color: var(--accent); }
+
+  /* Division Popup */
+  .div-popover { display: none; position: absolute; left: 0; top: calc(100% + 4px); width: 420px; background: var(--bg-panel); border: 1px solid var(--accent); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.82); z-index: 60; }
+  .div-popover.open { display: block; }
+  .div-pop-head { background: var(--bg-base); padding: 8px 10px; border-bottom: 1px solid var(--line1); display: flex; justify-content: space-between; align-items: center; }
+  .div-pop-title { font-size: 11.5px; font-weight: 700; color: var(--accent); letter-spacing: 0.04em; }
+  .div-pop-hint { font-size: 11px; color: var(--txt2); }
+  .div-pop-list { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+  .div-pop-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line1); }
+  .div-pop-row:hover { background: rgba(var(--accent-rgb), 0.08); }
+  .div-pop-name { font-size: 12px; font-weight: 700; color: var(--txt); }
+  .div-pop-id { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); }
+  .div-tr-tag { font-size: 11px; color: #7ec0ff; border: 1px solid rgba(88,166,255,0.45); padding: 0 4px; margin-left: 4px; font-weight: 400; }
+  .div-vet-cells { display: flex; gap: 3px; font-family: var(--font-mono); font-size: 11px; }
+  .div-vet-cell { min-width: 34px; text-align: center; padding: 2px 4px; border: 1px solid var(--line1); background: var(--bg-base); color: var(--txt2); }
+  .div-vet-cell.active { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.16); color: var(--accent); font-weight: 700; }
+  .div-vet-cell.zero { opacity: 0.36; }
+  .div-pop-foot { background: var(--bg-base); padding: 5px 10px; font-size: 11px; color: var(--txt2); border-top: 1px solid var(--line1); }
+
+  /* MAIN 2-COLUMN WORKSPACE */
+  .content-grid { display: grid; grid-template-columns: minmax(310px, 39%) minmax(0, 61%); gap: 10px; align-items: start; }
+
+  .card { background: var(--bg-panel-t); border: 1px solid var(--line1); margin-bottom: 10px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 11px; border-bottom: 1px solid rgba(52, 54, 51, 0.65); cursor: pointer; user-select: none; }
+  .card-title { font-family: var(--font-disp); font-size: 14px; font-weight: 700; color: var(--accent); letter-spacing: 0.01em; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .card-subtitle { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-arrow { font-size: 10px; color: var(--txt2); flex-shrink: 0; }
+  .card-body { padding: 9px 11px 11px; }
+  .card.collapsed .card-body { display: none; }
+  .card.collapsed .card-head { border-bottom: none; }
+
+  .kv-list { display: flex; flex-direction: column; }
+  .kv-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(52, 54, 51, 0.45); font-size: 12.5px; }
+  .kv-row:last-child { border-bottom: none; }
+  .kv-k { color: var(--txt-soft); font-weight: 700; }
+  .kv-v { color: var(--txt); font-weight: 700; font-family: var(--font-mono); text-align: right; display: inline-flex; align-items: baseline; gap: 6px; }
+  .kv-tier { font-family: var(--font-ui); font-weight: 700; color: var(--txt); }
+  .kv-delta { font-family: var(--font-mono); font-size: 11px; color: var(--ok); font-weight: 700; }
+
+  /* ARMOR CARD */
+  .armor-stage { display: grid; grid-template-columns: 82px 1fr 82px; grid-template-rows: auto 84px auto; align-items: center; justify-items: center; gap: 4px; padding: 4px 0 6px; }
+  .armor-cell { text-align: center; width: 100%; }
+  .armor-cell-lbl { font-family: var(--font-tech); font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: 0.06em; }
+  .armor-cell-val { font-family: var(--font-disp); font-size: 23px; font-weight: 700; letter-spacing: -0.02em; color: var(--txt); line-height: 1.1; }
+  .armor-bar-track { width: 60px; height: 4px; background: var(--bg-base); margin: 4px auto 0; border: 1px solid var(--line1); }
+  .armor-bar-fill { height: 100%; background: var(--accent); }
+  .armor-segs { display: flex; gap: 3px; width: 60px; margin: 4px auto 0; }
+  .armor-seg { flex: 1; height: 5px; background: var(--bg-base); border: 1px solid var(--line1); }
+  .armor-seg.filled { background: var(--accent); border-color: var(--accent); }
+  .armor-silhouette { grid-column: 2; grid-row: 2; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+  .armor-silhouette img { max-width: 155px; max-height: 76px; object-fit: contain; opacity: 0.86; }
+  .armor-svg-fb { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; opacity: 0.88; }
+  .armor-svg-fb svg { max-width: 144px; max-height: 72px; display: block; }
+  .armor-top { grid-column: 2; grid-row: 1; }
+  .armor-front { grid-column: 1; grid-row: 2; }
+  .armor-rear { grid-column: 3; grid-row: 2; }
+  .armor-side { grid-column: 2; grid-row: 3; }
+  .armor-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; padding-top: 7px; border-top: 1px solid rgba(52, 54, 51, 0.5); }
+
+  /* CONCENTRIC RINGS */
+  .ring-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 7px; flex-wrap: wrap; }
+  .ring-tabs { display: inline-flex; }
+  .ring-tab { background: var(--bg-base); border: 1px solid var(--line2); color: var(--txt2); font-size: 11px; padding: 2px 7px; cursor: pointer; font-family: var(--font-ui); }
+  .ring-tab + .ring-tab { border-left: none; }
+  .ring-tab.active { background: rgba(var(--accent-rgb), 0.16); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  .ring-linked-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 7px; margin-bottom: 7px; background: var(--bg-base); border: 1px solid var(--line1); border-left: 2px solid var(--accent); font-size: 11px; }
+  .ring-linked-wpn { font-family: var(--font-mono); color: var(--accent); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ring-layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(52, 54, 51, 0.55); }
+  .ring-svg-box { width: 180px; height: 180px; background: var(--bg-base); border: 1px solid var(--line1); position: relative; }
+  .ring-svg-box svg { width: 100%; height: 100%; display: block; }
+  .ring-legend { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .ring-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; background: var(--bg-base); border: 1px solid var(--line1); font-size: 11px; cursor: default; transition: border-color .1s; }
+  .ring-item:hover, .ring-item.hi { border-color: var(--accent); }
+  .ring-item-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .ring-swatch { width: 12px; height: 3px; flex-shrink: 0; }
+  .ring-swatch.dashed { background: transparent !important; border-top: 2px dashed; height: 0; }
+  .ring-swatch.dotted { background: transparent !important; border-top: 2px dotted; height: 0; }
+  .ring-item-name { color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ring-item-val { font-family: var(--font-mono); font-weight: 700; color: var(--txt); white-space: nowrap; }
+
+  /* WEAPON TABLE */
+  .wpn-table-head { display: grid; grid-template-columns: minmax(0, 1fr) 42px 46px 90px 96px; gap: 6px; padding: 4px 8px 6px; border-bottom: 1px solid var(--line1); font-size: 11px; color: var(--txt-soft); font-weight: 700; }
+  .wpn-table-head .num { text-align: right; }
+  .wpn-roster { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; margin-bottom: 10px; }
+  .wpn-row { display: grid; grid-template-columns: minmax(0, 1fr) 42px 46px 90px 96px; gap: 6px; align-items: center; padding: 7px 8px; background: #171917; border: 1px solid var(--line1); border-left: 3px solid transparent; cursor: pointer; transition: border-color .1s, background .1s; }
+  .wpn-row:hover { background: #1f221e; border-color: var(--line2); }
+  .wpn-row.active { background: rgba(var(--accent-rgb), 0.16); border-color: rgba(var(--accent-rgb), 0.65); border-left: 3px solid var(--accent); }
+  .wpn-name-wrap { min-width: 0; }
+  .wpn-title { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wpn-row.active .wpn-title { color: var(--accent); }
+  .wpn-sub { display: flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--txt2); margin-top: 2px; min-width: 0; }
+  .wpn-sub-spec { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wpn-sub-ammo { flex-shrink: 0; white-space: nowrap; font-family: var(--font-mono); color: #b8bbb4; }
+  .wpn-row.active .wpn-sub, .wpn-row.active .wpn-sub-ammo { color: #d8d8cc; }
+  .wpn-num { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--txt); text-align: right; white-space: nowrap; }
+  .wpn-num.zero { color: var(--txt-soft); font-weight: 400; }
+  .wpn-num .acc-boost { display: block; font-size: 11px; color: var(--ok); line-height: 1.15; }
+  .wpn-ranges { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .rng-line { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--txt); line-height: 1.15; }
+  .rng-badge { font-family: var(--font-ui); font-size: 11px; font-weight: 700; padding: 0 4px; border: 1px solid; line-height: 1.25; }
+  .rng-badge.g { color: #d6d9ce; border-color: #555952; background: rgba(255,255,255,0.05); }
+  .rng-badge.h { color: #7ec0ff; border-color: rgba(88,166,255,0.55); background: rgba(88,166,255,0.1); }
+  .rng-badge.a { color: #ff8e86; border-color: rgba(255,107,97,0.55); background: rgba(255,107,97,0.1); }
+  .rng-badge.p { color: var(--aps); border-color: rgba(53,212,154,0.65); background: rgba(53,212,154,0.12); }
+
+  /* WEAPON DETAIL & BALLISTICS */
+  .wpn-detail-box { background: var(--bg-base); border: 1px solid var(--line2); padding: 10px 12px; }
+  .wpn-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--line1); margin-bottom: 10px; }
+  .wpn-detail-title-group { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .wpn-detail-name { font-family: var(--font-mono); font-size: 14.5px; font-weight: 800; color: var(--accent); }
+  .wpn-detail-sub { font-size: 11.5px; color: var(--txt2); }
+  .wpn-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+  .wpn-tag { font-family: var(--font-ui); font-size: 11px; padding: 2px 6px; border: 1px solid var(--line2); color: var(--txt); background: var(--bg-panel); }
+  .wpn-tag.accent { border-color: var(--accent); color: var(--accent); font-family: var(--font-mono); }
+  .wpn-tag.heat { border-color: rgba(255, 183, 0, 0.7); color: var(--warn); font-family: var(--font-mono); }
+  .wpn-tag.aps { border-color: rgba(53, 212, 154, 0.75); color: var(--aps); background: rgba(53, 212, 154, 0.1); font-weight: 700; }
+
+  .ballistics-panel { background: var(--bg-panel); border: 1px solid var(--line1); padding: 9px 10px; margin-bottom: 10px; }
+  .ballistics-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+  .ballistics-title { font-size: 12px; font-weight: 700; color: var(--txt); display: flex; align-items: center; gap: 7px; }
+  .ballistics-formula { font-family: var(--font-tech); font-size: 11px; color: var(--txt2); letter-spacing: 0.02em; }
+  .ref-controls { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 7px; padding: 5px 7px; background: var(--bg-base); border: 1px solid var(--line1); }
+  .ref-lbl { font-size: 11px; color: var(--txt2); font-weight: 700; margin-right: 2px; }
+  .ref-preset { background: var(--bg-panel); border: 1px solid var(--line2); color: var(--txt2); font-family: var(--font-mono); font-size: 11px; padding: 2px 6px; cursor: pointer; }
+  .ref-preset:hover { border-color: var(--accent); color: var(--txt); }
+  .ref-preset.active { border-color: var(--err); color: var(--err); background: rgba(255, 107, 97, 0.14); font-weight: 700; }
+  .ref-slider-wrap { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--err); font-weight: 700; }
+  .ref-slider { width: 86px; accent-color: var(--err); cursor: pointer; }
+  .ap-chart-wrap { position: relative; width: 100%; background: var(--bg-base); border: 1px solid var(--line1); }
+  .ap-chart-wrap svg { width: 100%; height: auto; display: block; }
+  .ap-verdict-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 11.5px; font-family: var(--font-mono); }
+  .ap-verdict-text { color: var(--txt); }
+  .ap-verdict-text .good { color: var(--ok); font-weight: 700; }
+  .ap-verdict-text .warn { color: var(--warn); font-weight: 700; }
+  .ap-verdict-text .bad { color: var(--err); font-weight: 700; }
+  .ap-hover-readout { color: var(--accent); font-weight: 700; }
+
+  .nonap-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+  .nonap-stat { background: var(--bg-base); border: 1px solid var(--line1); padding: 6px 8px; }
+  .nonap-stat-k { font-size: 11px; color: var(--txt2); }
+  .nonap-stat-v { font-family: var(--font-disp); font-size: 18px; font-weight: 800; color: var(--txt); margin-top: 1px; }
+  .nonap-stat-v small { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); font-weight: 400; }
+  .range-bars { display: flex; flex-direction: column; gap: 5px; }
+  .range-bar-row { display: grid; grid-template-columns: 74px 1fr 104px; align-items: center; gap: 8px; font-size: 11px; }
+  .range-bar-track { height: 8px; background: var(--bg-base); border: 1px solid var(--line1); position: relative; }
+  .range-bar-fill { position: absolute; top: 0; bottom: 0; background: var(--accent); }
+
+  .wpn-kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+  .wpn-group-title { font-size: 11.5px; font-weight: 700; color: var(--accent); margin-bottom: 4px; padding-bottom: 2px; border-bottom: 1px solid rgba(var(--accent-rgb), 0.28); letter-spacing: 0.03em; }
+
+  .unarmed-box { background: var(--bg-base); border: 1px solid var(--line2); padding: 14px; }
+  .unarmed-title { font-size: 14px; font-weight: 700; color: var(--accent); margin-bottom: 8px; }
+  .unarmed-sub { font-size: 12px; color: var(--txt2); margin-bottom: 10px; }
+  .unarmed-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .unarmed-kpi { border: 1px solid var(--line1); background: var(--bg-panel); padding: 8px 10px; }
+  .unarmed-kpi-k { font-size: 11px; color: var(--txt2); }
+  .unarmed-kpi-v { font-family: var(--font-disp); font-size: 20px; font-weight: 800; color: var(--accent); margin-top: 2px; }
+
+  .toast { position: fixed; right: 16px; bottom: 16px; background: var(--accent); color: var(--ink); font-weight: 700; font-size: 12px; padding: 6px 12px; z-index: 90; opacity: 0; pointer-events: none; transition: opacity .16s; }
+  .toast.error { background: var(--err); color: #101110; }
+  .toast.show { opacity: 1; }
+
+  /* Compact 2-column tier for 1280x800 WARNerd window (right WebView2 pane ~906px) */
+  @media (max-width: 980px) {
+    .hero-name { font-size: 23px; }
+    .hero-identity { padding: 11px 13px 10px; gap: 6px; }
+    .hero-kpi-strip { grid-template-columns: repeat(4, minmax(74px, 90px)); }
+    .kpi-col { padding: 9px 9px 8px; }
+    .kpi-col-val { font-size: 23px; }
+    .kpi-col-val.compact { font-size: 17px; }
+    .content-grid { grid-template-columns: minmax(286px, 37%) minmax(0, 63%); gap: 8px; }
+    .ring-layout { grid-template-columns: 148px minmax(0, 1fr); gap: 8px; }
+    .ring-svg-box { width: 148px; height: 148px; }
+    .armor-stage { grid-template-columns: 74px 1fr 74px; }
+    .wpn-table-head, .wpn-row { grid-template-columns: minmax(0, 1fr) 36px 40px 80px 84px; gap: 5px; }
+  }
+  @media (max-width: 820px) {
+    .hero-top { grid-template-columns: 1fr; }
+    .hero-kpi-strip { border-left: none; border-top: 1px solid var(--line1); grid-template-columns: repeat(4, 1fr); }
+    .content-grid { grid-template-columns: 1fr; }
+    .ring-layout { grid-template-columns: 172px minmax(0, 1fr); }
+    .ring-svg-box { width: 172px; height: 172px; }
+  }
+  @media (max-width: 640px) {
+    .wpn-kv-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body class="is-empty">
+
+<div class="app-watermark" aria-hidden="true"><span>WARNO</span></div>
+
+<div class="preview-bar" id="previewBar">
+  <span>WARNerd WebView2 Standalone Preview (No C# Host)</span>
+  <div class="preview-controls">
+    <button class="btn-mini active" id="pvYellow" type="button">谷地黄</button>
+    <button class="btn-mini" id="pvCyan" type="button">武陵青</button>
+    <button class="btn-mini active" id="pvCN" type="button">CN</button>
+    <button class="btn-mini" id="pvEN" type="button">EN</button>
+  </div>
+</div>
+
+<main class="detail-scroll" id="detailScroll">
+  <div class="empty-state" id="emptyState">
+    <div>WARNERD // UNIT INSPECTOR</div>
+    <div id="emptyHint" style="font-size:12px;color:var(--txt-soft);">等待选择单位…</div>
+  </div>
+  <div class="workspace" id="workspace">
+    <section class="hero-card" id="heroCard"></section>
+    <div class="content-grid">
+      <div class="left-col" id="leftCol"></div>
+      <div class="right-col" id="rightCol"></div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // Fallback built-in 5 NDF Veterancy Packs (overridden automatically when C# supplies payload.xpLevels)
+  const BUILTIN_XP_PACKS = {
+    ExperienceLevelsPackDescriptor_XP_pack_simple_v3: {
+      zh: '常规地面', en: 'Ground',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0.75 },
+        { lv: 1, zh: '老兵', en: 'Veteran',     idleAcc: 5,  moveAcc: 5,  aimMul: 0.96, salvoMul: 0.90, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -14, suppRegen: 1.90 },
+        { lv: 2, zh: '精锐', en: 'Elite',       idleAcc: 10, moveAcc: 10, aimMul: 0.92, salvoMul: 0.85, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -22, suppRegen: 2.30 },
+        { lv: 3, zh: '超精锐', en: 'Super Elite', idleAcc: 15, moveAcc: 15, aimMul: 0.88, salvoMul: 0.80, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -32, suppRegen: 2.70 },
+      ]
+    },
+    ExperienceLevelsPackDescriptor_XP_pack_SF_v2: {
+      zh: '特种部队', en: 'Special Forces',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0 },
+        { lv: 1, zh: '老兵', en: 'Veteran',     idleAcc: 8,  moveAcc: 8,  aimMul: 0.90, salvoMul: 0.90, dispMaxMul: 1.00, speedPct: 10, dodge: 0,   suppTaken: -20, suppRegen: 2.30 },
+        { lv: 2, zh: '精锐', en: 'Elite',       idleAcc: 12, moveAcc: 12, aimMul: 0.80, salvoMul: 0.80, dispMaxMul: 1.00, speedPct: 20, dodge: 0,   suppTaken: -30, suppRegen: 2.90 },
+        { lv: 3, zh: '超精锐', en: 'Super Elite', idleAcc: 16, moveAcc: 16, aimMul: 0.70, salvoMul: 0.70, dispMaxMul: 1.00, speedPct: 30, dodge: 0,   suppTaken: -40, suppRegen: 3.30 },
+      ]
+    },
+    ExperienceLevelsPackDescriptor_XP_pack_artillery: {
+      zh: '炮兵', en: 'Artillery',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0.75 },
+        { lv: 1, zh: '老兵', en: 'Veteran',     idleAcc: 0,  moveAcc: 0,  aimMul: 0.85, salvoMul: 0.80, dispMaxMul: 0.94, speedPct: 0,  dodge: 0,   suppTaken: -6,  suppRegen: 1.40 },
+        { lv: 2, zh: '精锐', en: 'Elite',       idleAcc: 0,  moveAcc: 0,  aimMul: 0.70, salvoMul: 0.60, dispMaxMul: 0.88, speedPct: 0,  dodge: 0,   suppTaken: -12, suppRegen: 1.80 },
+        { lv: 3, zh: '超精锐', en: 'Super Elite', idleAcc: 0,  moveAcc: 0,  aimMul: 0.55, salvoMul: 0.40, dispMaxMul: 0.84, speedPct: 0,  dodge: 0,   suppTaken: -24, suppRegen: 2.20 },
+      ]
+    },
+    ExperienceLevelsPackDescriptor_XP_pack_helico: {
+      zh: '直升机', en: 'Helicopter',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0.75 },
+        { lv: 1, zh: '老兵', en: 'Veteran',     idleAcc: 0,  moveAcc: 0,  aimMul: 0.80, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 2.00 },
+        { lv: 2, zh: '精锐', en: 'Elite',       idleAcc: 8,  moveAcc: 8,  aimMul: 0.60, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -25, suppRegen: 3.00 },
+        { lv: 3, zh: '超精锐', en: 'Super Elite', idleAcc: 16, moveAcc: 16, aimMul: 0.40, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -45, suppRegen: 4.00 },
+      ]
+    },
+    ExperienceLevelsPackDescriptor_XP_pack_avion: {
+      zh: '固定翼飞机', en: 'Aircraft',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0 },
+        { lv: 1, zh: '老兵', en: 'Trained',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 1.00 },
+        { lv: 2, zh: '精锐', en: 'Veteran',     idleAcc: 0,  moveAcc: 6,  aimMul: 0.90, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: -8,  suppTaken: -20, suppRegen: 2.00 },
+        { lv: 3, zh: '超精锐', en: 'Elite',       idleAcc: 0,  moveAcc: 12, aimMul: 0.80, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: -16, suppTaken: -40, suppRegen: 3.00 },
+      ]
+    }
+  };
+
+  // All 24 WARNO countries (+ RDA alias), matching src/UnitDetailPanel.cs L1791-L1800
+  const COUNTRY_MAP = {
+    SOV: { zh: '苏联', en: 'USSR' },
+    US:  { zh: '美国', en: 'USA' },
+    RFA: { zh: '西德', en: 'West Germany' },
+    DDR: { zh: '东德', en: 'East Germany' },
+    RDA: { zh: '东德', en: 'East Germany' },
+    UK:  { zh: '英国', en: 'UK' },
+    FR:  { zh: '法国', en: 'France' },
+    POL: { zh: '波兰', en: 'Poland' },
+    TCH: { zh: '捷克斯洛伐克', en: 'Czechoslovakia' },
+    CUB: { zh: '古巴', en: 'Cuba' },
+    BEL: { zh: '比利时', en: 'Belgium' },
+    ESP: { zh: '西班牙', en: 'Spain' },
+    NL:  { zh: '荷兰', en: 'Netherlands' },
+    VEN: { zh: '委内瑞拉', en: 'Venezuela' },
+    DK:  { zh: '丹麦', en: 'Denmark' },
+    CAN: { zh: '加拿大', en: 'Canada' },
+    BRZ: { zh: '巴西', en: 'Brazil' },
+    COL: { zh: '哥伦比亚', en: 'Colombia' },
+    LUX: { zh: '卢森堡', en: 'Luxembourg' },
+    SWI: { zh: '瑞士', en: 'Switzerland' },
+    OST: { zh: '奥地利', en: 'Austria' },
+    HON: { zh: '匈牙利', en: 'Hungary' },
+    ITA: { zh: '意大利', en: 'Italy' },
+    ALB: { zh: '阿尔巴尼亚', en: 'Albania' },
+    CYP: { zh: '塞浦路斯', en: 'Cyprus' },
+  };
+
+  const FACTORY_MAP = {
+    Logistic: { zh: '后勤', en: 'Logistics' },
+    Infantry: { zh: '步兵', en: 'Infantry' },
+    Art:      { zh: '炮兵', en: 'Artillery' },
+    Tanks:    { zh: '坦克', en: 'Tanks' },
+    Recons:   { zh: '侦察', en: 'Recon' },
+    DCA:      { zh: '防空', en: 'AA' },
+    Helis:    { zh: '直升机', en: 'Helis' },
+    Planes:   { zh: '空军', en: 'Air' },
+  };
+
+  const ARMOR_FAMILY_META = {
+    blindage:   { zh: '车体装甲', en: 'Armored Hull', max: 22, realMax: 21, mode: 'bar' },
+    helico:     { zh: '直升机装甲', en: 'Heli Airframe', max: 2, realMax: 2, mode: 'segments' },
+    avion:      { zh: '固定翼装甲', en: 'Plane Airframe', max: 3, realMax: 3, mode: 'segments' },
+    vehicule:   { zh: '轻型车体', en: 'Light Vehicle', max: 2, realMax: 2, mode: 'segments' },
+    infanterie: { zh: '步兵防护', en: 'Infantry', max: 1, realMax: 1, mode: 'segments' },
+  };
+
+  // Official WARNerd Specialties Dictionary (core/WARNOPatchNotes.cs L1065-L1082 + 20261205 bomber traits)
+  const TRAIT_MAP = {
+    _smoke_launcher:     { zh: '烟雾发射器', en: 'Smoke Launchers' },
+    _amphibie:           { zh: '两栖', en: 'Amphibious' },
+    _leader:             { zh: '分队长', en: 'Leader' },
+    _resolute:           { zh: '坚定', en: 'Resolute' },
+    _choc:               { zh: '突击', en: 'Shock' },
+    _transport1:         { zh: '运输', en: 'Transport' },
+    _para:               { zh: '空降', en: 'Airborne' },
+    _reservist:          { zh: '预备役', en: 'Reservist' },
+    _transport2:         { zh: '火炮牵引车', en: 'Artillery Tractors' },
+    _ifv:                { zh: '战车步兵', en: 'IFV Infantry' },
+    _canBeAirlifted:     { zh: '空运', en: 'Airlift' },
+    _sf:                 { zh: '特种部队', en: 'Special Forces' },
+    _security:           { zh: '安保部队', en: 'Security' },
+    _mp:                 { zh: '军警', en: 'Military Police' },
+    _era:                { zh: '爆炸反应装甲 (ERA)', en: 'Explosive Reactive Armor' },
+    _sniper:             { zh: '狙击手', en: 'Sniper' },
+    _gsr:                { zh: '地面监视雷达', en: 'GSR' },
+    _mountaineer:        { zh: '山地部队', en: 'Mountaineer' },
+    _militia:            { zh: '民兵', en: 'Militia' },
+    _singint:            { zh: '信号情报', en: 'Sigint' },
+    _instructor:         { zh: '教官', en: 'Instructor' },
+    _airlift:            { zh: '运输机', en: 'Airlifter' },
+    _electronic_warfare: { zh: '电子战', en: 'Electronic Warfare' },
+    _cbr:                { zh: '反炮兵雷达', en: 'Counter-Battery Radar' },
+    _jammer:             { zh: '干扰器', en: 'Jammer' },
+    _falseflag:          { zh: '假旗行动', en: 'False Flag' },
+    _eo_dazzler:         { zh: '光电干扰', en: 'Electro-optical Dazzler' },
+    _gunship_plane:      { zh: '炮艇飞机', en: 'Gunship Plane' },
+    _fireDirection:      { zh: '火力指挥', en: 'Fire Direction' },
+    _reco:               { zh: '侦察', en: 'Recon' },
+    _dive_bomber:        { zh: '俯冲轰炸', en: 'Dive Bomber' },
+    _level_bomber:       { zh: '平飞轰炸', en: 'Level Bomber' },
+  };
+
+  // Official WARNerd Ammo Trait Dictionary (core/WARNOPatchNotes.cs L1103-L1118)
+  const AMMO_TRAIT_MAP = {
+    MOTION:           { zh: '行进射击', en: 'Fire on the move' },
+    HE:               { zh: '高爆', en: 'HE' },
+    STAT:             { zh: '静止射击', en: 'Stationary fire' },
+    IND:              { zh: '间接射击', en: 'Indirect fire' },
+    HEAT:             { zh: '破甲', en: 'HEAT' },
+    KINETIC:          { zh: '动能弹', en: 'Kinetic' },
+    manual:           { zh: '手动制导', en: 'Manual guidance' },
+    CAC:              { zh: '近战', en: 'Close combat' },
+    'F&F':            { zh: '发射后不管', en: 'Fire-and-forget' },
+    semiAuto:         { zh: '半自动', en: 'Semi-automatic' },
+    cluster:          { zh: '集束', en: 'Cluster' },
+    tripod:           { zh: '三脚架', en: 'Tripod' },
+    RADAR:            { zh: '雷达制导', en: 'Radar guidance' },
+    napalm:           { zh: '凝固汽油', en: 'Napalm' },
+    autoloader:       { zh: '自动装填', en: 'Autoloader' },
+    TANDEM:           { zh: '串联战斗部', en: 'Tandem warhead' },
+    demolition:       { zh: '爆破', en: 'Demolition' },
+    sead:             { zh: '反辐射', en: 'SEAD' },
+    CLGP:             { zh: '炮射制导炮弹', en: 'CLGP' },
+    smoke:            { zh: '烟雾', en: 'Smoke' },
+    thermobaric:      { zh: '温压', en: 'Thermobaric' },
+    coax:             { zh: '同轴机枪', en: 'Coaxial' },
+    activeprotection: { zh: '主动防护', en: 'Active protection' },
+    'F&F_boresight':  { zh: '发射后不管(直瞄)', en: 'F&F (boresight)' },
+    incendiary:       { zh: '燃烧', en: 'Incendiary' },
+    flashbang:        { zh: '闪光弹', en: 'Flashbang' },
+    OTA:              { zh: '攻顶', en: 'Over-Top Attack' },
+  };
+
+  // All 24 WARNO Country Inline SVG Flags (100% offline, crisp at any DPI)
+  function flagSvg(code) {
+    switch (code) {
+      case 'SOV':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#C8102E"/><polygon points="4.5,1.8 5,3.2 6.4,3.2 5.3,4 5.7,5.4 4.5,4.6 3.3,5.4 3.7,4 2.6,3.2 4,3.2" fill="#FFD700"/></svg>`;
+      case 'US':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#F5F5F0"/><rect y="0" width="18" height="1.7" fill="#B22234"/><rect y="3.4" width="18" height="1.7" fill="#B22234"/><rect y="6.8" width="18" height="1.7" fill="#B22234"/><rect y="10.2" width="18" height="1.8" fill="#B22234"/><rect width="8" height="6.8" fill="#3C3B6E"/><circle cx="2.2" cy="2" r="0.6" fill="#F5F5F0"/><circle cx="4.5" cy="2" r="0.6" fill="#F5F5F0"/><circle cx="6.5" cy="2" r="0.6" fill="#F5F5F0"/><circle cx="3.3" cy="3.6" r="0.6" fill="#F5F5F0"/><circle cx="5.5" cy="3.6" r="0.6" fill="#F5F5F0"/><circle cx="2.2" cy="5.2" r="0.6" fill="#F5F5F0"/><circle cx="4.5" cy="5.2" r="0.6" fill="#F5F5F0"/><circle cx="6.5" cy="5.2" r="0.6" fill="#F5F5F0"/></svg>`;
+      case 'RFA':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#181818"/><rect y="4" width="18" height="4" fill="#CC2229"/><rect y="8" width="18" height="4" fill="#FFCE00"/></svg>`;
+      case 'DDR':
+      case 'RDA':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#181818"/><rect y="4" width="18" height="4" fill="#CC2229"/><rect y="8" width="18" height="4" fill="#FFCE00"/><circle cx="9" cy="6" r="2.2" fill="none" stroke="#FFCE00" stroke-width="0.9"/><circle cx="9" cy="6" r="0.8" fill="#FFCE00"/></svg>`;
+      case 'UK':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#012169"/><path d="M0 0 L18 12 M18 0 L0 12" stroke="#F5F5F0" stroke-width="2.2"/><path d="M0 0 L18 12 M18 0 L0 12" stroke="#C8102E" stroke-width="1"/><path d="M9 0 V12 M0 6 H18" stroke="#F5F5F0" stroke-width="3.2"/><path d="M9 0 V12 M0 6 H18" stroke="#C8102E" stroke-width="1.8"/></svg>`;
+      case 'FR':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="6" height="12" fill="#002395"/><rect x="6" width="6" height="12" fill="#F5F5F0"/><rect x="12" width="6" height="12" fill="#ED2939"/></svg>`;
+      case 'POL':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="6" fill="#F5F5F0"/><rect y="6" width="18" height="6" fill="#DC143C"/></svg>`;
+      case 'TCH':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="6" fill="#F5F5F0"/><rect y="6" width="18" height="6" fill="#D7141A"/><polygon points="0,0 8.5,6 0,12" fill="#11457E"/></svg>`;
+      case 'CUB':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#002A8F"/><rect y="2.4" width="18" height="2.4" fill="#F5F5F0"/><rect y="7.2" width="18" height="2.4" fill="#F5F5F0"/><polygon points="0,0 8.2,6 0,12" fill="#CF142B"/><polygon points="2.8,4.3 3.2,5.5 4.4,5.5 3.4,6.2 3.8,7.4 2.8,6.7 1.8,7.4 2.2,6.2 1.2,5.5 2.4,5.5" fill="#F5F5F0"/></svg>`;
+      case 'BEL':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="6" height="12" fill="#181818"/><rect x="6" width="6" height="12" fill="#FDDA24"/><rect x="12" width="6" height="12" fill="#EF3340"/></svg>`;
+      case 'ESP':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="3" fill="#AA151B"/><rect y="3" width="18" height="6" fill="#F1BF00"/><rect y="9" width="18" height="3" fill="#AA151B"/><rect x="4" y="4.5" width="2.4" height="3" fill="#AA151B"/></svg>`;
+      case 'NL':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#AE1C28"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#21468B"/></svg>`;
+      case 'VEN':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#FCE300"/><rect y="4" width="18" height="4" fill="#003893"/><rect y="8" width="18" height="4" fill="#CF142B"/><circle cx="7" cy="6.4" r="0.5" fill="#F5F5F0"/><circle cx="8.3" cy="5.6" r="0.5" fill="#F5F5F0"/><circle cx="9.7" cy="5.6" r="0.5" fill="#F5F5F0"/><circle cx="11" cy="6.4" r="0.5" fill="#F5F5F0"/></svg>`;
+      case 'DK':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#C60C30"/><rect x="5" width="2.2" height="12" fill="#F5F5F0"/><rect y="4.9" width="18" height="2.2" fill="#F5F5F0"/></svg>`;
+      case 'CAN':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#F5F5F0"/><rect width="4.5" height="12" fill="#D80621"/><rect x="13.5" width="4.5" height="12" fill="#D80621"/><polygon points="9,2.8 9.8,5 11.4,4.8 10.2,6.4 11,7.6 9.3,7.3 9.3,9.2 8.7,9.2 8.7,7.3 7,7.6 7.8,6.4 6.6,4.8 8.2,5" fill="#D80621"/></svg>`;
+      case 'BRZ':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#009C3B"/><polygon points="9,1.5 16,6 9,10.5 2,6" fill="#FFDF00"/><circle cx="9" cy="6" r="2.3" fill="#002776"/><path d="M6.9 5.5 Q9 6.6 11.1 5.9" fill="none" stroke="#F5F5F0" stroke-width="0.6"/></svg>`;
+      case 'COL':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="6" fill="#FCD116"/><rect y="6" width="18" height="3" fill="#003893"/><rect y="9" width="18" height="3" fill="#CE1126"/></svg>`;
+      case 'LUX':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#EF3340"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#00A3E0"/></svg>`;
+      case 'SWI':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#D52B1E"/><rect x="7.7" y="2.5" width="2.6" height="7" fill="#F5F5F0"/><rect x="5.5" y="4.7" width="7" height="2.6" fill="#F5F5F0"/></svg>`;
+      case 'OST':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#ED2939"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#ED2939"/></svg>`;
+      case 'HON':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#CD2A3E"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#436F4D"/></svg>`;
+      case 'ITA':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="6" height="12" fill="#009246"/><rect x="6" width="6" height="12" fill="#F5F5F0"/><rect x="12" width="6" height="12" fill="#CE2B37"/></svg>`;
+      case 'ALB':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#DA291C"/><path d="M9 3 L7.4 4.2 L6 3.8 L6.6 5.8 L5.6 6.8 L7.4 7.2 L7.8 9 L9 8 L10.2 9 L10.6 7.2 L12.4 6.8 L11.4 5.8 L12 3.8 L10.6 4.2 Z" fill="#181818"/></svg>`;
+      case 'CYP':
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#F5F5F0"/><path d="M5.5 6.8 Q8 4.2 12.6 3.8 Q11.5 6.4 9.2 7.2 Q6.8 7.6 5.5 6.8 Z" fill="#D57800"/><path d="M6.4 8.8 Q9 10.2 11.6 8.8" fill="none" stroke="#4E5B31" stroke-width="0.9"/></svg>`;
+      default:
+        return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#2c2f2b" stroke="#6a6e68" stroke-width="1"/></svg>`;
+    }
+  }
+
+  function branchSymbolSvg(factory, co) {
+    const stroke = co === 'PACT' ? '#ff8e86' : '#8ac2ff';
+    let inner = '';
+    if (factory === 'Tanks') inner = `<rect x="4.5" y="3.5" width="13" height="7" rx="3.5" fill="none" stroke="${stroke}" stroke-width="1.35"/>`;
+    else if (factory === 'Infantry') inner = `<path d="M1.5 1.5 L20.5 12.5 M20.5 1.5 L1.5 12.5" stroke="${stroke}" stroke-width="1.25"/>`;
+    else if (factory === 'Art') inner = `<circle cx="11" cy="7" r="2.7" fill="${stroke}"/>`;
+    else if (factory === 'Recons') inner = `<line x1="1.5" y1="12.5" x2="20.5" y2="1.5" stroke="${stroke}" stroke-width="1.4"/>`;
+    else if (factory === 'DCA') inner = `<path d="M3.5 11.5 Q11 2.2 18.5 11.5" fill="none" stroke="${stroke}" stroke-width="1.35"/>`;
+    else if (factory === 'Helis') inner = `<path d="M4.5 4.2 L11 7 L4.5 9.8 Z M17.5 4.2 L11 7 L17.5 9.8 Z" fill="none" stroke="${stroke}" stroke-width="1.25" stroke-linejoin="round"/>`;
+    else if (factory === 'Planes') inner = `<path d="M11 2.6 L12.4 6.2 L17.5 7.4 L17.5 8.8 L12.3 8.1 L12 10.6 L13.8 11.4 L13.8 12.2 L11 11.6 L8.2 12.2 L8.2 11.4 L10 10.6 L9.7 8.1 L4.5 8.8 L4.5 7.4 L9.6 6.2 Z" fill="${stroke}"/>`;
+    else if (factory === 'Logistic') inner = `<line x1="1.5" y1="9.6" x2="20.5" y2="9.6" stroke="${stroke}" stroke-width="1.35"/>`;
+    else inner = `<circle cx="11" cy="7" r="2.2" fill="${stroke}"/>`;
+    return `<svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><rect x="1" y="1" width="20" height="12" fill="rgba(16,17,16,0.65)" stroke="${stroke}" stroke-width="1.2"/>${inner}</svg>`;
+  }
+
+  // Runtime State
+  const state = {
+    lang: 'zh',
+    theme: 'yellow',
+    unit: null,
+    weaponIdx: 0,
+    vetLevel: 0,
+    refArmor: 18,
+    ringMode: 'weapon',
+    divPopupOpen: false,
+    collapsed: new Set(),
+    hoveredRingKey: null,
+  };
+
+  const hasWebViewHost = () => !!(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function');
+  const postToHost = (msg) => { if (hasWebViewHost()) window.chrome.webview.postMessage(msg); };
+
+  const L = (zh, en) => state.lang === 'en' ? en : zh;
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const weaponPrimaryLabel = (w) => w.nameToken || w.rawId || '';
+  const isHeliPlatform = (u) => u.factory === 'Helis' || u.armorFamily === 'helico';
+  const isPlanePlatform = (u) => u.factory === 'Planes' || u.armorFamily === 'avion';
+  const hasBlindage = (u) => {
+    if (u.supply && u.supply > 0) return false;
+    const a = u.armor || {};
+    return Math.max(a.front || 0, a.side || 0, a.rear || 0, a.top || 0) > 1;
+  };
+  const defaultRefArmorForUnit = (u) => (u.armorFamily === 'blindage' && (u.armor?.front || 0) >= 6) ? u.armor.front : 17;
+  const fmtNum = (n, dec = 2) => {
+    if (n == null || isNaN(n)) return '—';
+    const r = Math.round(Number(n) * Math.pow(10, dec)) / Math.pow(10, dec);
+    return String(r);
+  };
+  const fmtDistShort = (m) => (!m || m <= 0) ? '—' : (m >= 10000 ? `${(m / 1000).toFixed(1)}k` : String(m));
+
+  function tierWord(val, kind, en) {
+    if (val == null || isNaN(val)) return '';
+    const v = Number(val);
+    if (v <= 0 && (kind === 'optG' || kind === 'optA')) return en ? 'None' : '无';
+    let idx = 0;
+    if (kind === 'optG') {
+      if (v >= 8000) idx = 5; else if (v >= 5650) idx = 4; else if (v >= 3180) idx = 3;
+      else if (v >= 2470) idx = 2; else if (v >= 1760) idx = 1; else idx = 0;
+    } else if (kind === 'optA') {
+      if (v >= 7000) idx = 5; else if (v >= 3500) idx = 4; else if (v >= 1400) idx = 3;
+      else if (v >= 350) idx = 2; else if (v >= 180) idx = 1; else idx = 0;
+    } else if (kind === 'stealth') {
+      if (v >= 2.5) idx = 5; else if (v >= 2.0) idx = 3; else if (v >= 1.5) idx = 1; else idx = 0;
+    }
+    const zhWords = ['差劲', '略差', '适中', '良好', '极佳', '非凡'];
+    const enWords = ['Bad', 'Mediocre', 'Normal', 'Good', 'Very good', 'Exceptional'];
+    return en ? enWords[idx] : zhWords[idx];
+  }
+
+  function getXpPack(u) {
+    if (u && Array.isArray(u.xpLevels) && u.xpLevels.length) {
+      return { zh: u.xpPackLabelZh || '老练度', en: u.xpPackLabelEn || 'Vet', levels: u.xpLevels };
+    }
+    return BUILTIN_XP_PACKS[u?.xpPack] || BUILTIN_XP_PACKS.ExperienceLevelsPackDescriptor_XP_pack_simple_v3;
+  }
+
+  function getVetEntry(u, lv) {
+    const pk = getXpPack(u);
+    return pk.levels[lv] || pk.levels[0];
+  }
+
+  function formatAmmoTraits(trStr) {
+    if (!trStr) return '';
+    return trStr.split(/\s*\/\s*/).map(t => {
+      const m = AMMO_TRAIT_MAP[t];
+      return m ? L(m.zh, m.en) : t;
+    }).join(' / ');
+  }
+
+  function calcVet(u, w, vetLv) {
+    const v = getVetEntry(u, vetLv);
+    const p = w.pr || {};
+    const idleBase = p.Idling || 0;
+    const moveBase = p.Moving || 0;
+    const idleEff = idleBase > 0 ? Math.min(100, idleBase + (v.idleAcc || 0)) : 0;
+    const moveEff = moveBase > 0 ? Math.min(100, moveBase + (v.moveAcc || 0)) : 0;
+    const aimBase = p.AimingTime || 0;
+    const salvoBase = p.TimeBetweenTwoSalvos || 0;
+    const aimMul = v.aimMul || 1;
+    const salvoMul = v.salvoMul || 1;
+    const dispMaxMul = v.dispMaxMul || 1;
+    const aimEff = +(aimBase * aimMul).toFixed(2);
+    const salvoEff = +(salvoBase * salvoMul).toFixed(2);
+    const dmxEff = w.dmx != null ? Math.round(w.dmx * dispMaxMul) : null;
+    return {
+      v, idleBase, moveBase, idleEff, moveEff,
+      idleDelta: idleEff - idleBase, moveDelta: moveEff - moveBase,
+      aimBase, aimEff, salvoBase, salvoEff, dmxEff,
+    };
+  }
+
+  function buildApSteps(w) {
+    const p = w.pr || {};
+    const minR = p.MinimumRangeGRU || 0;
+    const maxR = p.MaximumRangeGRU || 0;
+    if (w.apType === 'HEAT') {
+      return { mode: 'HEAT', stepM: 0, minR, maxR, baseIndex: w.pn, maxPen: w.pn, minPen: w.pn, steps: [{ r0: minR, r1: maxR, pen: w.pn }] };
+    }
+    const stepM = w.apStepM || 175;
+    const kMax = Math.max(1, Math.ceil(maxR / stepM));
+    const baseIndex = w.pn + kMax - 1;
+    const steps = [];
+    for (let k = 1; k <= kMax; k++) {
+      const segStart = (k - 1) * stepM;
+      const segEnd = Math.min(k * stepM, maxR);
+      if (segEnd <= minR) continue;
+      steps.push({ k, r0: Math.max(segStart, minR), r1: segEnd, pen: Math.max(0, baseIndex - (k - 1)) });
+    }
+    return { mode: 'KINETIC', stepM, minR, maxR, baseIndex, maxPen: steps.length ? steps[0].pen : w.pn, minPen: steps.length ? steps[steps.length - 1].pen : w.pn, steps };
+  }
+
+  function penAtDistance(apData, r) {
+    if (r < apData.minR || r > apData.maxR) return null;
+    for (const s of apData.steps) if (r >= s.r0 && r <= s.r1 + 0.001) return s.pen;
+    return apData.minPen;
+  }
+
+  function effectiveRangeForArmor(apData, targetArmor) {
+    let bestEnd = 0;
+    for (const s of apData.steps) if (s.pen >= targetArmor) bestEnd = Math.max(bestEnd, s.r1);
+    return bestEnd;
+  }
+
+  function showToast(msg, isError = false) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.toggle('error', !!isError);
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), isError ? 2400 : 1600);
+  }
+
+  let copyPendingTimer = null;
+  function handleCopyResult(ok, id) {
+    if (copyPendingTimer) { clearTimeout(copyPendingTimer); copyPendingTimer = null; }
+    const label = id || (state.unit ? state.unit.id : '');
+    if (ok) showToast(L(`已复制单位 ID：${label}`, `Copied Unit ID: ${label}`), false);
+    else showToast(L(`复制失败：${label}`, `Copy failed: ${label}`), true);
+  }
+
+  function copyTextStandalone(text) {
+    const fallbackExec = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.pointerEvents = 'none';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = !!document.execCommand('copy');
+        document.body.removeChild(ta);
+        handleCopyResult(ok, text);
+      } catch (_) {
+        handleCopyResult(false, text);
+      }
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(
+        () => handleCopyResult(true, text),
+        () => fallbackExec()
+      );
+    } else {
+      fallbackExec();
+    }
+  }
+
+  function unitTargetsLabel(u) {
+    const t = [];
+    const ws = u.weapons || [];
+    const has = (fn) => ws.some(fn);
+    if (has(w => (w.pr?.MaximumRangeGRU || 0) > 0)) t.push(L('对地', 'Ground'));
+    if (has(w => (w.pr?.MaximumRangeHelicopterGRU || 0) > 0)) t.push(L('对直升机', 'Heli'));
+    if (has(w => (w.pr?.MaximumRangeAirplaneGRU || 0) > 0)) t.push(L('对固定翼', 'Plane'));
+    if (has(w => (w.pr?.MaximumRangeProjectileGRU || 0) > 0)) t.push(L('对弹药', 'Projectile'));
+    return t.join(' / ');
+  }
+
+  function formatMinMaxRange(minR, maxR) {
+    if (!maxR && !minR) return null;
+    if (minR > 0 && maxR > 0) return `${minR} – ${maxR} m`;
+    if (maxR > 0) return `≤ ${maxR} m`;
+    return `≥ ${minR} m`;
+  }
+
+  function formatRangeCell(w) {
+    const lines = [];
+    const p = w.pr || {};
+    if (p.MaximumRangeGRU > 0) lines.push(`<span class="rng-line" title="${L('对地射程', 'Ground Range')}: ${formatMinMaxRange(p.MinimumRangeGRU, p.MaximumRangeGRU)}"><span class="rng-badge g">${L('地', 'GND')}</span>${p.MaximumRangeGRU}</span>`);
+    if (p.MaximumRangeHelicopterGRU > 0) lines.push(`<span class="rng-line" title="${L('对直升机射程', 'Heli Range')}: ${formatMinMaxRange(p.MinimumRangeHelicopterGRU, p.MaximumRangeHelicopterGRU)}"><span class="rng-badge h">${L('直', 'HEL')}</span>${p.MaximumRangeHelicopterGRU}</span>`);
+    if (p.MaximumRangeAirplaneGRU > 0) lines.push(`<span class="rng-line" title="${L('对固定翼射程', 'Air Range')}: ${formatMinMaxRange(p.MinimumRangeAirplaneGRU, p.MaximumRangeAirplaneGRU)}"><span class="rng-badge a">${L('空', 'AIR')}</span>${p.MaximumRangeAirplaneGRU}</span>`);
+    if (p.MaximumRangeProjectileGRU > 0) lines.push(`<span class="rng-line" title="${L('对弹药拦截射程 (APS)', 'Projectile Range (APS)')}: ${formatMinMaxRange(p.MinimumRangeProjectileGRU, p.MaximumRangeProjectileGRU)}"><span class="rng-badge p">${L('弹', 'PRJ')}</span>${p.MaximumRangeProjectileGRU}</span>`);
+    return lines.length ? lines.join('') : '<span class="wpn-num zero">—</span>';
+  }
+
+  function buildHeroKpis(u) {
+    const ws = u.weapons || [];
+    const maxAp = ws.reduce((m, w) => Math.max(m, w.pn || 0), 0);
+    const maxAirR = ws.reduce((m, w) => Math.max(m, w.pr?.MaximumRangeAirplaneGRU || 0, w.pr?.MaximumRangeHelicopterGRU || 0), 0);
+    const maxGndR = ws.reduce((m, w) => Math.max(m, w.pr?.MaximumRangeGRU || 0), 0);
+    const maxAnyR = Math.max(maxAirR, maxGndR);
+    const opt = u.optics || {};
+    const armor = u.armor || {};
+
+    const kpis = [
+      { top: L('价格', 'COST'), val: String(u.price ?? '—'), sub: 'CP', accent: true },
+      { top: L('生命', 'STRENGTH'), val: String(u.hp ?? '—'), sub: 'HP', accent: false },
+    ];
+
+    if (u.factory === 'Planes') {
+      kpis.push({ top: 'ECM', val: `${u.ecm || 0}%`, sub: L('电子对抗', 'JAMMING'), accent: (u.ecm || 0) > 0 });
+      kpis.push({ top: L('飞行速度', 'SPEED'), val: String(u.planeSpeed || u.speed || '—'), sub: 'km/h', accent: false, compact: (u.planeSpeed || 0) >= 1000 });
+    } else if (u.factory === 'Helis') {
+      kpis.push((u.ecm || 0) > 0
+        ? { top: 'ECM', val: `${u.ecm}%`, sub: L('电子对抗', 'JAMMING'), accent: true }
+        : (maxAp > 0
+            ? { top: L('最佳穿深', 'BEST AP'), val: String(maxAp), sub: 'AP', accent: true }
+            : { top: L('最大射程', 'RANGE'), val: fmtDistShort(maxAnyR), sub: 'm', accent: maxAnyR > 0 })
+      );
+      kpis.push({ top: L('飞行速度', 'SPEED'), val: String(u.speed ?? '—'), sub: 'km/h', accent: false });
+    } else if (u.factory === 'DCA') {
+      kpis.push({ top: L('防空射程', 'AA RANGE'), val: maxAirR > 0 ? String(maxAirR) : '—', sub: L('对空 m', 'AIR m'), accent: true, compact: maxAirR >= 1000 });
+      kpis.push({ top: L('对空观瞄', 'AIR OPTICS'), val: tierWord(opt.a, 'optA', state.lang === 'en') || '—', sub: String(opt.a ?? '—'), accent: false, compact: true });
+    } else if (u.factory === 'Art') {
+      kpis.push({ top: L('最大射程', 'MAX RANGE'), val: fmtDistShort(maxGndR), sub: maxGndR >= 10000 ? `${maxGndR} m` : 'm', accent: true, compact: maxGndR >= 1000 });
+      if (u.deployTime != null) {
+        kpis.push({ top: L('架设时间', 'DEPLOY'), val: `${u.deployTime}s`, sub: u.packTime != null ? `${L('收起', 'Pack')} ${u.packTime}s` : 'DEPLOY', accent: false });
+      } else {
+        kpis.push({ top: L('公路速度', 'ROAD'), val: String(u.roadSpeed || u.speed || '—'), sub: 'km/h', accent: false });
+      }
+    } else if (u.factory === 'Recons') {
+      kpis.push({ top: L('地面观瞄', 'OPTICS'), val: tierWord(opt.g, 'optG', state.lang === 'en') || '—', sub: String(opt.g ?? '—'), accent: true, compact: true });
+      kpis.push({ top: L('隐蔽', 'STEALTH'), val: tierWord(u.concealment, 'stealth', state.lang === 'en') || String(u.concealment ?? '—'), sub: `×${u.concealment ?? 1}`, accent: false, compact: true });
+    } else if (u.factory === 'Logistic') {
+      if (u.supply != null) {
+        const perCp = u.price > 0 ? Math.round(u.supply / u.price) : '—';
+        kpis.push({ top: L('补给容量', 'SUPPLY'), val: String(u.supply), sub: `${perCp} / CP`, accent: true, compact: u.supply >= 1000 });
+        kpis.push({ top: isHeliPlatform(u) ? L('飞行速度', 'AIR SPD') : L('公路速度', 'ROAD'), val: String(u.roadSpeed || u.speed || '—'), sub: 'km/h', accent: false });
+      } else {
+        kpis.push(maxAp > 0
+          ? { top: L('最佳穿深', 'BEST AP'), val: String(maxAp), sub: 'AP', accent: true }
+          : { top: L('正面装甲', 'FRONT AV'), val: String(armor.front ?? '—'), sub: 'FAV', accent: false }
+        );
+        kpis.push({ top: L('公路速度', 'ROAD'), val: String(u.roadSpeed || u.speed || '—'), sub: 'km/h', accent: false });
+      }
+    } else if (u.factory === 'Infantry') {
+      if (!ws.length && u.armorFamily === 'vehicule') {
+        kpis.push({ top: L('野地速度', 'OFF-ROAD'), val: String(u.speed ?? '—'), sub: 'km/h', accent: false });
+        kpis.push({ top: L('公路速度', 'ROAD'), val: String(u.roadSpeed || u.speed || '—'), sub: 'km/h', accent: true });
+      } else {
+        kpis.push(maxAp > 0
+          ? { top: L('最佳穿深', 'BEST AP'), val: String(maxAp), sub: 'AP', accent: true }
+          : { top: L('最大射程', 'MAX RANGE'), val: maxGndR > 0 ? String(maxGndR) : '—', sub: 'm', accent: true }
+        );
+        kpis.push({ top: L('隐蔽', 'STEALTH'), val: tierWord(u.concealment, 'stealth', state.lang === 'en') || String(u.concealment ?? '—'), sub: `×${u.concealment ?? 1}`, accent: false, compact: true });
+      }
+    } else {
+      kpis.push({ top: L('最佳穿深', 'BEST AP'), val: maxAp > 0 ? String(maxAp) : '—', sub: 'AP', accent: maxAp > 0 });
+      kpis.push({ top: L('正面装甲', 'FRONT AV'), val: String(armor.front ?? '—'), sub: 'FAV', accent: false });
+    }
+    return kpis;
+  }
+
+  function renderVetLiveStrip(u) {
+    const pk = getXpPack(u);
+    const v = getVetEntry(u, state.vetLevel);
+    const chips = [];
+    if ((v.idleAcc || 0) > 0 && v.idleAcc === v.moveAcc) {
+      chips.push(`<span>${L('精度', 'Acc')} <span class="vet-delta">+${v.idleAcc}%</span></span>`);
+    } else {
+      if ((v.idleAcc || 0) > 0) chips.push(`<span>${L('静精', 'Stat')} <span class="vet-delta">+${v.idleAcc}%</span></span>`);
+      if ((v.moveAcc || 0) > 0) chips.push(`<span>${L('动精', 'Move')} <span class="vet-delta">+${v.moveAcc}%</span></span>`);
+    }
+    if ((v.aimMul || 1) < 1) chips.push(`<span>${L('瞄准', 'Aim')} <span class="vet-delta">×${v.aimMul.toFixed(2)}</span></span>`);
+    if ((v.salvoMul || 1) < 1) chips.push(`<span>${L('齐射', 'Salvo')} <span class="vet-delta">×${v.salvoMul.toFixed(2)}</span></span>`);
+    if ((v.dispMaxMul || 1) < 1) chips.push(`<span>${L('散布', 'Disp')} <span class="vet-delta">×${v.dispMaxMul.toFixed(2)}</span></span>`);
+    if ((v.speedPct || 0) > 0) chips.push(`<span>${L('移速', 'Spd')} <span class="vet-delta">+${v.speedPct}%</span></span>`);
+    if ((v.dodge || 0) < 0) chips.push(`<span>${L('闪避', 'Dodge')} <span class="vet-delta">${v.dodge}%</span></span>`);
+    if ((v.suppTaken || 0) < 0) chips.push(`<span>${L('承压', 'Supp')} <span class="vet-delta">${v.suppTaken}%</span></span>`);
+    if ((v.suppRegen || 0) > 0) chips.push(`<span>${L('自愈', 'Regen')} <span class="${chips.length ? 'vet-delta' : ''}">${v.suppRegen}/s</span></span>`);
+
+    const isBoosted = ((v.idleAcc || 0) > 0 || (v.moveAcc || 0) > 0 || (v.aimMul || 1) < 1 || (v.salvoMul || 1) < 1 || (v.dispMaxMul || 1) < 1 || (v.speedPct || 0) > 0 || (v.dodge || 0) < 0 || (v.suppTaken || 0) < 0);
+    return `<span class="vet-live-strip ${isBoosted ? 'boosted' : ''}"><b>${state.vetLevel}★ ${L(v.zh, v.en)}</b><span style="color:var(--txt-soft);">[${L(pk.zh, pk.en)}]</span>${chips.join('')}</span>`;
+  }
+
+  function renderHero(u) {
+    const c = COUNTRY_MAP[u.country] || { zh: u.country, en: u.country };
+    const f = FACTORY_MAP[u.factory] || { zh: u.factory, en: u.factory };
+    const coLabel = u.co === 'NATO' ? L('北约', 'NATO') : (u.co === 'PACT' ? L('华约', 'PACT') : esc(u.co));
+    const specs = u.specialties || [];
+
+    const specialBadges = [];
+    if (u.era) specialBadges.push(`<span class="meta-pill accent">${L('爆反 ERA', 'ERA')}</span>`);
+    if (u.aps) specialBadges.push(`<span class="meta-pill aps">${L('主动防护 APS', 'APS')}</span>`);
+    if (u.aaRadar) specialBadges.push(`<span class="meta-pill radar">${L('雷达防空', 'RADAR AA')}</span>`);
+    if (u.optics?.ar != null) specialBadges.push(`<span class="meta-pill ew">${L('反辐射 SEAD', 'ANTI-RADAR')}</span>`);
+    const isLevelBomb = u.bombMode === 'level' || specs.includes('_level_bomber');
+    const isDiveBomb = u.bombMode === 'dive' || specs.includes('_dive_bomber');
+    if (isLevelBomb) specialBadges.push(`<span class="meta-pill">${L('平飞投弹', 'LEVEL BOMBER')}</span>`);
+    if (isDiveBomb) specialBadges.push(`<span class="meta-pill">${L('俯冲投弹', 'DIVE BOMBER')}</span>`);
+
+    const traitsHtml = specs.length
+      ? specs.map(k => {
+          const t = TRAIT_MAP[k];
+          return `<span class="trait-chip">${esc(t ? L(t.zh, t.en) : k)}</span>`;
+        }).join('')
+      : `<span class="trait-chip muted">${L('无', 'None')}</span>`;
+
+    const kpis = buildHeroKpis(u);
+    const kpiHtml = kpis.map(k => `
+      <div class="kpi-col">
+        <div class="kpi-col-top">${esc(k.top)}</div>
+        <div class="kpi-col-val ${k.accent ? 'accent' : ''} ${k.compact ? 'compact' : ''}">${esc(k.val)}</div>
+        <div class="kpi-col-sub">${esc(k.sub)}</div>
+      </div>
+    `).join('');
+
+    const pk = getXpPack(u);
+    const allowedVets = Array.isArray(u.allowedVets) && u.allowedVets.length ? u.allowedVets : [0, 1, 2, 3];
+    const vetBtns = pk.levels.map(v => {
+      const allowed = allowedVets.includes(v.lv);
+      const cls = `vet-btn ${state.vetLevel === v.lv ? 'active' : ''} ${allowed ? '' : 'disabled'}`;
+      return `<button class="${cls}" data-vet="${v.lv}" ${allowed ? '' : 'disabled'} title="${esc(L(v.zh, v.en))}" type="button">${v.lv}★</button>`;
+    }).join('');
+
+    const divs = Array.isArray(u.divisions) ? u.divisions : [];
+    let divControlHtml = '';
+    if (u.divisionStatus) {
+      divControlHtml = `<span class="div-btn muted">${esc(u.divisionStatus)}</span>`;
+    } else if (!divs.length) {
+      divControlHtml = `<span class="div-btn muted">${L('无可用师团', 'No Divisions')}</span>`;
+    } else {
+      const divRowsHtml = divs.map(d => {
+        const muls = Array.isArray(d.xpMul) ? d.xpMul : [1, 0, 0, 0];
+        const perPack = d.perPack || 1;
+        const cells = muls.map((mul, idx) => {
+          const avail = Math.round(perPack * mul);
+          const cls = `div-vet-cell ${idx === state.vetLevel ? 'active' : ''} ${avail === 0 ? 'zero' : ''}`;
+          return `<span class="${cls}" title="${idx}★: round(${perPack} × ${mul})">${idx}★:${avail}</span>`;
+        }).join('');
+        const trTag = d.asTransport ? `<span class="div-tr-tag">${L('运输配属', 'Transport')}</span>` : '';
+        return `
+          <div class="div-pop-row">
+            <div>
+              <div class="div-pop-name">${esc(L(d.zh || d.en || d.id, d.en || d.zh || d.id))}${trTag} <span style="color:var(--txt2);font-weight:400;font-size:11px;">(${L('上限', 'Max')} ${d.maxPack ?? '—'}${L('卡', ' card')})</span></div>
+              <div class="div-pop-id">${esc(d.id)}</div>
+            </div>
+            <div class="div-vet-cells">${cells}</div>
+          </div>
+        `;
+      }).join('');
+      divControlHtml = `
+        <div class="div-btn-wrap">
+          <button class="div-btn ${state.divPopupOpen ? 'open' : ''}" id="btnDivToggle" type="button">
+            ${L('可用师团', 'Divisions')} ${divs.length} ▾
+          </button>
+          <div class="div-popover ${state.divPopupOpen ? 'open' : ''}" id="divPopover">
+            <div class="div-pop-head">
+              <span class="div-pop-title">${L('可用师团与老练度配额', 'DIVISIONS & VET AVAILABILITY')} (${divs.length})</span>
+              <span class="div-pop-hint">${L('Esc / 点击外部收起', 'Esc / click outside')}</span>
+            </div>
+            <div class="div-pop-list">${divRowsHtml}</div>
+            <div class="div-pop-foot">${L('编组数量按 round(基础量 × 老练度倍率) 计，高亮列同步当前老练度。', 'Availability = round(base × vetMultiplier). Highlight follows active vet tier.')}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    let bgVisual = '';
+    if (u.portraitUrl) {
+      const fb = esc(u.lineartUrl || '');
+      const onerr = fb ? `this.className='hero-bg-lineart';this.onerror=null;this.src='${fb}';` : `this.style.display='none';`;
+      bgVisual = `<img class="hero-bg-img" src="${esc(u.portraitUrl)}" alt="${esc(u.name)}" onerror="${onerr}">`;
+    } else if (u.lineartUrl) {
+      bgVisual = `<img class="hero-bg-lineart" src="${esc(u.lineartUrl)}" alt="" onerror="this.style.display='none'">`;
+    }
+
+    document.getElementById('heroCard').innerHTML = `
+      <div class="hero-bg-wrap">
+        ${bgVisual}
+        <div class="hero-bg-vignette"></div>
+      </div>
+      <div class="hero-top">
+        <div class="hero-identity">
+          <div class="hero-name-row">
+            <h1 class="hero-name">${esc(u.name)}</h1>
+            <button class="hero-compare-btn" id="btnOpenCompare" type="button" title="${L('打开单位对比页', 'Open Unit Compare')}">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 3.5 H10.5 M8 1.5 L10.5 3.5 L8 5.5 M10.5 8.5 H1.5 M4 6.5 L1.5 8.5 L4 10.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter"/></svg>
+              <span>${L('对比…', 'Compare…')}</span>
+            </button>
+            ${specialBadges.join('')}
+          </div>
+          <div class="hero-sub-labels">
+            <span class="id-pill co-${esc((u.co || '').toLowerCase())}">${coLabel}</span>
+            <span class="id-pill">${flagSvg(u.country)}<span>${esc(L(c.zh, c.en))}</span></span>
+            <span class="id-pill">${branchSymbolSvg(u.factory, u.co)}<span>${esc(L(f.zh, f.en))}</span></span>
+          </div>
+          <div class="hero-traits-row">
+            <span class="hero-row-label">${L('特性', 'TRAITS')}</span>
+            ${traitsHtml}
+          </div>
+        </div>
+        <div class="hero-kpi-strip">${kpiHtml}</div>
+      </div>
+      <div class="hero-bottom-band">
+        <div class="hero-bottom-left">
+          <span class="hero-row-label">${L('老练度', 'VET')}</span>
+          <div class="vet-group">${vetBtns}</div>
+          ${divControlHtml}
+          ${renderVetLiveStrip(u)}
+        </div>
+        <button class="id-copy-btn" id="btnCopyId" type="button" title="${L('点击复制完整单位 ID', 'Click to copy full Unit ID')}">
+          <span class="id-copy-code">${esc(u.id)}</span>
+          <span class="id-copy-tag">${L('复制 ID', 'COPY')}</span>
+        </button>
+      </div>
+    `;
+  }
+
+  function buildRingData(u, mode) {
+    const accent = state.theme === 'cyan' ? '#14d0d0' : '#fff500';
+    const items = [];
+    const ws = u.weapons || [];
+    const vis = u.vision || { g: 0, h: 0, a: 0 };
+    const hasWeapons = ws.length > 0;
+    const effMode = (!hasWeapons && mode === 'weapon') ? 'unarmed' : mode;
+    const activeW = hasWeapons ? (ws[state.weaponIdx] || ws[0]) : null;
+
+    if (effMode === 'unarmed') {
+      if (vis.a > 0) items.push({ key: 'vis-a', kind: 'vision', layer: 'a', name: L('对空视野', 'Air Vision'), r: vis.a, color: '#b48eff', style: 'dashed' });
+      if (vis.h > 0) items.push({ key: 'vis-h', kind: 'vision', layer: 'h', name: L('对直升机视野', 'Heli Vision'), r: vis.h, color: '#8ab8ff', style: 'dashed' });
+      if (vis.g > 0) items.push({ key: 'vis-g', kind: 'vision', layer: 'g', name: L('对地视野', 'Ground Vision'), r: vis.g, color: '#58a6ff', style: 'dashed' });
+    } else if (effMode === 'weapon' && activeW) {
+      const p = activeW.pr || {};
+      if ((p.MaximumRangeProjectileGRU || 0) > 0 && !(p.MaximumRangeGRU > 0 || p.MaximumRangeHelicopterGRU > 0 || p.MaximumRangeAirplaneGRU > 0)) {
+        items.push({ key: 'wpn-p', kind: 'weapon', layer: 'p', name: L('APS 拦截外环', 'APS Intercept'), rawId: activeW.rawId, r: p.MaximumRangeProjectileGRU, color: '#35d49a', style: 'solid' });
+        if ((p.MinimumRangeProjectileGRU || 0) > 0) {
+          items.push({ key: 'min-p', kind: 'minrange', layer: 'p', name: L('APS 最小盲区', 'APS Deadzone'), r: p.MinimumRangeProjectileGRU, color: '#ff6b61', style: 'dotted' });
+        }
+      } else {
+        const layers = [
+          { code: 'g', max: p.MaximumRangeGRU || 0, min: p.MinimumRangeGRU || 0, vis: vis.g, visName: L('对地视野', 'Ground Vision'), wName: L('对地射程', 'GND Range'), visCol: '#58a6ff', wCol: accent },
+          { code: 'h', max: p.MaximumRangeHelicopterGRU || 0, min: p.MinimumRangeHelicopterGRU || 0, vis: vis.h, visName: L('对直升机视野', 'Heli Vision'), wName: L('对直射程', 'HEL Range'), visCol: '#8ab8ff', wCol: '#4fbf5c' },
+          { code: 'a', max: p.MaximumRangeAirplaneGRU || 0, min: p.MinimumRangeAirplaneGRU || 0, vis: vis.a, visName: L('对空视野', 'Air Vision'), wName: L('对空射程', 'AIR Range'), visCol: '#b48eff', wCol: '#ff6b61' },
+        ];
+        layers.forEach(ly => {
+          if (ly.max <= 0) return;
+          if (ly.vis > 0) items.push({ key: `vis-${ly.code}`, kind: 'vision', layer: ly.code, name: ly.visName, r: ly.vis, color: ly.visCol, style: 'dashed' });
+          items.push({ key: `wpn-${ly.code}`, kind: 'weapon', layer: ly.code, name: ly.wName, rawId: activeW.rawId, r: ly.max, color: ly.wCol, style: 'solid' });
+          if (ly.min > 0 && ly.min >= 80) {
+            items.push({ key: `min-${ly.code}`, kind: 'minrange', layer: ly.code, name: L('最小射程盲区', 'Min Deadzone'), r: ly.min, color: '#ff6b61', style: 'dotted' });
+          }
+        });
+        if (!items.length && vis.g > 0) items.push({ key: 'vis-g', kind: 'vision', layer: 'g', name: L('对地视野', 'Ground Vision'), r: vis.g, color: '#58a6ff', style: 'dashed' });
+      }
+    } else {
+      const layerMap = {
+        g: { vis: vis.g, visName: L('对地视野', 'Ground Vision'), visCol: '#58a6ff', field: 'MaximumRangeGRU' },
+        h: { vis: vis.h, visName: L('对直升机视野', 'Heli Vision'), visCol: '#8ab8ff', field: 'MaximumRangeHelicopterGRU' },
+        a: { vis: vis.a, visName: L('对空视野', 'Air Vision'), visCol: '#b48eff', field: 'MaximumRangeAirplaneGRU' },
+      };
+      const cfg = layerMap[effMode] || layerMap.g;
+      if (cfg.vis > 0) items.push({ key: `vis-${effMode}`, kind: 'vision', layer: effMode, name: cfg.visName, r: cfg.vis, color: cfg.visCol, style: 'dashed' });
+      const seen = new Set();
+      const palette = [accent, '#ffb700', '#4fbf5c', '#ff6b61'];
+      let cIdx = 0;
+      ws.forEach((w, idx) => {
+        const r = w.pr?.[cfg.field] || 0;
+        if (r <= 0) return;
+        const sig = `${w.rawId}|${r}`;
+        if (seen.has(sig)) return;
+        seen.add(sig);
+        const col = idx === state.weaponIdx ? accent : palette[(cIdx + 1) % palette.length];
+        cIdx++;
+        items.push({ key: `all-${idx}`, kind: 'weapon', layer: effMode, name: weaponPrimaryLabel(w), rawId: w.rawId, r, color: col, style: 'solid' });
+      });
+    }
+
+    items.sort((a, b) => b.r - a.r);
+    return { effMode, activeW, items };
+  }
+
+  function niceRingScale(maxR) {
+    if (maxR <= 300) return 300;
+    if (maxR <= 500) return 500;
+    if (maxR >= 20000) return Math.ceil(maxR / 5000) * 5000;
+    if (maxR >= 8000) return Math.ceil(maxR / 2000) * 2000;
+    if (maxR >= 2000) return Math.ceil(maxR / 1000) * 1000;
+    return Math.ceil(maxR / 500) * 500;
+  }
+
+  function renderVisionRingsCard(u) {
+    const { effMode, activeW, items } = buildRingData(u, state.ringMode);
+    const maxR = Math.max(200, ...items.map(i => i.r));
+    const niceMax = niceRingScale(maxR);
+    const scaleLabel = niceMax >= 1000 ? `${(niceMax / 1000).toFixed(niceMax % 1000 === 0 ? 0 : 1)}km` : `${niceMax}m`;
+    const cx = 90, cy = 90, maxPx = 75;
+
+    let svgInner = `
+      <line x1="8" y1="${cy}" x2="172" y2="${cy}" stroke="#262926" stroke-width="1"/>
+      <line x1="${cx}" y1="8" x2="${cx}" y2="172" stroke="#262926" stroke-width="1"/>
+      <circle cx="${cx}" cy="${cy}" r="${maxPx}" fill="none" stroke="#262926" stroke-width="1"/>
+      <circle cx="${cx}" cy="${cy}" r="${(maxPx * 0.5).toFixed(1)}" fill="none" stroke="#202320" stroke-width="1"/>
+      <text x="${cx + 3}" y="15" fill="#a8aca6" font-size="10" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">${scaleLabel}</text>
+    `;
+
+    items.forEach(it => {
+      const px = Math.max(4, (it.r / niceMax) * maxPx);
+      const isHi = state.hoveredRingKey === it.key;
+      const strokeW = isHi ? 2.4 : (it.kind === 'weapon' ? 1.8 : 1.3);
+      const fillOp = it.kind === 'weapon' ? (isHi ? 0.14 : 0.06) : (it.kind === 'minrange' ? 0.16 : 0);
+      const dash = it.style === 'dashed' ? 'stroke-dasharray="4 3"' : (it.style === 'dotted' ? 'stroke-dasharray="2 2"' : '');
+      svgInner += `<circle data-ring-circle="${it.key}" data-kind="${it.kind}" cx="${cx}" cy="${cy}" r="${px.toFixed(1)}" fill="${it.color}" fill-opacity="${fillOp}" stroke="${it.color}" stroke-width="${strokeW}" stroke-opacity="${isHi ? 1 : 0.88}" ${dash}/>`;
+    });
+    svgInner += `<rect x="${cx - 3}" y="${cy - 3}" width="6" height="6" fill="var(--accent)"/>`;
+
+    const ws = u.weapons || [];
+    const tabs = ws.length
+      ? [{ k: 'weapon', zh: '联动武器', en: 'Weapon' }, { k: 'g', zh: '对地', en: 'GND' }, { k: 'h', zh: '对直', en: 'HEL' }, { k: 'a', zh: '对空', en: 'AIR' }]
+      : [{ k: 'weapon', zh: '三层视野', en: 'All Vis' }];
+
+    const targetsSummary = unitTargetsLabel(u);
+    const linkedBanner = (effMode === 'weapon' && activeW)
+      ? `<div class="ring-linked-bar"><span style="color:var(--txt2);flex-shrink:0;">${L('当前联动', 'LINKED')}:</span><span class="ring-linked-wpn" title="${esc(weaponPrimaryLabel(activeW))}">#${state.weaponIdx + 1} ${esc(weaponPrimaryLabel(activeW))}</span></div>`
+      : '';
+
+    const legendHtml = items.map(it => `
+      <div class="ring-item ${state.hoveredRingKey === it.key ? 'hi' : ''}" data-ring-key="${it.key}" title="${esc(it.rawId || it.name)}">
+        <div class="ring-item-left">
+          <span class="ring-swatch ${it.style === 'dashed' ? 'dashed' : (it.style === 'dotted' ? 'dotted' : '')}" style="${it.style === 'solid' ? 'background:' + it.color : 'border-color:' + it.color}"></span>
+          <span class="ring-item-name">${esc(it.name)}</span>
+        </div>
+        <span class="ring-item-val">${it.r} m</span>
+      </div>
+    `).join('');
+
+    const vis = u.vision || {};
+    const opt = u.optics || {};
+    const optRows = [
+      [L('侦测（对地）', 'Vision (Ground)'), `${vis.g ?? '—'} m`, ''],
+      [L('侦测（对直升机）', 'Vision (Heli)'), `${vis.h ?? '—'} m`, ''],
+      [L('侦测（对空中）', 'Vision (Air)'), `${vis.a ?? '—'} m`, ''],
+      [L('观瞄（对地）', 'Optics (Ground)'), `${opt.g ?? '—'}`, tierWord(opt.g, 'optG', state.lang === 'en')],
+      [L('观瞄（对直升机）', 'Optics (Heli)'), `${opt.h ?? '—'}`, tierWord(opt.h, 'optG', state.lang === 'en')],
+      [L('观瞄（对空中）', 'Optics (Air)'), `${opt.a ?? '—'}`, tierWord(opt.a, 'optA', state.lang === 'en')],
+    ];
+    if (opt.ar != null) optRows.push([L('反辐射观瞄 (SEAD)', 'Anti-Radar Optics'), `${opt.ar} m`, L('专精', 'SEAD')]);
+    optRows.push([L('隐蔽加成', 'Stealth'), `${u.concealment ?? '—'}`, tierWord(u.concealment, 'stealth', state.lang === 'en')]);
+
+    const subHead = targetsSummary ? `${L('可打击', 'TGT')}: ${targetsSummary}` : L('仅侦测覆盖', 'VISION ONLY');
+    return renderCard('vision', L('侦测与视野射程环', 'VISION & RANGE RINGS'), subHead, `
+      <div class="ring-controls">
+        <span style="font-size:11px;color:var(--txt2);">${L('虚线 = 视野 · 实线 = 射程', 'Dashed = Vision · Solid = Range')}</span>
+        <div class="ring-tabs">${tabs.map(t => `<button class="ring-tab ${state.ringMode === t.k ? 'active' : ''}" data-ring-mode="${t.k}" type="button">${L(t.zh, t.en)}</button>`).join('')}</div>
+      </div>
+      ${linkedBanner}
+      <div class="ring-layout">
+        <div class="ring-svg-box"><svg viewBox="0 0 180 180" role="img" aria-label="Vision and Range Rings">${svgInner}</svg></div>
+        <div class="ring-legend">${legendHtml}</div>
+      </div>
+      <div class="kv-list">
+        ${optRows.map(([k, v, tier]) => `<div class="kv-row"><span class="kv-k">${k}</span><span class="kv-v">${tier ? `<span class="kv-tier">${tier}</span> (${v})` : v}</span></div>`).join('')}
+      </div>
+    `);
+  }
+
+  function armorFallbackSvg(u) {
+    const main = 'var(--accent)';
+    const sub = '#6b7068';
+    if (isPlanePlatform(u)) {
+      return `<svg viewBox="0 0 140 70" width="140" height="70" aria-hidden="true">
+        <path d="M18 35 L46 31 L62 10 L76 10 L68 30 L108 30 L122 18 L130 18 L124 35 L130 52 L122 52 L108 40 L68 40 L76 60 L62 60 L46 39 Z" fill="rgba(var(--accent-rgb),0.06)" stroke="${main}" stroke-opacity="0.62" stroke-width="1.35" stroke-linejoin="round"/>
+        <path d="M26 35 H114 M42 32 H58" stroke="${sub}" stroke-width="1" stroke-dasharray="3 2"/>
+      </svg>`;
+    }
+    if (isHeliPlatform(u)) {
+      return `<svg viewBox="0 0 140 70" width="140" height="70" aria-hidden="true">
+        <path d="M24 35 C24 27 36 24 56 25 L80 28 L122 33 L126 24 L131 24 L128 35 L131 46 L126 46 L122 37 L80 42 L56 45 C36 46 24 43 24 35 Z" fill="rgba(var(--accent-rgb),0.06)" stroke="${main}" stroke-opacity="0.62" stroke-width="1.35" stroke-linejoin="round"/>
+        <line x1="28" y1="12" x2="88" y2="58" stroke="${sub}" stroke-width="1.2"/>
+        <line x1="88" y1="12" x2="28" y2="58" stroke="${sub}" stroke-width="1.2"/>
+        <circle cx="58" cy="35" r="4" fill="none" stroke="${main}" stroke-opacity="0.7" stroke-width="1.2"/>
+      </svg>`;
+    }
+    if (u.armorFamily === 'vehicule') {
+      return `<svg viewBox="0 0 140 70" width="140" height="70" aria-hidden="true">
+        <rect x="26" y="20" width="88" height="30" rx="2" fill="rgba(var(--accent-rgb),0.06)" stroke="${main}" stroke-opacity="0.62" stroke-width="1.35"/>
+        <line x1="54" y1="20" x2="54" y2="50" stroke="${sub}" stroke-width="1.2"/>
+        <rect x="33" y="15" width="14" height="5" fill="none" stroke="${sub}" stroke-width="1.1"/>
+        <rect x="33" y="50" width="14" height="5" fill="none" stroke="${sub}" stroke-width="1.1"/>
+        <rect x="92" y="15" width="14" height="5" fill="none" stroke="${sub}" stroke-width="1.1"/>
+        <rect x="92" y="50" width="14" height="5" fill="none" stroke="${sub}" stroke-width="1.1"/>
+      </svg>`;
+    }
+    return `<svg viewBox="0 0 140 70" width="140" height="70" aria-hidden="true">
+      <rect x="36" y="13" width="76" height="8" fill="none" stroke="${sub}" stroke-width="1.2"/>
+      <rect x="36" y="49" width="76" height="8" fill="none" stroke="${sub}" stroke-width="1.2"/>
+      <rect x="34" y="21" width="80" height="28" fill="rgba(var(--accent-rgb),0.06)" stroke="${main}" stroke-opacity="0.62" stroke-width="1.35"/>
+      <polygon points="56,25 84,26 90,35 84,44 56,45 50,35" fill="rgba(16,17,16,0.75)" stroke="${main}" stroke-opacity="0.78" stroke-width="1.3"/>
+      <line x1="12" y1="35" x2="50" y2="35" stroke="${main}" stroke-opacity="0.82" stroke-width="2.2"/>
+      <circle cx="71" cy="35" r="4" fill="none" stroke="${sub}" stroke-width="1"/>
+    </svg>`;
+  }
+
+  function renderArmorCard(u) {
+    if (!hasBlindage(u)) return '';
+    const famKey = u.armorFamily || 'blindage';
+    const meta = ARMOR_FAMILY_META[famKey] || ARMOR_FAMILY_META.blindage;
+    const a = u.armor || {};
+
+    const meterHtml = (val) => {
+      if (meta.mode === 'segments') {
+        let segs = '';
+        for (let i = 1; i <= meta.max; i++) segs += `<span class="armor-seg ${i <= val ? 'filled' : ''}"></span>`;
+        return `<div class="armor-segs" title="${val} / ${meta.max}">${segs}</div>`;
+      }
+      const pct = Math.min(100, Math.round((val / meta.max) * 100));
+      return `<div class="armor-bar-track" title="${val} / ${meta.realMax}"><div class="armor-bar-fill" style="width:${pct}%"></div></div>`;
+    };
+
+    const cell = (cls, zh, en, val) => `<div class="armor-cell ${cls}"><div class="armor-cell-lbl">${L(zh, en)}</div><div class="armor-cell-val">${val ?? '—'}</div>${meterHtml(val || 0)}</div>`;
+    const chips = [];
+    if (famKey === 'blindage') chips.push(`<span class="meta-pill">${L('爆反装甲 ERA', 'ERA')}: <b>${u.era ? '✔' : '✗'}</b></span>`);
+    if (u.aps) chips.push(`<span class="meta-pill aps">${L('主动防护 APS', 'APS')}: <b>✔</b></span>`);
+    chips.push(`<span class="meta-pill">ECM: <b>${u.ecm || 0}%</b></span>`);
+    if (u.danger != null) chips.push(`<span class="meta-pill">${L('威胁度', 'Threat')}: <b>${u.danger}</b></span>`);
+
+    const sub = `${L(meta.zh, meta.en)} (${famKey} · 1–${meta.realMax})`;
+    const fbHtml = armorFallbackSvg(u);
+    const imgHtml = u.lineartUrl
+      ? `<img src="${esc(u.lineartUrl)}" alt="" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';"><div class="armor-svg-fb" style="display:none;">${fbHtml}</div>`
+      : `<div class="armor-svg-fb">${fbHtml}</div>`;
+    return renderCard('armor', L('装甲防护', 'ARMOR'), sub, `
+      <div class="armor-stage">
+        ${cell('armor-top', '顶部', 'TOP', a.top)}
+        ${cell('armor-front', '正面', 'FRONT', a.front)}
+        <div class="armor-silhouette">${imgHtml}</div>
+        ${cell('armor-rear', '后部', 'REAR', a.rear)}
+        ${cell('armor-side', '侧面', 'SIDE', a.side)}
+      </div>
+      <div class="armor-chips">${chips.join('')}</div>
+    `);
+  }
+
+  function renderMobilityCard(u) {
+    const rows = [];
+    const vet = getVetEntry(u, state.vetLevel);
+    const isPlane = isPlanePlatform(u);
+    const isHeli = isHeliPlatform(u);
+    const specs = u.specialties || [];
+    const spdEff = (u.speed != null && (vet.speedPct || 0) > 0) ? +(u.speed * (1 + vet.speedPct / 100)).toFixed(1) : u.speed;
+    const spdDelta = (vet.speedPct || 0) > 0 ? `+${vet.speedPct}%` : '';
+
+    if (isPlane) {
+      rows.push([L('飞行速度', 'Flight Speed'), `${u.planeSpeed || u.speed || '—'} km/h`, '']);
+      if (u.agility != null) rows.push([L('回转半径', 'Turn Radius'), `${u.agility} m`, '']);
+      if (u.alt != null) rows.push([L('巡航高度', 'Altitude'), `${u.alt} m`, '']);
+      rows.push(['ECM', `${u.ecm || 0}%`, '']);
+      const isLevel = u.bombMode === 'level' || specs.includes('_level_bomber');
+      const isDive = u.bombMode === 'dive' || specs.includes('_dive_bomber');
+      if (isLevel || isDive) rows.push([L('投弹方式', 'Bombing Mode'), isDive ? L('俯冲投弹', 'Dive Bomber') : L('平飞投弹', 'Level Bomber'), '']);
+      if (isLevel && u.bombDist != null) rows.push([L('平飞投弹距离', 'Level Bomb Drop Dist'), `${Math.round(u.bombDist)} m`, '']);
+      if (u.bombTime != null) rows.push([L('落弹时间', 'Bomb Drop Time'), `${fmtNum(u.bombTime, 2)} s`, '']);
+    } else if (isHeli) {
+      rows.push([L('飞行速度', 'Flight Speed'), `${spdEff ?? '—'} km/h`, spdDelta]);
+      if (u.flyAlt != null) rows.push([L('飞行高度', 'Fly Altitude'), `${u.flyAlt} m`, '']);
+      if (u.lowAlt != null) rows.push([L('低飞高度', 'Low Altitude'), `${u.lowAlt} m`, '']);
+      rows.push(['ECM', `${u.ecm || 0}%`, '']);
+    } else if (u.armorFamily === 'infanterie') {
+      rows.push([L('徒步速度', 'Speed'), `${spdEff ?? '—'} km/h`, spdDelta]);
+      rows.push([L('隐蔽加成', 'Stealth'), `${u.concealment ?? '—'}`, '']);
+    } else {
+      if (u.speed != null) rows.push([L('野地速度', 'Off-road Speed'), `${spdEff} km/h`, spdDelta]);
+      if (u.roadSpeed != null) rows.push([L('公路速度', 'Road Speed'), `${u.roadSpeed} km/h`, '']);
+    }
+    if (u.deployTime != null) rows.push([L('架设时间', 'Deploy Time'), `${u.deployTime} s`, '']);
+    if (u.packTime != null) rows.push([L('收起时间', 'Pack Time'), `${u.packTime} s`, '']);
+    if (u.fuel != null) rows.push([L('燃料容量', 'Fuel Capacity'), `${u.fuel}`, '']);
+    if (u.fuelDur != null) rows.push([L('续航时间', 'Autonomy'), `${u.fuelDur} s`, '']);
+    if (u.supply != null) rows.push([L('补给容量', 'Supply Capacity'), `${u.supply}`, '']);
+
+    const vetRows = [];
+    if (isPlane) vetRows.push([L('被瞄准精度修正（闪避）', 'Targeted Acc Mod (Dodge)'), `${vet.dodge || 0}%`, (vet.dodge || 0) < 0 ? L('规避提升', 'Evasive') : '']);
+    vetRows.push([L('压制承伤修正', 'Suppression Taken'), `${vet.suppTaken || 0}%`, (vet.suppTaken || 0) < 0 ? L('抗压提升', 'Resilient') : '']);
+    vetRows.push([L('压制恢复速率', 'Suppression Regen'), `${vet.suppRegen || 0} /s`, (vet.suppRegen || 0) > 1 ? L('加速恢复', 'Boosted') : '']);
+
+    const title = isPlane ? L('航空参数与生存', 'AIRFRAME & SURVIVABILITY')
+      : (isHeli ? L('飞行与生存', 'FLIGHT & SURVIVABILITY') : L('机动与生存', 'MOBILITY & SURVIVABILITY'));
+    const spdSub = isPlane ? `${u.planeSpeed || u.speed || '—'} km/h` : `${spdEff ?? '—'} km/h`;
+
+    return renderCard('mobility', title, spdSub, `
+      <div class="kv-list">
+        ${rows.map(([k, v, d]) => `<div class="kv-row"><span class="kv-k">${k}</span><span class="kv-v">${v}${d ? `<span class="kv-delta">${d}</span>` : ''}</span></div>`).join('')}
+        ${vetRows.map(([k, v, d]) => `<div class="kv-row"><span class="kv-k">${k}</span><span class="kv-v">${v}${d ? `<span class="kv-delta">${d}</span>` : ''}</span></div>`).join('')}
+      </div>
+    `);
+  }
+
+  function renderCard(key, title, subtitle, bodyHtml) {
+    const col = state.collapsed.has(key);
+    return `
+      <section class="card ${col ? 'collapsed' : ''}" data-card="${key}">
+        <div class="card-head" data-toggle-card="${key}">
+          <div class="card-title"><span>${title}</span>${subtitle ? `<span class="card-subtitle">${esc(subtitle)}</span>` : ''}</div>
+          <span class="card-arrow">${col ? '▶' : '▼'}</span>
+        </div>
+        <div class="card-body">${bodyHtml}</div>
+      </section>
+    `;
+  }
+
+  function renderApChart(w, u) {
+    const ap = buildApSteps(w);
+    const W = 540, H = 196;
+    const padL = 40, padR = 26, padT = 22, padB = 30;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const maxX = Math.max(ap.maxR, 500);
+    const maxY = Math.max(ap.maxPen + 4, state.refArmor + 3, 26);
+    const xOf = (r) => padL + (r / maxX) * plotW;
+    const yOf = (p) => padT + plotH - (p / maxY) * plotH;
+    const accent = state.theme === 'cyan' ? '#14d0d0' : '#fff500';
+
+    let gridSvg = '';
+    const yStep = maxY > 32 ? 10 : 5;
+    for (let yv = 0; yv <= maxY; yv += yStep) {
+      const yy = yOf(yv).toFixed(1);
+      gridSvg += `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="#222522" stroke-width="1"/>`;
+      gridSvg += `<text x="${padL - 6}" y="${(+yy + 3.5).toFixed(1)}" text-anchor="end" fill="#a8aca6" font-size="10.5" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">${yv}</text>`;
+    }
+    const tickStep = maxX >= 4000 ? 1000 : (maxX >= 2000 ? 500 : (maxX >= 1000 ? 250 : 175));
+    for (let xv = 0; xv <= maxX; xv += tickStep) {
+      const xx = xOf(xv).toFixed(1);
+      gridSvg += `<line x1="${xx}" y1="${padT}" x2="${xx}" y2="${H - padB}" stroke="#1c1f1c" stroke-width="1"/>`;
+      gridSvg += `<text x="${xx}" y="${H - 10}" text-anchor="middle" fill="#a8aca6" font-size="10.5" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">${xv}m</text>`;
+    }
+    if (maxX % tickStep !== 0) {
+      gridSvg += `<text x="${xOf(maxX).toFixed(1)}" y="${H - 10}" text-anchor="end" fill="${accent}" font-size="10.5" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">${maxX}m</text>`;
+    }
+
+    let defeatZoneSvg = '', pathParts = [], areaParts = [];
+    ap.steps.forEach((s, idx) => {
+      const x0 = xOf(s.r0), x1 = xOf(s.r1), yy = yOf(s.pen);
+      if (idx === 0) { pathParts.push(`M ${x0.toFixed(1)} ${yy.toFixed(1)}`); areaParts.push(`M ${x0.toFixed(1)} ${yOf(0).toFixed(1)} L ${x0.toFixed(1)} ${yy.toFixed(1)}`); }
+      else { pathParts.push(`L ${x0.toFixed(1)} ${yy.toFixed(1)}`); areaParts.push(`L ${x0.toFixed(1)} ${yy.toFixed(1)}`); }
+      pathParts.push(`L ${x1.toFixed(1)} ${yy.toFixed(1)}`); areaParts.push(`L ${x1.toFixed(1)} ${yy.toFixed(1)}`);
+      if (s.pen >= state.refArmor) defeatZoneSvg += `<rect x="${x0.toFixed(1)}" y="${yy.toFixed(1)}" width="${Math.max(0.5, x1 - x0).toFixed(1)}" height="${(yOf(0) - yy).toFixed(1)}" fill="#4fbf5c" fill-opacity="0.11"/>`;
+    });
+    if (ap.steps.length) areaParts.push(`L ${xOf(ap.steps[ap.steps.length - 1].r1).toFixed(1)} ${yOf(0).toFixed(1)} Z`);
+
+    let dotsSvg = '';
+    if (ap.mode === 'HEAT') {
+      const s = ap.steps[0], mx = xOf((s.r0 + s.r1) / 2), my = yOf(s.pen);
+      dotsSvg += `<circle cx="${xOf(s.r0).toFixed(1)}" cy="${my.toFixed(1)}" r="3.2" fill="${accent}" stroke="#101110" stroke-width="1.2"/>
+        <circle cx="${xOf(s.r1).toFixed(1)}" cy="${my.toFixed(1)}" r="3.2" fill="${accent}" stroke="#101110" stroke-width="1.2"/>
+        <text x="${mx.toFixed(1)}" y="${(my - 8).toFixed(1)}" text-anchor="middle" fill="${accent}" font-size="11" font-weight="700" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">HEAT AP ${s.pen} (${s.r0}–${s.r1}m)</text>`;
+    } else {
+      const markerIndices = ap.steps.length <= 4 ? ap.steps.map((_, i) => i) : [0, Math.floor(ap.steps.length / 2), ap.steps.length - 1];
+      markerIndices.forEach((idx, mPos) => {
+        const s = ap.steps[idx];
+        const mx = mPos === markerIndices.length - 1 ? xOf(s.r1) : (mPos === 0 ? xOf(s.r0) : xOf((s.r0 + s.r1) / 2));
+        const my = yOf(s.pen);
+        const anchor = mPos === 0 ? 'start' : (mPos === markerIndices.length - 1 ? 'end' : 'middle');
+        const dx = mPos === 0 ? 4 : (mPos === markerIndices.length - 1 ? -5 : 0);
+        dotsSvg += `<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="3.2" fill="${accent}" stroke="#101110" stroke-width="1.2"/>
+          <text x="${(mx + dx).toFixed(1)}" y="${(my - 7).toFixed(1)}" text-anchor="${anchor}" fill="${accent}" font-size="10.5" font-weight="700" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">AP ${s.pen}</text>`;
+      });
+    }
+
+    const refY = yOf(state.refArmor);
+    const refLineSvg = `
+      <line x1="${padL}" y1="${refY.toFixed(1)}" x2="${W - padR}" y2="${refY.toFixed(1)}" stroke="#ff6b61" stroke-width="1.4" stroke-dasharray="5 3"/>
+      <rect x="${W - padR - 72}" y="${(refY - 15).toFixed(1)}" width="70" height="14" fill="#101110" fill-opacity="0.9" stroke="#ff6b61" stroke-width="0.8"/>
+      <text x="${W - padR - 37}" y="${(refY - 5).toFixed(1)}" text-anchor="middle" fill="#ff6b61" font-size="9.5" font-weight="700" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">FAV ${state.refArmor}</text>
+    `;
+
+    const effR = effectiveRangeForArmor(ap, state.refArmor);
+    let verdictHtml = '';
+    if (effR <= 0) {
+      verdictHtml = ap.mode === 'HEAT'
+        ? `<span class="bad">${L(`全射程均低于 FAV ${state.refArmor}（恒定 AP ${ap.maxPen}），仅造成 1 点固定伤害`, `Below FAV ${state.refArmor} at all ranges (HEAT AP ${ap.maxPen}) — deals 1 fixed min damage`)}</span>`
+        : `<span class="bad">${L(`全射程均低于 FAV ${state.refArmor}（最高 AP ${ap.maxPen}），无法有效击穿`, `Below FAV ${state.refArmor} at all ranges (max AP ${ap.maxPen}) — cannot penetrate`)}</span>`;
+    } else if (effR >= ap.maxR) {
+      verdictHtml = `<span class="good">${L(`全射程 ${ap.minR}–${ap.maxR}m 均可达 AP ≥ ${state.refArmor}（末端余量 +${ap.minPen - state.refArmor}）`, `Full range ${ap.minR}–${ap.maxR}m defeats FAV ${state.refArmor} (end margin +${ap.minPen - state.refArmor})`)}</span>`;
+    } else {
+      verdictHtml = `<span class="warn">${L(`需接敌至 ≤ ${effR}m 实现 AP ≥ ${state.refArmor}（超出 ${effR}m 穿深不足）`, `Close to ≤ ${effR}m for AP ≥ ${state.refArmor} (insufficient beyond ${effR}m)`)}</span>`;
+    }
+
+    const presets = [];
+    if (u.armorFamily === 'blindage' && (u.armor?.front || 0) >= 6) presets.push({ label: L(`自身正面 (${u.armor.front})`, `Self (${u.armor.front})`), val: u.armor.front });
+    presets.push({ label: 'BMP-2 (4)', val: 4 }, { label: 'T-80BV (17)', val: 17 }, { label: 'T-80UD (21)', val: 21 });
+    const uniqPresets = [], seenV = new Set();
+    for (const pr of presets) { if (!seenV.has(pr.val)) { seenV.add(pr.val); uniqPresets.push(pr); } }
+
+    const formulaTxt = ap.mode === 'HEAT'
+      ? L(`HEAT 恒定穿深 · ${ap.minR}–${ap.maxR}m 无距离衰减`, `HEAT Constant AP · ${ap.minR}–${ap.maxR}m No Falloff`)
+      : L(`AP1_1Km 阶梯衰减 · 每 ${ap.stepM}m -1 AP · 基准 ${ap.baseIndex} → 末端 ${ap.minPen}`, `AP1_1Km Stair-Step · -1 AP / ${ap.stepM}m · Base ${ap.baseIndex} → End ${ap.minPen}`);
+
+    return `
+      <div class="ballistics-panel">
+        <div class="ballistics-top">
+          <div class="ballistics-title">
+            <span>${ap.mode === 'HEAT' ? L('破甲弹恒定穿深剖面', 'HEAT CONSTANT PENETRATION') : L('穿深阶梯衰减曲线', 'AP STAIR-STEP DECAY CURVE')}</span>
+            <span class="wpn-tag ${ap.mode === 'HEAT' ? 'heat' : 'accent'}">${ap.mode}</span>
+          </div>
+          <span class="ballistics-formula">${formulaTxt}</span>
+        </div>
+        <div class="ref-controls">
+          <span class="ref-lbl">${L('参考装甲线', 'TARGET FAV')}:</span>
+          ${uniqPresets.map(p => `<button class="ref-preset ${state.refArmor === p.val ? 'active' : ''}" data-ref-armor="${p.val}" type="button">${esc(p.label)}</button>`).join('')}
+          <label class="ref-slider-wrap"><span>FAV ${state.refArmor}</span><input class="ref-slider" id="refArmorSlider" type="range" min="1" max="26" value="${state.refArmor}"></label>
+        </div>
+        <div class="ap-chart-wrap">
+          <svg id="apCurveSvg" viewBox="0 0 ${W} ${H}" data-max-x="${maxX}" data-max-y="${maxY}" data-pad-l="${padL}" data-pad-r="${padR}" data-pad-t="${padT}" data-pad-b="${padB}">
+            ${gridSvg}${defeatZoneSvg}
+            <path d="${areaParts.join(' ')}" fill="${accent}" fill-opacity="0.06"/>
+            <path d="${pathParts.join(' ')}" fill="none" stroke="${accent}" stroke-width="2.1"/>
+            ${refLineSvg}${dotsSvg}
+            <line id="apHoverLine" x1="0" y1="${padT}" x2="0" y2="${H - padB}" stroke="${accent}" stroke-width="1" stroke-dasharray="2 2" opacity="0"/>
+            <circle id="apHoverDot" cx="0" cy="0" r="4" fill="#101110" stroke="${accent}" stroke-width="2" opacity="0"/>
+          </svg>
+        </div>
+        <div class="ap-verdict-bar">
+          <span class="ap-verdict-text">${verdictHtml}</span>
+          <span class="ap-hover-readout" id="apHoverReadout">${L('悬停曲线查看逐米穿深', 'Hover curve for range AP')}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderNonApProfile(w) {
+    const p = w.pr || {};
+    const isApsWpn = /activeprotection/i.test(w.traits || '') || (p.MaximumRangeProjectileGRU || 0) > 0;
+    const maxR = Math.max(p.MaximumRangeGRU || 0, p.MaximumRangeHelicopterGRU || 0, p.MaximumRangeAirplaneGRU || 0, p.MaximumRangeProjectileGRU || 0, isApsWpn ? 250 : 1000);
+    const bars = [];
+    if (p.MaximumRangeGRU > 0) bars.push({ lbl: L('对地射程', 'Ground'), min: p.MinimumRangeGRU || 0, max: p.MaximumRangeGRU, color: 'var(--accent)' });
+    if (p.MaximumRangeHelicopterGRU > 0) bars.push({ lbl: L('对直升机', 'Heli'), min: p.MinimumRangeHelicopterGRU || 0, max: p.MaximumRangeHelicopterGRU, color: '#58a6ff' });
+    if (p.MaximumRangeAirplaneGRU > 0) bars.push({ lbl: L('对固定翼', 'Plane'), min: p.MinimumRangeAirplaneGRU || 0, max: p.MaximumRangeAirplaneGRU, color: '#ff6b61' });
+    if (p.MaximumRangeProjectileGRU > 0) bars.push({ lbl: L('弹药拦截', 'Projectile'), min: p.MinimumRangeProjectileGRU || 0, max: p.MaximumRangeProjectileGRU, color: '#35d49a' });
+
+    return `
+      <div class="ballistics-panel">
+        <div class="ballistics-top">
+          <div class="ballistics-title">
+            <span>${isApsWpn ? L('主动防护系统（APS）拦截剖面', 'ACTIVE PROTECTION SYSTEM (APS) PROFILE') : L('非穿甲弹药火力与射程剖面', 'HE / AA / SUPPORT BALLISTICS PROFILE')}</span>
+            <span class="wpn-tag ${isApsWpn ? 'aps' : ''}">${esc(isApsWpn ? L('主动防护', 'APS') : (w.type || 'WEAPON'))}</span>
+          </div>
+          <span class="ballistics-formula">${isApsWpn ? L('自动拦截来袭反坦克导弹 / 火箭弹', 'Auto-intercepts incoming ATGMs & rockets') : L('无动能穿深衰减 · 自动切换伤害/压制视图', 'No AP decay · Auto-degraded to HE/Suppression profile')}</span>
+        </div>
+        <div class="nonap-grid">
+          <div class="nonap-stat"><div class="nonap-stat-k">${isApsWpn ? L('拦截伤害 / 破片半径', 'Intercept Dmg / Splash') : L('物理伤害 / 溅射', 'HE / Splash')}</div><div class="nonap-stat-v">${fmtNum(p.PhysicalDamages)} <small>/ ${p.RadiusSplashPhysicalDamagesGRU || 0}m</small></div></div>
+          <div class="nonap-stat"><div class="nonap-stat-k">${L('压制伤害 / 溅射', 'Suppress / Splash')}</div><div class="nonap-stat-v">${fmtNum(p.SuppressDamages)} <small>/ ${w.sps || 0}m</small></div></div>
+          <div class="nonap-stat"><div class="nonap-stat-k">${L('弹速 / 单次补给', 'Vel / Supply')}</div><div class="nonap-stat-v">${p.ProjectileSpeedGRU || '—'} <small>/ ${p.SupplyCost ?? '—'}</small></div></div>
+        </div>
+        <div class="range-bars">
+          ${bars.map(b => `<div class="range-bar-row"><span style="color:var(--txt2);font-weight:700;">${b.lbl}</span><div class="range-bar-track"><div class="range-bar-fill" style="left:${((b.min / maxR) * 100).toFixed(1)}%;width:${Math.max(2, ((b.max - b.min) / maxR) * 100).toFixed(1)}%;background:${b.color};"></div></div><span style="font-family:var(--font-mono);text-align:right;">${formatMinMaxRange(b.min, b.max)}</span></div>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderUnarmedPanel(u) {
+    const specs = u.specialties || [];
+    const divs = Array.isArray(u.divisions) ? u.divisions : [];
+    if (u.supply != null) {
+      const perCp = u.price > 0 ? Math.round(u.supply / u.price) : '—';
+      return `
+        <div class="unarmed-box">
+          <div class="unarmed-title">${isHeliPlatform(u) ? L('无武装补给直升机 · 专职空中后勤运输', 'Unarmed Supply Helicopter · Aerial Logistics') : L('无武装单位 · 专职战场补给运输', 'Unarmed Unit · Dedicated Battlefield Logistics')}</div>
+          <div class="unarmed-kpis">
+            <div class="unarmed-kpi"><div class="unarmed-kpi-k">${L('单车补给', 'Supply Load')}</div><div class="unarmed-kpi-v">${u.supply}</div></div>
+            <div class="unarmed-kpi"><div class="unarmed-kpi-k">${L('每 CP 补给', 'Supply / CP')}</div><div class="unarmed-kpi-v">${perCp}</div></div>
+            <div class="unarmed-kpi"><div class="unarmed-kpi-k">${L('可编入师团', 'Divisions')}</div><div class="unarmed-kpi-v">${divs.length}</div></div>
+          </div>
+        </div>
+      `;
+    }
+    if (specs.includes('_electronic_warfare')) {
+      return `
+        <div class="unarmed-box">
+          <div class="unarmed-title">${L('无武装电子战平台 · 专职电磁压制与防空干扰', 'Unarmed EW Platform · Dedicated Electronic Warfare')}</div>
+          <div class="unarmed-kpis">
+            <div class="unarmed-kpi"><div class="unarmed-kpi-k">ECM</div><div class="unarmed-kpi-v">${u.ecm || 0}%</div></div>
+            <div class="unarmed-kpi"><div class="unarmed-kpi-k">${L('反辐射观瞄', 'Anti-Radar')}</div><div class="unarmed-kpi-v">${u.optics?.ar ?? '—'}</div></div>
+            <div class="unarmed-kpi"><div class="unarmed-kpi-k">${L('飞行速度', 'Air Speed')}</div><div class="unarmed-kpi-v">${u.planeSpeed || u.speed || '—'} km/h</div></div>
+          </div>
+        </div>
+      `;
+    }
+    if (specs.includes('_leader')) {
+      return `<div class="unarmed-box"><div class="unarmed-title">${L('无武装分队长单位 · 专职区域占领与指挥光环', 'Unarmed Leader Unit · Zone Capture & Aura')}</div><div class="unarmed-sub">${L('无武器记录；源数据无补给字段。', 'No weapon records; source data has no supply field.')}</div></div>`;
+    }
+    if (u.factory === 'Recons') {
+      return `
+        <div class="unarmed-box">
+          <div class="unarmed-title">${L('无武装侦察平台 · 专职前线视野与目标引导', 'Unarmed Recon Platform · Dedicated Spotting')}</div>
+          <div class="unarmed-kpis">
+            <div class="unarmed-kpi"><div class="unarmed-kpi-k">${L('地面观瞄', 'Ground Optics')}</div><div class="unarmed-kpi-v">${tierWord(u.optics?.g, 'optG', state.lang === 'en')} (${u.optics?.g ?? '—'})</div></div>
+            <div class="unarmed-kpi"><div class="unarmed-kpi-k">${L('隐蔽加成', 'Stealth')}</div><div class="unarmed-kpi-v">${tierWord(u.concealment, 'stealth', state.lang === 'en')}</div></div>
+            <div class="unarmed-kpi"><div class="unarmed-kpi-k">${isHeliPlatform(u) ? L('飞行速度', 'Air Speed') : L('速度', 'Speed')}</div><div class="unarmed-kpi-v">${u.speed ?? '—'} km/h</div></div>
+          </div>
+        </div>
+      `;
+    }
+    return `<div class="unarmed-box"><div class="unarmed-title">${L('无武装单位', 'Unarmed Unit')}</div><div class="unarmed-sub">${L('无武器记录；源数据无补给字段。', 'No weapon records; no supply field in source data.')}</div></div>`;
+  }
+
+  function renderWeaponsCard(u) {
+    const ws = u.weapons || [];
+    if (!ws.length) return renderCard('weapons', L('武器', 'WEAPONS'), L('无武装', 'UNARMED'), renderUnarmedPanel(u));
+    if (state.weaponIdx >= ws.length) state.weaponIdx = 0;
+
+    const rowsHtml = ws.map((w, idx) => {
+      const vetCalc = calcVet(u, w, state.vetLevel);
+      const isActive = idx === state.weaponIdx;
+      const apDisp = (w.pn || 0) > 0 ? String(w.pn) : '0';
+      const heDisp = fmtNum(w.pr?.PhysicalDamages);
+      const bestDelta = Math.max(vetCalc.idleDelta, vetCalc.moveDelta);
+      const boostBadge = bestDelta > 0 ? `<span class="acc-boost">+${bestDelta}%</span>` : '';
+      const primary = weaponPrimaryLabel(w);
+      const specParts = [];
+      if (w.nameToken && w.rawId) specParts.push(w.rawId);
+      const calType = `${w.caliber || ''} ${w.type || ''}`.trim();
+      if (calType) specParts.push(calType);
+      const specText = specParts.join(' · ');
+      const ammoText = `×${w.nb || 1} · ${L('备弹', 'Ammo')} ${w.ta ?? '—'}`;
+      return `
+        <div class="wpn-row ${isActive ? 'active' : ''}" data-widx="${idx}">
+          <div class="wpn-name-wrap">
+            <div class="wpn-title" title="${esc(primary)}">#${idx + 1} ${esc(primary)}</div>
+            <div class="wpn-sub">
+              ${specText ? `<span class="wpn-sub-spec" title="${esc(specText)}">${esc(specText)}</span>` : ''}
+              <span class="wpn-sub-ammo">${esc(ammoText)}</span>
+            </div>
+          </div>
+          <div class="wpn-num ${(w.pn || 0) > 0 ? '' : 'zero'}">${apDisp}</div>
+          <div class="wpn-num">${heDisp}</div>
+          <div class="wpn-num">${vetCalc.idleEff} / ${vetCalc.moveEff}%${boostBadge}</div>
+          <div class="wpn-ranges">${formatRangeCell(w)}</div>
+        </div>
+      `;
+    }).join('');
+
+    const w = ws[state.weaponIdx];
+    const vc = calcVet(u, w, state.vetLevel);
+    const p = w.pr || {};
+    const chartBlock = ((w.pn || 0) > 0 && (p.MaximumRangeGRU || 0) > 0) ? renderApChart(w, u) : renderNonApProfile(w);
+    const kvRow = (k, v, delta = '') => `<div class="kv-row"><span class="kv-k">${k}</span><span class="kv-v">${v}${delta ? `<span class="kv-delta">${delta}</span>` : ''}</span></div>`;
+
+    const rngG = formatMinMaxRange(p.MinimumRangeGRU, p.MaximumRangeGRU);
+    const rngH = formatMinMaxRange(p.MinimumRangeHelicopterGRU, p.MaximumRangeHelicopterGRU);
+    const rngA = formatMinMaxRange(p.MinimumRangeAirplaneGRU, p.MaximumRangeAirplaneGRU);
+    const rngP = formatMinMaxRange(p.MinimumRangeProjectileGRU, p.MaximumRangeProjectileGRU);
+    const formattedTraits = formatAmmoTraits(w.traits);
+    const dispDelta = (vc.v.dispMaxMul || 1) < 1 ? `×${vc.v.dispMaxMul.toFixed(2)}` : '';
+
+    const detailHtml = `
+      <div class="wpn-detail-box">
+        <div class="wpn-detail-head">
+          <div class="wpn-detail-title-group">
+            <span class="wpn-detail-name">${esc(weaponPrimaryLabel(w))}</span>
+            <span class="wpn-detail-sub">${esc([w.caliber, w.type].filter(Boolean).join(' · '))}</span>
+          </div>
+          <div class="wpn-tags">
+            <span class="wpn-tag">×${w.nb || 1}</span>
+            <span class="wpn-tag accent">${L('备弹', 'AMMO')} ${w.ta ?? '—'}</span>
+            ${formattedTraits ? `<span class="wpn-tag">${esc(formattedTraits)}</span>` : ''}
+          </div>
+        </div>
+        ${chartBlock}
+        <div class="wpn-kv-grid">
+          <div>
+            <div class="wpn-group-title">${L('伤害与压制', 'DAMAGE & SUPPRESSION')}</div>
+            <div class="kv-list">
+              ${kvRow(L('穿深 AP', 'Penetration AP'), (w.pn || 0) > 0 ? `${w.pn}${w.apType === 'HEAT' ? ' (HEAT)' : ''}` : '0')}
+              ${kvRow(L('物理伤害 HE', 'Physical Damage'), fmtNum(p.PhysicalDamages))}
+              ${kvRow(L('压制伤害', 'Suppression'), fmtNum(p.SuppressDamages))}
+              ${kvRow(L('物理溅射半径', 'HE Splash'), `${p.RadiusSplashPhysicalDamagesGRU || 0} m`)}
+              ${kvRow(L('压制溅射半径', 'Suppress Splash'), `${w.sps || 0} m`)}
+            </div>
+          </div>
+          <div>
+            <div class="wpn-group-title">${L('精度与射速（NDF 老练度实时联动）', 'ACCURACY & ROF (LIVE NDF VET)')}</div>
+            <div class="kv-list">
+              ${kvRow(L('静止精度', 'Static Acc'), `${vc.idleEff}%`, vc.idleDelta > 0 ? `+${vc.idleDelta}%` : '')}
+              ${kvRow(L('移动精度', 'Moving Acc'), `${vc.moveEff}%`, vc.moveDelta > 0 ? `+${vc.moveDelta}%` : '')}
+              ${kvRow(L('瞄准时间', 'Aim Time'), `${vc.aimEff} s`, (vc.v.aimMul || 1) < 1 ? `×${vc.v.aimMul.toFixed(2)}` : '')}
+              ${kvRow(L('齐射间隔', 'Salvo Interval'), `${vc.salvoEff} s`, (vc.v.salvoMul || 1) < 1 ? `×${vc.v.salvoMul.toFixed(2)}` : '')}
+              ${kvRow(L('齐射发数 / 连射间隔', 'Shots / Inter-shot'), `${p.ShotsCountPerSalvo ?? '—'} / ${p.TimeBetweenTwoShots ?? '—'} s`)}
+            </div>
+          </div>
+          <div>
+            <div class="wpn-group-title">${L('射程与弹道', 'RANGE & BALLISTICS')}</div>
+            <div class="kv-list">
+              ${rngG ? kvRow(L('对地射程', 'Ground Range'), rngG) : ''}
+              ${rngH ? kvRow(L('对直升机射程', 'Heli Range'), rngH) : ''}
+              ${rngA ? kvRow(L('对固定翼射程', 'Plane Range'), rngA) : ''}
+              ${rngP ? kvRow(L('对弹药拦截射程 (APS)', 'Projectile Range (APS)'), rngP) : ''}
+              ${kvRow(L('弹速', 'Projectile Speed'), `${p.ProjectileSpeedGRU || '—'} m/s`)}
+              ${w.dmn != null ? kvRow(L('散布 (最小 / 最大)', 'Dispersion (Min/Max)'), `${w.dmn} / ${vc.dmxEff} m`, dispDelta) : ''}
+            </div>
+          </div>
+          <div>
+            <div class="wpn-group-title">${L('备弹与后勤', 'AMMO & SUPPLY')}</div>
+            <div class="kv-list">
+              ${kvRow(L('齐射轮数', 'Salvos'), `${w.sv ?? '—'}`)}
+              ${kvRow(L('总备弹', 'Total Ammo'), `${w.ta ?? '—'}`)}
+              ${kvRow(L('单轮补给消耗', 'Supply / Salvo'), `${p.SupplyCost ?? '—'}`)}
+              ${p.msdDefSpeed ? kvRow(L('导弹巡航速度', 'Missile Speed'), `${p.msdDefSpeed} m/s`) : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    return renderCard('weapons', L('武器与弹道', 'WEAPONS & BALLISTICS'), `${ws.length} ${L('条挂载 · 点击同步视野环', 'mounts · syncs left rings')}`, `
+      <div class="wpn-table-head">
+        <span>${L('武器原词条 / 规格', 'WEAPON TERM / SPEC')}</span>
+        <span class="num">AP</span>
+        <span class="num">HE</span>
+        <span class="num">${L('精度 S/M', 'ACC S/M')}</span>
+        <span class="num">${L('射程 (m)', 'RANGE (m)')}</span>
+      </div>
+      <div class="wpn-roster">${rowsHtml}</div>
+      ${detailHtml}
+    `);
+  }
+
+  function bindApCurveHover(u) {
+    const svg = document.getElementById('apCurveSvg');
+    if (!svg || !u.weapons || !u.weapons[state.weaponIdx]) return;
+    const w = u.weapons[state.weaponIdx];
+    const ap = buildApSteps(w);
+    const hoverLine = document.getElementById('apHoverLine');
+    const hoverDot = document.getElementById('apHoverDot');
+    const readout = document.getElementById('apHoverReadout');
+
+    const W = 540, H = 196;
+    const padL = +svg.dataset.padL, padR = +svg.dataset.padR, padT = +svg.dataset.padT, padB = +svg.dataset.padB;
+    const maxX = +svg.dataset.maxX, maxY = +svg.dataset.maxY;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+
+    svg.addEventListener('mousemove', (e) => {
+      const rect = svg.getBoundingClientRect();
+      const sx = ((e.clientX - rect.left) / rect.width) * W;
+      const clampedX = Math.max(padL, Math.min(W - padR, sx));
+      const dist = Math.round(((clampedX - padL) / plotW) * maxX);
+      const pen = penAtDistance(ap, dist);
+      if (pen == null) {
+        hoverLine.setAttribute('opacity', '0'); hoverDot.setAttribute('opacity', '0');
+        readout.textContent = L(`距离 ${dist}m（低于最小射程 ${ap.minR}m）`, `${dist}m (below min range ${ap.minR}m)`);
+        return;
+      }
+      const py = padT + plotH - (pen / maxY) * plotH;
+      hoverLine.setAttribute('x1', clampedX.toFixed(1)); hoverLine.setAttribute('x2', clampedX.toFixed(1)); hoverLine.setAttribute('opacity', '0.8');
+      hoverDot.setAttribute('cx', clampedX.toFixed(1)); hoverDot.setAttribute('cy', py.toFixed(1)); hoverDot.setAttribute('opacity', '1');
+      const diff = pen - state.refArmor;
+      readout.textContent = `${dist}m → AP ${pen} (vs FAV ${state.refArmor}: ${diff >= 0 ? '+' + diff : diff})`;
+    });
+    svg.addEventListener('mouseleave', () => {
+      hoverLine.setAttribute('opacity', '0'); hoverDot.setAttribute('opacity', '0');
+      readout.textContent = L('悬停曲线查看逐米穿深', 'Hover curve for range AP');
+    });
+  }
+
+  function applyRingHighlight(activeKey) {
+    state.hoveredRingKey = activeKey;
+    document.querySelectorAll('[data-ring-key]').forEach(el => el.classList.toggle('hi', !!activeKey && el.dataset.ringKey === activeKey));
+    document.querySelectorAll('[data-ring-circle]').forEach(c => {
+      const isHi = !!activeKey && c.dataset.ringCircle === activeKey;
+      const isWpn = c.dataset.kind === 'weapon';
+      const isMin = c.dataset.kind === 'minrange';
+      c.setAttribute('stroke-width', isHi ? '2.5' : (isWpn ? '1.8' : '1.3'));
+      c.setAttribute('stroke-opacity', isHi ? '1' : (activeKey ? '0.45' : '0.88'));
+      c.setAttribute('fill-opacity', isWpn ? (isHi ? '0.15' : '0.06') : (isMin ? (isHi ? '0.26' : '0.16') : '0'));
+    });
+  }
+
+  function renderAll() {
+    document.body.classList.toggle('theme-wuling', state.theme === 'cyan');
+    const u = state.unit;
+    document.body.classList.toggle('is-empty', !u);
+    document.getElementById('emptyHint').textContent = L('请在左侧单位列表中选择一个单位…', 'Select a unit from the roster on the left…');
+    if (!u) return;
+
+    const allowed = Array.isArray(u.allowedVets) && u.allowedVets.length ? u.allowedVets : [0, 1, 2, 3];
+    if (!allowed.includes(state.vetLevel)) state.vetLevel = u.defaultVet ?? allowed[0];
+
+    renderHero(u);
+    document.getElementById('leftCol').innerHTML = renderVisionRingsCard(u) + renderArmorCard(u) + renderMobilityCard(u);
+    document.getElementById('rightCol').innerHTML = renderWeaponsCard(u);
+    bindApCurveHover(u);
+  }
+
+  function closeDivPopup() {
+    if (!state.divPopupOpen) return false;
+    state.divPopupOpen = false;
+    const pop = document.getElementById('divPopover');
+    const btn = document.getElementById('btnDivToggle');
+    if (pop) pop.classList.remove('open');
+    if (btn) btn.classList.remove('open');
+    return true;
+  }
+
+  function selectWeaponIndex(idx, notifyHost = true) {
+    const u = state.unit;
+    if (!u || !u.weapons || idx < 0 || idx >= u.weapons.length) return;
+    state.weaponIdx = idx;
+    state.hoveredRingKey = null;
+    closeDivPopup();
+    renderAll();
+    if (notifyHost) {
+      postToHost({ type: 'stateChanged', unitId: u.id, vetLevel: state.vetLevel, weaponIdx: state.weaponIdx });
+    }
+  }
+
+  // ---------- PUBLIC HOST API ----------
+  const api = {
+    setUnit(payload, opts = {}) {
+      if (!payload) { api.clear(); return; }
+      const sameUnit = state.unit && state.unit.id === payload.id && opts.preserveSelection;
+      state.unit = payload;
+      if (opts.theme) state.theme = opts.theme;
+      if (opts.lang) state.lang = opts.lang;
+      if (!sameUnit) {
+        state.weaponIdx = typeof opts.weaponIdx === 'number' ? opts.weaponIdx : 0;
+        state.divPopupOpen = false;
+        state.ringMode = 'weapon';
+        state.hoveredRingKey = null;
+        state.vetLevel = typeof opts.vetLevel === 'number' ? opts.vetLevel : (payload.defaultVet ?? (payload.allowedVets?.[0] ?? 0));
+        state.refArmor = defaultRefArmorForUnit(payload);
+        document.getElementById('detailScroll').scrollTop = 0;
+      }
+      renderAll();
+      postToHost({ type: 'stateChanged', unitId: state.unit.id, vetLevel: state.vetLevel, weaponIdx: state.weaponIdx });
+    },
+    setDivisions(divisions, status) {
+      if (!state.unit) return;
+      state.unit.divisions = Array.isArray(divisions) ? divisions : [];
+      state.unit.divisionStatus = status || '';
+      renderHero(state.unit);
+    },
+    setTheme(theme) {
+      state.theme = theme === 'cyan' ? 'cyan' : 'yellow';
+      renderAll();
+    },
+    setLang(lang) {
+      state.lang = lang === 'en' ? 'en' : 'zh';
+      renderAll();
+    },
+    selectWeapon(idx) {
+      selectWeaponIndex(idx, true);
+    },
+    closeTransient() {
+      closeDivPopup();
+    },
+    clear() {
+      state.unit = null;
+      state.divPopupOpen = false;
+      renderAll();
+    },
+    onCopyResult(ok, id) {
+      handleCopyResult(!!ok, id);
+    },
+    getState() {
+      return {
+        unitId: state.unit ? state.unit.id : null,
+        vetLevel: state.vetLevel,
+        weaponIdx: state.weaponIdx,
+        theme: state.theme,
+        lang: state.lang,
+        divOpen: state.divPopupOpen,
+      };
+    }
+  };
+  window.__warnerd = api;
+
+  // Host WebView2 message listener
+  if (hasWebViewHost()) {
+    window.chrome.webview.addEventListener('message', (ev) => {
+      const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+      if (!msg || !msg.type) return;
+      if (msg.type === 'setUnit') api.setUnit(msg.payload, msg);
+      else if (msg.type === 'setDivisions') api.setDivisions(msg.divisions, msg.status);
+      else if (msg.type === 'setTheme') api.setTheme(msg.theme);
+      else if (msg.type === 'setLang') api.setLang(msg.lang);
+      else if (msg.type === 'selectWeapon') api.selectWeapon(msg.index);
+      else if (msg.type === 'closeTransient') api.closeTransient();
+      else if (msg.type === 'clear') api.clear();
+      else if (msg.type === 'copyResult') handleCopyResult(!!msg.ok, msg.id || '');
+    });
+  }
+
+  // Close transient popover when WebView2 loses focus to native WinForms controls
+  window.addEventListener('blur', () => closeDivPopup());
+
+  // Prevent scroll chaining from division popover to underlying detail pane
+  document.getElementById('detailScroll').addEventListener('wheel', (e) => {
+    if (!state.divPopupOpen) return;
+    const popList = e.target.closest('.div-pop-list');
+    if (popList) {
+      const atTop = popList.scrollTop <= 0 && e.deltaY < 0;
+      const atBottom = (popList.scrollTop + popList.clientHeight >= popList.scrollHeight - 1) && e.deltaY > 0;
+      if (atTop || atBottom || popList.scrollHeight <= popList.clientHeight) {
+        e.preventDefault();
+      }
+      return;
+    }
+    if (e.target.closest('#divPopover')) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  // Also close popover on pointerdown outside (covers range slider drags & focus shifts)
+  document.addEventListener('mousedown', (e) => {
+    if (state.divPopupOpen && !e.target.closest('#divPopover') && !e.target.closest('#btnDivToggle')) {
+      closeDivPopup();
+    }
+  });
+
+  // DOM Event Delegation
+  document.getElementById('detailScroll').addEventListener('click', (e) => {
+    const u = state.unit;
+    if (!u) return;
+    // Always dismiss division popover on outside click BEFORE any early returns,
+    // without blocking the user's intended target action.
+    if (state.divPopupOpen && !e.target.closest('#divPopover') && !e.target.closest('#btnDivToggle')) {
+      closeDivPopup();
+    }
+    const compareBtn = e.target.closest('#btnOpenCompare');
+    if (compareBtn) {
+      if (hasWebViewHost()) postToHost({ type: 'openCompare', id: u.id });
+      else showToast(L('独立预览模式不可打开对比页', 'Compare unavailable in standalone preview'));
+      return;
+    }
+    const vetBtn = e.target.closest('[data-vet]');
+    if (vetBtn && !vetBtn.disabled) {
+      state.vetLevel = Number(vetBtn.dataset.vet);
+      renderAll();
+      postToHost({ type: 'stateChanged', unitId: u.id, vetLevel: state.vetLevel, weaponIdx: state.weaponIdx });
+      return;
+    }
+    const divBtn = e.target.closest('#btnDivToggle');
+    if (divBtn) { state.divPopupOpen = !state.divPopupOpen; renderHero(u); return; }
+    const copyBtn = e.target.closest('#btnCopyId');
+    if (copyBtn) {
+      if (hasWebViewHost()) {
+        if (copyPendingTimer) clearTimeout(copyPendingTimer);
+        postToHost({ type: 'copyId', id: u.id });
+        copyPendingTimer = setTimeout(() => {
+          copyPendingTimer = null;
+          showToast(L('未收到宿主剪贴板确认', 'No clipboard confirmation from host'), true);
+        }, 800);
+      } else {
+        copyTextStandalone(u.id);
+      }
+      return;
+    }
+    const toggleCard = e.target.closest('[data-toggle-card]');
+    if (toggleCard) {
+      const key = toggleCard.dataset.toggleCard;
+      if (state.collapsed.has(key)) state.collapsed.delete(key); else state.collapsed.add(key);
+      renderAll();
+      return;
+    }
+    const ringTab = e.target.closest('[data-ring-mode]');
+    if (ringTab) { state.ringMode = ringTab.dataset.ringMode; state.hoveredRingKey = null; renderAll(); return; }
+    const wRow = e.target.closest('[data-widx]');
+    if (wRow) {
+      selectWeaponIndex(Number(wRow.dataset.widx), true);
+      return;
+    }
+    const preset = e.target.closest('[data-ref-armor]');
+    if (preset) { state.refArmor = Number(preset.dataset.refArmor); renderAll(); return; }
+  });
+
+  document.getElementById('detailScroll').addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'refArmorSlider' && state.unit) {
+      state.refArmor = Number(e.target.value);
+      const w = (state.unit.weapons || [])[state.weaponIdx];
+      if (!w) return;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderApChart(w, state.unit);
+      const nw = tmp.querySelector('.ap-chart-wrap'), cw = document.querySelector('.ap-chart-wrap');
+      if (nw && cw) cw.replaceWith(nw);
+      const nv = tmp.querySelector('.ap-verdict-text'), cv = document.querySelector('.ap-verdict-text');
+      if (nv && cv) cv.innerHTML = nv.innerHTML;
+      const lbl = document.querySelector('.ref-slider-wrap span');
+      if (lbl) lbl.textContent = `FAV ${state.refArmor}`;
+      document.querySelectorAll('[data-ref-armor]').forEach(b => b.classList.toggle('active', Number(b.dataset.refArmor) === state.refArmor));
+      bindApCurveHover(state.unit);
+    }
+  });
+
+  document.getElementById('detailScroll').addEventListener('mouseover', (e) => {
+    const rItem = e.target.closest('[data-ring-key]');
+    if (rItem && state.hoveredRingKey !== rItem.dataset.ringKey) applyRingHighlight(rItem.dataset.ringKey);
+  });
+  document.getElementById('detailScroll').addEventListener('mouseout', (e) => {
+    const rItem = e.target.closest('[data-ring-key]');
+    if (rItem && !rItem.contains(e.relatedTarget) && state.hoveredRingKey) applyRingHighlight(null);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R'))) {
+      e.preventDefault();
+      return;
+    }
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'Escape' && closeDivPopup()) return;
+    const u = state.unit;
+    if (!u || !u.weapons || !u.weapons.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); selectWeaponIndex((state.weaponIdx + 1) % u.weapons.length, true); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); selectWeaponIndex((state.weaponIdx - 1 + u.weapons.length) % u.weapons.length, true); }
+  });
+
+  // Boot: Host mode vs Standalone browser preview
+  if (hasWebViewHost()) {
+    postToHost({ type: 'ready' });
+  } else {
+    document.body.classList.add('standalone');
+    if (location.protocol === 'file:') {
+      const fl = document.createElement('link');
+      fl.rel = 'stylesheet';
+      fl.href = '../assets/fonts/warnerd-fonts.css';
+      document.head.appendChild(fl);
+    }
+    document.getElementById('pvYellow').addEventListener('click', () => {
+      document.getElementById('pvYellow').classList.add('active');
+      document.getElementById('pvCyan').classList.remove('active');
+      api.setTheme('yellow');
+    });
+    document.getElementById('pvCyan').addEventListener('click', () => {
+      document.getElementById('pvCyan').classList.add('active');
+      document.getElementById('pvYellow').classList.remove('active');
+      api.setTheme('cyan');
+    });
+    document.getElementById('pvCN').addEventListener('click', () => {
+      document.getElementById('pvCN').classList.add('active');
+      document.getElementById('pvEN').classList.remove('active');
+      api.setLang('zh');
+    });
+    document.getElementById('pvEN').addEventListener('click', () => {
+      document.getElementById('pvEN').classList.add('active');
+      document.getElementById('pvCN').classList.remove('active');
+      api.setLang('en');
+    });
+    api.setUnit({
+      id: 'Unit_Leopard_2A4_NL', name: 'LEOPARD 2A4(C)', co: 'NATO', country: 'NL', factory: 'Tanks',
+      price: 280, hp: 10, speed: 70, roadSpeed: 80, armorFamily: 'blindage',
+      armor: { front: 18, side: 6, rear: 5, top: 3 }, era: false, aps: false, ecm: 0, danger: 142, aaRadar: false,
+      fuel: 1200, fuelDur: 633, concealment: 1, vision: { g: 3500, h: 4947, a: 5654 }, optics: { g: 2473, h: 2473, a: 706, ar: null },
+      specialties: ['_smoke_launcher'], xpPack: 'ExperienceLevelsPackDescriptor_XP_pack_simple_v3', allowedVets: [0, 1, 2, 3], defaultVet: 0,
+      lineartUrl: '../assets/unit-thumbnails/tank.png',
+      divisions: [{ id: 'NL_4e_Divisie_multi', zh: '荷兰第4师', en: '4E DIVISIE', maxPack: 1, perPack: 3, xpMul: [1.0, 0.68, 0.49, 0.0], asTransport: false }],
+      weapons: [
+        { rawId: 'Canon_AP_120mm_L44_late_2A4', nb: 1, sv: 42, ta: 42, pn: 21, apType: 'KINETIC', apStepM: 175, caliber: '120mm', type: 'TANK GUN', traits: 'HE / KINETIC / MOTION', sps: 42, dmn: 18, dmx: 106, pr: { PhysicalDamages: 1, SuppressDamages: 82, Idling: 65, Moving: 60, MinimumRangeGRU: 35, MaximumRangeGRU: 2275, TimeBetweenTwoShots: 1, TimeBetweenTwoSalvos: 6.5, AimingTime: 3, ShotsCountPerSalvo: 1, RadiusSplashPhysicalDamagesGRU: 1, ProjectileSpeedGRU: 2088, SupplyCost: 12 } },
+        { rawId: 'Canon_HE_120mm_L44_late_2A4', nb: 1, sv: 42, ta: 42, pn: 0, apType: 'NONE', caliber: '120mm', type: 'TANK GUN', traits: 'HE / MOTION', sps: 35, dmn: 18, dmx: 106, pr: { PhysicalDamages: 1.2, SuppressDamages: 162, Idling: 65, Moving: 60, MinimumRangeGRU: 35, MaximumRangeGRU: 2275, TimeBetweenTwoShots: 1, TimeBetweenTwoSalvos: 6.5, AimingTime: 3, ShotsCountPerSalvo: 1, RadiusSplashPhysicalDamagesGRU: 21, ProjectileSpeedGRU: 1767, SupplyCost: 2 } }
+      ]
+    });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WARNerd // Unit Compare View (WebView2 Production Asset)</title>
+<link rel="stylesheet" href="https://warnerd-assets.local/fonts/warnerd-fonts.css">
+<style>
+  :root {
+    --bg-base: #101110;
+    --bg-panel: #181a18;
+    --bg-panel-t: rgba(24, 26, 24, 0.94);
+    --bg-layer2: #1e201d;
+    --line1: #343633;
+    --line2: #4a4d49;
+    --txt: #f5f5f0;
+    --txt2: #a8aca6;
+    --txt-soft: #969994;
+    --accent: #fff500;
+    --accent-deep: #e8e000;
+    --accent-rgb: 255, 245, 0;
+    --ink: #101110;
+    --ok: #4fbf5c;
+    --err: #ff6b61;
+    --warn: #ffb700;
+    --nato: #58a6ff;
+    --pact: #ff6b61;
+    --aps: #35d49a;
+    --side-a: #58a6ff;
+    --side-a-rgb: 88, 166, 255;
+    --side-b: #ff944d;
+    --side-b-rgb: 255, 148, 77;
+    --font-ui: "Archivo", "IBM Plex Sans SC", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    --font-disp: "Space Grotesk", "IBM Plex Sans SC", "Bahnschrift", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "IBM Plex Mono", "IBM Plex Sans SC", "Consolas", "Cascadia Mono", ui-monospace, monospace;
+    --font-tech: "Share Tech Mono", "IBM Plex Mono", "IBM Plex Sans SC", "Consolas", monospace;
+  }
+
+  body.theme-wuling {
+    --accent: #14d0d0;
+    --accent-deep: #10b8b8;
+    --accent-rgb: 20, 208, 208;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-base);
+    color: var(--txt);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.45;
+    font-feature-settings: "tnum" 1, "ss01" 1;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  .app-watermark {
+    position: fixed; inset: 0; pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; z-index: 0; user-select: none;
+  }
+  .app-watermark span {
+    font-family: "Space Grotesk", "Archivo", var(--font-disp);
+    font-weight: 700; font-size: clamp(100px, 16vw, 220px);
+    letter-spacing: 0.14em; color: rgba(var(--accent-rgb), 0.09); white-space: nowrap;
+  }
+
+  /* Standalone preview bar (ONLY visible outside WARNerd WebView2 host) */
+  .preview-bar {
+    display: none; position: relative; z-index: 40; height: 34px;
+    background: #141614; border-bottom: 1px solid var(--line1);
+    padding: 0 12px; align-items: center; justify-content: space-between;
+    font-size: 11.5px; color: var(--txt2);
+  }
+  body.standalone .preview-bar { display: flex; }
+  .preview-controls { display: inline-flex; gap: 6px; align-items: center; }
+  .btn-mini {
+    background: var(--bg-panel); color: var(--txt); border: 1px solid var(--line2);
+    padding: 2px 8px; font-size: 11px; cursor: pointer; font-family: var(--font-ui); font-weight: 700;
+  }
+  .btn-mini.active { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+
+  /* Sticky Mini VS Header (P3: appears when Hero VS Banner scrolls out of view) */
+  .sticky-vs-bar {
+    display: none;
+    position: fixed; left: 0; right: 8px; top: 0; z-index: 50;
+    background: rgba(16, 17, 16, 0.96); border-bottom: 1px solid var(--accent);
+    padding: 5px 16px; align-items: center; justify-content: space-between; gap: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.72);
+  }
+  body.standalone .sticky-vs-bar { top: 34px; }
+  .sticky-vs-bar.visible { display: flex; }
+  .sticky-vs-inner {
+    flex: 1; max-width: 1460px; margin: 0 auto;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    align-items: center; gap: 10px;
+  }
+  .sticky-side { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; font-weight: 700; }
+  .sticky-side.a { justify-content: flex-end; color: #9ecbff; }
+  .sticky-side.b { justify-content: flex-start; color: #ffc199; }
+  .sticky-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sticky-meta { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); font-weight: 400; white-space: nowrap; }
+  .sticky-vs-pill { font-family: var(--font-disp); font-weight: 700; font-size: 12px; letter-spacing: 0.06em; color: var(--ink); background: var(--accent); padding: 1px 6px; }
+  .sticky-top-btn {
+    background: var(--bg-panel); border: 1px solid var(--line2); color: var(--txt2);
+    font-size: 11px; padding: 2px 8px; cursor: pointer; font-family: var(--font-ui); white-space: nowrap;
+  }
+  .sticky-top-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Main Scroll Area */
+  .page-scroll {
+    position: relative; z-index: 1;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 10px 14px 26px;
+  }
+  body.standalone .page-scroll { height: calc(100vh - 34px); }
+  .page-scroll::-webkit-scrollbar,
+  .picker-list::-webkit-scrollbar,
+  .filter-pop-body::-webkit-scrollbar { width: 8px; height: 8px; }
+  .page-scroll::-webkit-scrollbar-track,
+  .picker-list::-webkit-scrollbar-track,
+  .filter-pop-body::-webkit-scrollbar-track { background: var(--bg-base); }
+  .page-scroll::-webkit-scrollbar-thumb,
+  .picker-list::-webkit-scrollbar-thumb,
+  .filter-pop-body::-webkit-scrollbar-thumb { background: var(--line2); }
+
+  .container { max-width: 1460px; margin: 0 auto; }
+
+  .status-banner {
+    padding: 16px 18px; background: var(--bg-panel-t); border: 1px solid var(--line2);
+    color: var(--txt2); font-size: 13px; text-align: center; margin-top: 10px;
+  }
+  .status-banner strong { color: var(--accent); }
+
+  /* Top Compact Toolbar */
+  .compare-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    background: var(--bg-panel-t); border: 1px solid var(--line1);
+    padding: 7px 11px; margin-bottom: 10px;
+  }
+  .tb-left, .tb-right { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .seg-group { display: inline-flex; }
+  .seg-btn {
+    background: var(--bg-base); border: 1px solid var(--line2); color: var(--txt2);
+    padding: 4px 11px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: var(--font-ui);
+  }
+  .seg-btn + .seg-btn { border-left: none; }
+  .seg-btn:hover { color: var(--txt); border-color: var(--accent); }
+  .seg-btn.active { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+
+  .tb-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--bg-base); border: 1px solid var(--line2); color: var(--txt);
+    padding: 4px 9px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: var(--font-ui);
+    transition: border-color .12s, background .12s, color .12s; white-space: nowrap;
+  }
+  .tb-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .tb-btn.active { background: rgba(var(--accent-rgb), 0.16); border-color: var(--accent); color: var(--accent); }
+  .tb-badge {
+    font-family: var(--font-mono); font-size: 11px; padding: 0 5px;
+    background: rgba(var(--accent-rgb), 0.18); color: var(--accent); border: 1px solid rgba(var(--accent-rgb), 0.45);
+  }
+  .tb-btn.active .tb-badge { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+
+  /* Section Filter Popover */
+  .pop-wrap { position: relative; }
+  .filter-popover {
+    display: none; position: absolute; right: 0; top: calc(100% + 5px); width: 276px;
+    background: var(--bg-panel); border: 1px solid var(--accent);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85); z-index: 80;
+  }
+  .filter-popover.open { display: block; }
+  .filter-pop-head {
+    background: var(--bg-base); padding: 7px 10px; border-bottom: 1px solid var(--line1);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .filter-pop-title { font-size: 11.5px; font-weight: 700; color: var(--accent); }
+  .filter-pop-actions { display: flex; gap: 6px; }
+  .link-mini { background: none; border: none; color: var(--txt2); font-size: 11px; cursor: pointer; font-family: var(--font-ui); }
+  .link-mini:hover { color: var(--accent); }
+  .filter-pop-body { padding: 8px 10px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 6px; }
+  .filter-chk {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 5px 8px; background: var(--bg-base); border: 1px solid var(--line1); cursor: pointer; font-size: 12px;
+  }
+  .filter-chk:hover { border-color: var(--line2); }
+  .filter-chk input { accent-color: var(--accent); cursor: pointer; }
+  .filter-chk-left { display: flex; align-items: center; gap: 7px; }
+  .filter-chk-count { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); }
+
+  /* SYMMETRIC 50/50 HERO VS BANNER */
+  .vs-hero {
+    display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    gap: 0; align-items: stretch; margin-bottom: 10px;
+  }
+  .vs-center {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    background: #141614; border-top: 1px solid var(--line1); border-bottom: 1px solid var(--line1);
+  }
+  .vs-badge {
+    font-family: var(--font-disp); font-weight: 700; font-size: 15px; letter-spacing: 0.06em;
+    color: var(--ink); background: var(--accent); width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .vs-swap-mini {
+    background: var(--bg-panel); border: 1px solid var(--line2); color: var(--txt2);
+    width: 28px; height: 24px; cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: center;
+  }
+  .vs-swap-mini:hover { border-color: var(--accent); color: var(--accent); }
+
+  .side-card {
+    position: relative; background: var(--bg-panel); border: 1px solid var(--line1);
+    overflow: visible; display: flex; flex-direction: column;
+  }
+  .side-card.side-a { border-top: 3px solid var(--side-a); }
+  .side-card.side-b { border-top: 3px solid var(--side-b); }
+  .side-bg-wrap { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+  .side-bg-img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: 60% 42%; opacity: 0.48; filter: contrast(1.06) brightness(0.96);
+  }
+  .side-bg-lineart {
+    position: absolute; right: 16px; top: 44%; transform: translateY(-50%);
+    height: 96px; width: auto; opacity: 0.22;
+  }
+  .side-bg-vignette {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(90deg, rgba(16,17,16,0.92) 0%, rgba(16,17,16,0.66) 45%, rgba(16,17,16,0.40) 100%),
+      linear-gradient(180deg, rgba(16,17,16,0.16) 0%, rgba(16,17,16,0.82) 100%);
+  }
+
+  .side-head {
+    position: relative; z-index: 4; padding: 10px 12px 8px;
+    display: flex; flex-direction: column; gap: 7px; flex: 1;
+  }
+  .side-select-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .side-tag {
+    font-family: var(--font-tech); font-size: 11px; font-weight: 700; padding: 2px 7px;
+    letter-spacing: 0.06em; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .side-tag.a { background: rgba(var(--side-a-rgb), 0.18); border: 1px solid rgba(var(--side-a-rgb), 0.7); color: var(--side-a); }
+  .side-tag.b { background: rgba(var(--side-b-rgb), 0.18); border: 1px solid rgba(var(--side-b-rgb), 0.7); color: var(--side-b); }
+  .role-dot { width: 6px; height: 6px; display: inline-block; flex-shrink: 0; }
+  .role-new .role-dot { background: var(--ok); }
+  .role-old .role-dot { background: var(--txt-soft); }
+  .role-same .role-dot { background: var(--accent); }
+  .ver-mini-badge {
+    font-family: var(--font-tech); font-size: 10px; font-weight: 700; padding: 1px 5px;
+    letter-spacing: 0.04em; flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px;
+  }
+  .ver-mini-badge.old { background: rgba(168, 172, 166, 0.14); border: 1px solid var(--line2); color: var(--txt2); }
+  .ver-mini-badge.new { background: rgba(79, 191, 92, 0.18); border: 1px solid rgba(79, 191, 92, 0.75); color: #7ee389; }
+  .ver-mini-badge.same { background: rgba(var(--accent-rgb), 0.12); border: 1px solid rgba(var(--accent-rgb), 0.5); color: var(--accent); }
+
+  .ver-select {
+    background: rgba(16, 17, 16, 0.88); border: 1px solid var(--line2); color: var(--txt);
+    font-family: var(--font-mono); font-size: 11.5px; padding: 3px 7px; cursor: pointer;
+  }
+  .ver-select:focus { outline: none; border-color: var(--accent); }
+  .ver-select:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  /* Searchable Unit Picker (Virtualized slice <= 80 items for 3900+ units) */
+  .picker-wrap { position: relative; flex: 1; min-width: 165px; }
+  .picker-trigger {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: rgba(16, 17, 16, 0.85); border: 1px solid var(--line2); color: var(--txt);
+    padding: 3px 9px; cursor: pointer; font-family: var(--font-ui); font-size: 12px; font-weight: 700; text-align: left;
+  }
+  .picker-trigger:hover, .picker-trigger.open { border-color: var(--accent); }
+  .picker-trigger:disabled { opacity: 0.6; cursor: not-allowed; }
+  .picker-trigger-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker-pop {
+    display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px);
+    min-width: 280px; background: var(--bg-panel); border: 1px solid var(--accent);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.88); z-index: 90;
+  }
+  .picker-pop.open { display: block; }
+  .picker-search-box { padding: 7px; border-bottom: 1px solid var(--line1); background: var(--bg-base); }
+  .picker-search {
+    width: 100%; background: var(--bg-panel); border: 1px solid var(--line2); color: var(--txt);
+    padding: 5px 8px; font-size: 12px; font-family: var(--font-ui);
+  }
+  .picker-search:focus { outline: none; border-color: var(--accent); }
+  .picker-list { max-height: 270px; overflow-y: auto; overscroll-behavior: contain; }
+  .picker-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; border-bottom: 1px solid rgba(52, 54, 51, 0.5); cursor: pointer;
+    border-left: 3px solid transparent;
+  }
+  .picker-item.nato { border-left-color: var(--nato); }
+  .picker-item.pact { border-left-color: var(--pact); }
+  .picker-item:hover { background: rgba(var(--accent-rgb), 0.1); }
+  .picker-item.selected { background: rgba(var(--accent-rgb), 0.16); }
+  .picker-item-name { font-size: 12px; font-weight: 700; color: var(--txt); }
+  .picker-item-meta { font-size: 11px; color: var(--txt2); }
+  .picker-item-cp { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent); }
+  .picker-foot {
+    padding: 5px 10px; font-size: 11px; color: var(--txt2); background: var(--bg-base);
+    border-top: 1px solid var(--line1); font-family: var(--font-mono);
+  }
+
+  .side-title-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .side-name { font-family: var(--font-disp); font-size: 22px; font-weight: 700; letter-spacing: -0.015em; color: var(--txt); line-height: 1.08; }
+  .id-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; height: 22px; font-size: 11.5px; font-weight: 700; border: 1px solid var(--line2); background: rgba(16, 17, 16, 0.82); color: var(--txt); white-space: nowrap; }
+  .id-pill.co-nato { color: var(--nato); border-color: rgba(88, 166, 255, 0.6); background: rgba(88, 166, 255, 0.11); }
+  .id-pill.co-pact { color: var(--pact); border-color: rgba(255, 107, 97, 0.6); background: rgba(255, 107, 97, 0.11); }
+  .id-pill svg { display: block; flex-shrink: 0; }
+  .meta-pill { font-size: 11px; padding: 1px 6px; border: 1px solid var(--line2); background: rgba(16, 17, 16, 0.8); color: var(--txt2); white-space: nowrap; }
+  .meta-pill.accent { border-color: rgba(var(--accent-rgb), 0.65); color: var(--accent); }
+  .meta-pill.radar { border-color: rgba(255, 183, 0, 0.7); color: var(--warn); }
+  .meta-pill.ew { border-color: rgba(180, 142, 255, 0.7); color: #c9abff; }
+  .meta-pill.aps { border-color: rgba(53, 212, 154, 0.75); color: var(--aps); background: rgba(53, 212, 154, 0.1); font-weight: 700; }
+
+  .side-meta-row, .side-traits-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .row-lbl { font-size: 11px; color: var(--txt-soft); font-weight: 700; }
+  .trait-chip { font-size: 11px; padding: 1px 7px; border: 1px solid var(--line2); background: rgba(24, 26, 24, 0.88); color: var(--txt2); }
+  .trait-chip.unique-a { border-color: rgba(var(--side-a-rgb), 0.75); color: #9ecbff; background: rgba(var(--side-a-rgb), 0.12); font-weight: 700; }
+  .trait-chip.unique-b { border-color: rgba(var(--side-b-rgb), 0.75); color: #ffc199; background: rgba(var(--side-b-rgb), 0.12); font-weight: 700; }
+  .trait-chip.muted { border-color: var(--line1); color: var(--txt-soft); }
+
+  .side-vet-bar {
+    position: relative; z-index: 3;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 6px 12px; border-top: 1px solid rgba(52, 54, 51, 0.7); background: rgba(16, 17, 16, 0.78);
+  }
+  .vet-left { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .vet-group { display: inline-flex; }
+  .vet-btn {
+    background: var(--bg-panel); border: 1px solid var(--line2); color: var(--txt2);
+    font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; padding: 2px 8px; cursor: pointer;
+  }
+  .vet-btn + .vet-btn { border-left: none; }
+  .vet-btn:hover { color: var(--txt); border-color: var(--accent); }
+  .vet-btn.active.a { background: var(--side-a); color: #101110; border-color: var(--side-a); }
+  .vet-btn.active.b { background: var(--side-b); color: #101110; border-color: var(--side-b); }
+  .vet-btn.disabled { opacity: 0.28; cursor: not-allowed; }
+  .vet-summary { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); }
+  .vet-summary .ok { color: var(--ok); font-weight: 700; }
+
+  .side-kpis {
+    position: relative; z-index: 3;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-top: 1px solid var(--line1); background: rgba(16, 17, 16, 0.62);
+  }
+  .skpi { padding: 7px 9px; border-right: 1px solid rgba(52, 54, 51, 0.7); min-width: 0; }
+  .skpi:last-child { border-right: none; }
+  .skpi-top { font-size: 11px; color: var(--txt2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .skpi-val-row { display: flex; align-items: baseline; gap: 5px; margin-top: 2px; }
+  .skpi-val { font-family: var(--font-disp); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: var(--txt); font-variant-numeric: tabular-nums; }
+  .skpi-val.win { color: var(--ok); }
+  .skpi-val.lose { color: var(--err); }
+  .skpi-delta { font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
+  .skpi-delta.win { color: var(--ok); }
+  .skpi-delta.lose { color: var(--err); }
+  .skpi-delta.eq { color: var(--txt-soft); }
+
+  /* CARDS */
+  .card { background: var(--bg-panel-t); border: 1px solid var(--line1); margin-bottom: 10px; }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 12px; border-bottom: 1px solid rgba(52, 54, 51, 0.65); cursor: pointer; user-select: none;
+  }
+  .card-title { font-family: var(--font-disp); font-size: 14px; font-weight: 700; letter-spacing: 0.01em; color: var(--accent); display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .card-subtitle { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-arrow { font-size: 11px; color: var(--txt2); flex-shrink: 0; }
+  .card-body { padding: 10px 12px 12px; }
+  .card.collapsed .card-body { display: none; }
+  .card.collapsed .card-head { border-bottom: none; }
+
+  /* MODULE 1: WEAPON MATCHUP & DUAL AP OVERLAY */
+  .wpn-match-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
+  .wpn-col-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11.5px; font-weight: 700; padding: 4px 8px; margin-bottom: 5px;
+    background: var(--bg-base); border: 1px solid var(--line1);
+  }
+  .wpn-col-head.a { border-left: 3px solid var(--side-a); color: var(--side-a); }
+  .wpn-col-head.b { border-left: 3px solid var(--side-b); color: var(--side-b); }
+  .wpn-roster { display: flex; flex-direction: column; gap: 3px; }
+  .wpn-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 36px 38px 72px 76px;
+    gap: 5px; align-items: center; padding: 6px 8px;
+    background: #151715; border: 1px solid var(--line1); border-left: 3px solid transparent;
+    cursor: pointer; transition: border-color .1s, background .1s;
+  }
+  .wpn-row:hover { background: #1d201d; border-color: var(--line2); }
+  .wpn-row.active-a { background: rgba(var(--side-a-rgb), 0.14); border-color: rgba(var(--side-a-rgb), 0.6); border-left-color: var(--side-a); }
+  .wpn-row.active-b { background: rgba(var(--side-b-rgb), 0.14); border-color: rgba(var(--side-b-rgb), 0.6); border-left-color: var(--side-b); }
+  .wpn-row.ghost { opacity: 0.45; cursor: default; border-style: dashed; }
+  .wpn-name-wrap { min-width: 0; }
+  .wpn-title { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+  .wpn-row.active-a .wpn-title { color: #9ecbff; }
+  .wpn-row.active-b .wpn-title { color: #ffc199; }
+  .wpn-sub { display: flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--txt2); margin-top: 1px; min-width: 0; }
+  .wpn-sub-spec { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wpn-sub-ammo { flex-shrink: 0; white-space: nowrap; font-family: var(--font-mono); color: #b8bbb4; }
+  .wpn-num { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--txt); text-align: right; white-space: nowrap; }
+  .wpn-num.zero { color: var(--txt-soft); font-weight: 400; }
+  .wpn-ranges { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .rng-line { display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
+  .rng-badge { font-family: var(--font-ui); font-size: 10.5px; font-weight: 700; padding: 0 3px; border: 1px solid; line-height: 1.25; }
+  .rng-badge.g { color: #d6d9ce; border-color: #555952; }
+  .rng-badge.h { color: #7ec0ff; border-color: rgba(88,166,255,0.55); }
+  .rng-badge.a { color: #ff8e86; border-color: rgba(255,107,97,0.55); }
+  .rng-badge.p { color: var(--aps); border-color: rgba(53,212,154,0.65); }
+
+  .diff-tag { font-family: var(--font-tech); font-size: 10.5px; padding: 0 4px; font-weight: 700; letter-spacing: 0.04em; flex-shrink: 0; }
+  .diff-tag.new { background: rgba(79, 191, 92, 0.2); border: 1px solid var(--ok); color: var(--ok); }
+  .diff-tag.rem { background: rgba(255, 107, 97, 0.2); border: 1px solid var(--err); color: var(--err); }
+  .diff-tag.chg { background: rgba(var(--accent-rgb), 0.18); border: 1px solid var(--accent); color: var(--accent); }
+
+  /* Dual Ballistics Box */
+  .duel-chart-box { background: var(--bg-base); border: 1px solid var(--line2); padding: 10px 12px; margin-bottom: 10px; }
+  .duel-chart-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .duel-chart-title { font-size: 12.5px; font-weight: 700; color: var(--txt); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .legend-dot { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 11px; color: var(--txt); }
+  .legend-sw { width: 14px; height: 3px; display: inline-block; }
+  .duel-svg-wrap { width: 100%; background: #121412; border: 1px solid var(--line1); }
+  .duel-svg-wrap svg { width: 100%; height: auto; display: block; }
+  .duel-verdicts {
+    display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line1);
+    font-family: var(--font-mono); font-size: 11.5px;
+  }
+  .duel-verdict-lines { display: flex; flex-direction: column; gap: 3px; }
+  .verdict-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
+    background: var(--bg-panel); border: 1px solid var(--line2); font-weight: 700;
+  }
+  .verdict-pill.a { border-color: var(--side-a); color: #9ecbff; }
+  .verdict-pill.b { border-color: var(--side-b); color: #ffc199; }
+  .verdict-pill.eq { border-color: var(--line2); color: var(--txt2); }
+  .hover-readout { color: var(--accent); font-weight: 700; text-align: right; white-space: nowrap; }
+
+  .dual-bars { display: flex; flex-direction: column; gap: 7px; }
+  .dbar-row { display: grid; grid-template-columns: 104px 1fr 130px; gap: 8px; align-items: center; font-size: 11.5px; }
+  .dbar-track { height: 14px; background: #121412; border: 1px solid var(--line1); position: relative; }
+  .dbar-fill-a { position: absolute; top: 1px; height: 5px; background: var(--side-a); }
+  .dbar-fill-b { position: absolute; bottom: 1px; height: 5px; background: var(--side-b); }
+
+  /* MODULE 2: DUAL VISION RINGS */
+  .dual-ring-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .ring-box { width: 180px; height: 180px; background: var(--bg-base); border: 1px solid var(--line1); flex-shrink: 0; }
+  .ring-box svg { width: 100%; height: 100%; display: block; }
+  .ring-tabs { display: inline-flex; flex-wrap: wrap; margin-bottom: 8px; }
+  .ring-tab { background: var(--bg-base); border: 1px solid var(--line2); color: var(--txt2); font-size: 11px; padding: 3px 9px; cursor: pointer; font-family: var(--font-ui); }
+  .ring-tab + .ring-tab { border-left: none; }
+  .ring-tab.active { background: rgba(var(--accent-rgb), 0.16); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  /* 6-MODULE 2-VERTICAL-COLUMN LAYOUT (Top-to-bottom per column; auto-folds to 1 col on narrow screens) */
+  .modules-two-cols {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start;
+  }
+  .modules-two-cols.single-col { grid-template-columns: 1fr; }
+  .mod-col { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+
+  .wpn-two-vcols {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start;
+  }
+  .wpn-two-vcols.single-col { grid-template-columns: 1fr; }
+  .vcol-box {
+    display: flex; flex-direction: column; gap: 6px; min-width: 0;
+    background: #131513; border: 1px solid var(--line1); padding: 8px;
+  }
+  .vcol-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding-bottom: 5px; border-bottom: 1px solid rgba(52, 54, 51, 0.7);
+    font-family: var(--font-disp); font-size: 12px; font-weight: 700; color: var(--txt);
+  }
+  .vcol-head-sub { font-family: var(--font-tech); font-size: 10px; color: var(--txt-soft); font-weight: 400; letter-spacing: 0.04em; }
+
+  .cmp-legend-strip {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    padding: 5px 10px; margin-bottom: 8px; background: #131513; border: 1px solid var(--line1);
+    font-size: 11px; color: var(--txt2);
+  }
+  .cmp-legend-group { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; font-family: var(--font-mono); }
+  .cmp-legend-item { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+  .cmp-swatch { width: 9px; height: 9px; display: inline-block; }
+
+  /* SAME-BASELINE STACKED DUAL-BAR METRIC LIST */
+  .vlist { display: flex; flex-direction: column; gap: 6px; }
+  .m-tile {
+    background: #161816; border: 1px solid rgba(52, 54, 51, 0.85);
+    border-left: 3px solid rgba(74, 77, 73, 0.65);
+    padding: 6px 9px 7px; display: flex; flex-direction: column; gap: 4px;
+    transition: border-color .12s, background .12s;
+  }
+  .m-tile.is-diff { background: rgba(var(--accent-rgb), 0.04); border-color: rgba(var(--accent-rgb), 0.34); border-left: 3px solid var(--accent); }
+  .m-tile.is-diff.tone-pos { border-left-color: var(--ok); }
+  .m-tile.is-diff.tone-neg { border-left-color: var(--err); }
+  .m-tile.is-same { opacity: 0.84; }
+  .m-tile:hover { border-color: var(--line2); opacity: 1; }
+
+  .mt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mt-label { font-size: 12px; font-weight: 700; color: var(--txt); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-tile.is-same .mt-label { color: var(--txt2); font-weight: 600; }
+  .m-delta {
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+    padding: 0 5px; border: 1px solid var(--line1); background: var(--bg-base); white-space: nowrap; flex-shrink: 0;
+  }
+  .m-delta.pos { color: var(--ok); border-color: rgba(79, 191, 92, 0.55); background: rgba(79, 191, 92, 0.12); }
+  .m-delta.neg { color: var(--err); border-color: rgba(255, 107, 97, 0.55); background: rgba(255, 107, 97, 0.12); }
+  .m-delta.neu { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.45); background: rgba(var(--accent-rgb), 0.08); }
+  .m-delta.eq { color: var(--txt-soft); border-color: transparent; background: transparent; }
+
+  .mt-bars { display: flex; flex-direction: column; gap: 3px; }
+  .mt-line { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 7px; align-items: center; }
+  .mt-line.no-bar { grid-template-columns: 44px auto; justify-content: start; gap: 10px; }
+  .mt-side {
+    font-family: var(--font-tech); font-size: 10px; font-weight: 700; padding: 0 3px;
+    text-align: center; border: 1px solid; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mt-side.a { color: var(--side-a); border-color: rgba(var(--side-a-rgb), 0.5); background: rgba(var(--side-a-rgb), 0.1); }
+  .mt-side.b { color: var(--side-b); border-color: rgba(var(--side-b-rgb), 0.5); background: rgba(var(--side-b-rgb), 0.1); }
+  .mt-track { height: 7px; background: #0e100e; border: 1px solid rgba(52, 54, 51, 0.65); overflow: hidden; min-width: 24px; }
+  .mt-fill { height: 100%; }
+  .mt-fill.a { background: var(--side-a); opacity: 0.85; }
+  .mt-fill.b { background: var(--side-b); opacity: 0.85; }
+  .mt-fill.win { background: var(--ok); opacity: 0.92; }
+  .mt-fill.lose { background: var(--err); opacity: 0.88; }
+  .mt-val { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; text-align: right; color: var(--txt); white-space: nowrap; min-width: 58px; }
+  .mt-line.no-bar .mt-val { text-align: left; min-width: 0; }
+  .mt-val.win { color: var(--ok); }
+  .mt-val.lose { color: var(--err); }
+  .mt-val.muted { color: var(--txt-soft); font-weight: 400; }
+
+  .identical-banner {
+    padding: 12px 14px; background: rgba(79, 191, 92, 0.08); border: 1px solid rgba(79, 191, 92, 0.45);
+    color: var(--ok); font-size: 12.5px; font-weight: 700; text-align: center;
+  }
+
+  .toast {
+    position: fixed; right: 16px; bottom: 16px; background: var(--accent); color: var(--ink);
+    font-weight: 700; font-size: 12px; padding: 6px 12px; z-index: 120;
+    opacity: 0; pointer-events: none; transition: opacity .16s;
+  }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 1160px) {
+    .dual-ring-grid { grid-template-columns: 1fr; }
+    .ring-box { margin: 0 auto; }
+  }
+  @media (max-width: 980px) {
+    .vs-hero { grid-template-columns: 1fr; gap: 6px; }
+    .vs-center { flex-direction: row; padding: 4px; border: 1px solid var(--line1); }
+    .wpn-match-grid, .wpn-two-vcols, .modules-two-cols { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 780px) {
+    .duel-verdicts { grid-template-columns: 1fr; }
+    .hover-readout { text-align: left; }
+    .sticky-meta { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-watermark" aria-hidden="true"><span>WARNO</span></div>
+
+<div class="preview-bar" id="previewBar">
+  <span>WARNerd Compare WebView2 Standalone Preview (No C# Host)</span>
+  <div class="preview-controls">
+    <button class="btn-mini active" id="pvYellow" type="button">谷地黄</button>
+    <button class="btn-mini" id="pvCyan" type="button">武陵青</button>
+    <button class="btn-mini active" id="pvCN" type="button">CN</button>
+    <button class="btn-mini" id="pvEN" type="button">EN</button>
+  </div>
+</div>
+
+<div class="sticky-vs-bar" id="stickyVsBar" aria-hidden="true"></div>
+
+<main class="page-scroll" id="pageScroll">
+  <div class="container" id="appRoot"></div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const BUILTIN_XP_PACKS = {
+    ExperienceLevelsPackDescriptor_XP_pack_simple_v3: {
+      zh: '常规地面', en: 'Ground',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0.75 },
+        { lv: 1, zh: '老兵', en: 'Veteran',     idleAcc: 5,  moveAcc: 5,  aimMul: 0.96, salvoMul: 0.90, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -14, suppRegen: 1.90 },
+        { lv: 2, zh: '精锐', en: 'Elite',       idleAcc: 10, moveAcc: 10, aimMul: 0.92, salvoMul: 0.85, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -22, suppRegen: 2.30 },
+        { lv: 3, zh: '超精锐', en: 'Super Elite', idleAcc: 15, moveAcc: 15, aimMul: 0.88, salvoMul: 0.80, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -32, suppRegen: 2.70 },
+      ]
+    },
+    ExperienceLevelsPackDescriptor_XP_pack_SF_v2: {
+      zh: '特种部队', en: 'Special Forces',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0 },
+        { lv: 1, zh: '老兵', en: 'Veteran',     idleAcc: 8,  moveAcc: 8,  aimMul: 0.90, salvoMul: 0.90, dispMaxMul: 1.00, speedPct: 10, dodge: 0,   suppTaken: -20, suppRegen: 2.30 },
+        { lv: 2, zh: '精锐', en: 'Elite',       idleAcc: 12, moveAcc: 12, aimMul: 0.80, salvoMul: 0.80, dispMaxMul: 1.00, speedPct: 20, dodge: 0,   suppTaken: -30, suppRegen: 2.90 },
+        { lv: 3, zh: '超精锐', en: 'Super Elite', idleAcc: 16, moveAcc: 16, aimMul: 0.70, salvoMul: 0.70, dispMaxMul: 1.00, speedPct: 30, dodge: 0,   suppTaken: -40, suppRegen: 3.30 },
+      ]
+    },
+    ExperienceLevelsPackDescriptor_XP_pack_artillery: {
+      zh: '炮兵', en: 'Artillery',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0.75 },
+        { lv: 1, zh: '老兵', en: 'Veteran',     idleAcc: 0,  moveAcc: 0,  aimMul: 0.85, salvoMul: 0.80, dispMaxMul: 0.94, speedPct: 0,  dodge: 0,   suppTaken: -6,  suppRegen: 1.40 },
+        { lv: 2, zh: '精锐', en: 'Elite',       idleAcc: 0,  moveAcc: 0,  aimMul: 0.70, salvoMul: 0.60, dispMaxMul: 0.88, speedPct: 0,  dodge: 0,   suppTaken: -12, suppRegen: 1.80 },
+        { lv: 3, zh: '超精锐', en: 'Super Elite', idleAcc: 0,  moveAcc: 0,  aimMul: 0.55, salvoMul: 0.40, dispMaxMul: 0.84, speedPct: 0,  dodge: 0,   suppTaken: -24, suppRegen: 2.20 },
+      ]
+    },
+    ExperienceLevelsPackDescriptor_XP_pack_helico: {
+      zh: '直升机', en: 'Helicopter',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0.75 },
+        { lv: 1, zh: '老兵', en: 'Veteran',     idleAcc: 0,  moveAcc: 0,  aimMul: 0.80, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 2.00 },
+        { lv: 2, zh: '精锐', en: 'Elite',       idleAcc: 8,  moveAcc: 8,  aimMul: 0.60, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -25, suppRegen: 3.00 },
+        { lv: 3, zh: '超精锐', en: 'Super Elite', idleAcc: 16, moveAcc: 16, aimMul: 0.40, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: -45, suppRegen: 4.00 },
+      ]
+    },
+    ExperienceLevelsPackDescriptor_XP_pack_avion: {
+      zh: '固定翼飞机', en: 'Aircraft',
+      levels: [
+        { lv: 0, zh: '新兵', en: 'Regular',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 0 },
+        { lv: 1, zh: '老兵', en: 'Trained',     idleAcc: 0,  moveAcc: 0,  aimMul: 1.00, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: 0,   suppTaken: 0,   suppRegen: 1.00 },
+        { lv: 2, zh: '精锐', en: 'Veteran',     idleAcc: 0,  moveAcc: 6,  aimMul: 0.90, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: -8,  suppTaken: -20, suppRegen: 2.00 },
+        { lv: 3, zh: '超精锐', en: 'Elite',       idleAcc: 0,  moveAcc: 12, aimMul: 0.80, salvoMul: 1.00, dispMaxMul: 1.00, speedPct: 0,  dodge: -16, suppTaken: -40, suppRegen: 3.00 },
+      ]
+    }
+  };
+
+  // All 24 WARNO countries (+ RDA alias)
+  const COUNTRY_MAP = {
+    SOV: { zh: '苏联', en: 'USSR' }, US: { zh: '美国', en: 'USA' }, RFA: { zh: '西德', en: 'West Germany' },
+    DDR: { zh: '东德', en: 'East Germany' }, RDA: { zh: '东德', en: 'East Germany' }, UK: { zh: '英国', en: 'UK' },
+    FR: { zh: '法国', en: 'France' }, POL: { zh: '波兰', en: 'Poland' }, TCH: { zh: '捷克斯洛伐克', en: 'Czechoslovakia' },
+    CUB: { zh: '古巴', en: 'Cuba' }, BEL: { zh: '比利时', en: 'Belgium' }, ESP: { zh: '西班牙', en: 'Spain' },
+    NL: { zh: '荷兰', en: 'Netherlands' }, VEN: { zh: '委内瑞拉', en: 'Venezuela' }, DK: { zh: '丹麦', en: 'Denmark' },
+    CAN: { zh: '加拿大', en: 'Canada' }, BRZ: { zh: '巴西', en: 'Brazil' }, COL: { zh: '哥伦比亚', en: 'Colombia' },
+    LUX: { zh: '卢森堡', en: 'Luxembourg' }, SWI: { zh: '瑞士', en: 'Switzerland' }, OST: { zh: '奥地利', en: 'Austria' },
+    HON: { zh: '匈牙利', en: 'Hungary' }, ITA: { zh: '意大利', en: 'Italy' }, ALB: { zh: '阿尔巴尼亚', en: 'Albania' },
+    CYP: { zh: '塞浦路斯', en: 'Cyprus' },
+  };
+
+  const FACTORY_MAP = {
+    Logistic: { zh: '后勤', en: 'Logistics' }, Infantry: { zh: '步兵', en: 'Infantry' },
+    Art: { zh: '炮兵', en: 'Artillery' }, Tanks: { zh: '坦克', en: 'Tanks' },
+    Recons: { zh: '侦察', en: 'Recon' }, DCA: { zh: '防空', en: 'AA' },
+    Helis: { zh: '直升机', en: 'Helis' }, Planes: { zh: '空军', en: 'Air' },
+  };
+
+  const TRAIT_MAP = {
+    _smoke_launcher: { zh: '烟雾发射器', en: 'Smoke Launchers' }, _amphibie: { zh: '两栖', en: 'Amphibious' },
+    _leader: { zh: '分队长', en: 'Leader' }, _resolute: { zh: '坚定', en: 'Resolute' },
+    _choc: { zh: '突击', en: 'Shock' }, _transport1: { zh: '运输', en: 'Transport' },
+    _para: { zh: '空降', en: 'Airborne' }, _reservist: { zh: '预备役', en: 'Reservist' },
+    _transport2: { zh: '火炮牵引车', en: 'Artillery Tractors' }, _ifv: { zh: '战车步兵', en: 'IFV Infantry' },
+    _canBeAirlifted: { zh: '空运', en: 'Airlift' }, _sf: { zh: '特种部队', en: 'Special Forces' },
+    _security: { zh: '安保部队', en: 'Security' }, _mp: { zh: '军警', en: 'Military Police' },
+    _era: { zh: '爆炸反应装甲 (ERA)', en: 'ERA' }, _sniper: { zh: '狙击手', en: 'Sniper' },
+    _gsr: { zh: '地面监视雷达', en: 'GSR' }, _mountaineer: { zh: '山地部队', en: 'Mountaineer' },
+    _militia: { zh: '民兵', en: 'Militia' }, _singint: { zh: '信号情报', en: 'Sigint' },
+    _instructor: { zh: '教官', en: 'Instructor' }, _airlift: { zh: '运输机', en: 'Airlifter' },
+    _electronic_warfare: { zh: '电子战', en: 'Electronic Warfare' }, _cbr: { zh: '反炮兵雷达', en: 'Counter-Battery Radar' },
+    _jammer: { zh: '干扰器', en: 'Jammer' }, _falseflag: { zh: '假旗行动', en: 'False Flag' },
+    _eo_dazzler: { zh: '光电干扰', en: 'EO Dazzler' }, _gunship_plane: { zh: '炮艇飞机', en: 'Gunship Plane' },
+    _fireDirection: { zh: '火力指挥', en: 'Fire Direction' }, _reco: { zh: '侦察', en: 'Recon' },
+    _dive_bomber: { zh: '俯冲轰炸', en: 'Dive Bomber' }, _level_bomber: { zh: '平飞轰炸', en: 'Level Bomber' },
+  };
+
+  function flagSvg(code) {
+    switch (code) {
+      case 'SOV': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#C8102E"/><polygon points="4.5,1.8 5,3.2 6.4,3.2 5.3,4 5.7,5.4 4.5,4.6 3.3,5.4 3.7,4 2.6,3.2 4,3.2" fill="#FFD700"/></svg>`;
+      case 'US': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#F5F5F0"/><rect y="0" width="18" height="1.7" fill="#B22234"/><rect y="3.4" width="18" height="1.7" fill="#B22234"/><rect y="6.8" width="18" height="1.7" fill="#B22234"/><rect y="10.2" width="18" height="1.8" fill="#B22234"/><rect width="8" height="6.8" fill="#3C3B6E"/><circle cx="2.2" cy="2" r="0.6" fill="#F5F5F0"/><circle cx="4.5" cy="2" r="0.6" fill="#F5F5F0"/><circle cx="6.5" cy="2" r="0.6" fill="#F5F5F0"/><circle cx="3.3" cy="3.6" r="0.6" fill="#F5F5F0"/><circle cx="5.5" cy="3.6" r="0.6" fill="#F5F5F0"/><circle cx="2.2" cy="5.2" r="0.6" fill="#F5F5F0"/><circle cx="4.5" cy="5.2" r="0.6" fill="#F5F5F0"/><circle cx="6.5" cy="5.2" r="0.6" fill="#F5F5F0"/></svg>`;
+      case 'RFA': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#181818"/><rect y="4" width="18" height="4" fill="#CC2229"/><rect y="8" width="18" height="4" fill="#FFCE00"/></svg>`;
+      case 'DDR': case 'RDA': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#181818"/><rect y="4" width="18" height="4" fill="#CC2229"/><rect y="8" width="18" height="4" fill="#FFCE00"/><circle cx="9" cy="6" r="2.2" fill="none" stroke="#FFCE00" stroke-width="0.9"/><circle cx="9" cy="6" r="0.8" fill="#FFCE00"/></svg>`;
+      case 'UK': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#012169"/><path d="M0 0 L18 12 M18 0 L0 12" stroke="#F5F5F0" stroke-width="2.2"/><path d="M0 0 L18 12 M18 0 L0 12" stroke="#C8102E" stroke-width="1"/><path d="M9 0 V12 M0 6 H18" stroke="#F5F5F0" stroke-width="3.2"/><path d="M9 0 V12 M0 6 H18" stroke="#C8102E" stroke-width="1.8"/></svg>`;
+      case 'FR': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="6" height="12" fill="#002395"/><rect x="6" width="6" height="12" fill="#F5F5F0"/><rect x="12" width="6" height="12" fill="#ED2939"/></svg>`;
+      case 'POL': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="6" fill="#F5F5F0"/><rect y="6" width="18" height="6" fill="#DC143C"/></svg>`;
+      case 'TCH': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="6" fill="#F5F5F0"/><rect y="6" width="18" height="6" fill="#D7141A"/><polygon points="0,0 8.5,6 0,12" fill="#11457E"/></svg>`;
+      case 'CUB': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#002A8F"/><rect y="2.4" width="18" height="2.4" fill="#F5F5F0"/><rect y="7.2" width="18" height="2.4" fill="#F5F5F0"/><polygon points="0,0 8.2,6 0,12" fill="#CF142B"/><polygon points="2.8,4.3 3.2,5.5 4.4,5.5 3.4,6.2 3.8,7.4 2.8,6.7 1.8,7.4 2.2,6.2 1.2,5.5 2.4,5.5" fill="#F5F5F0"/></svg>`;
+      case 'BEL': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="6" height="12" fill="#181818"/><rect x="6" width="6" height="12" fill="#FDDA24"/><rect x="12" width="6" height="12" fill="#EF3340"/></svg>`;
+      case 'ESP': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="3" fill="#AA151B"/><rect y="3" width="18" height="6" fill="#F1BF00"/><rect y="9" width="18" height="3" fill="#AA151B"/><rect x="4" y="4.5" width="2.4" height="3" fill="#AA151B"/></svg>`;
+      case 'NL': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#AE1C28"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#21468B"/></svg>`;
+      case 'VEN': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#FCE300"/><rect y="4" width="18" height="4" fill="#003893"/><rect y="8" width="18" height="4" fill="#CF142B"/><circle cx="7" cy="6.4" r="0.5" fill="#F5F5F0"/><circle cx="8.3" cy="5.6" r="0.5" fill="#F5F5F0"/><circle cx="9.7" cy="5.6" r="0.5" fill="#F5F5F0"/><circle cx="11" cy="6.4" r="0.5" fill="#F5F5F0"/></svg>`;
+      case 'DK': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#C60C30"/><rect x="5" width="2.2" height="12" fill="#F5F5F0"/><rect y="4.9" width="18" height="2.2" fill="#F5F5F0"/></svg>`;
+      case 'CAN': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#F5F5F0"/><rect width="4.5" height="12" fill="#D80621"/><rect x="13.5" width="4.5" height="12" fill="#D80621"/><polygon points="9,2.8 9.8,5 11.4,4.8 10.2,6.4 11,7.6 9.3,7.3 9.3,9.2 8.7,9.2 8.7,7.3 7,7.6 7.8,6.4 6.6,4.8 8.2,5" fill="#D80621"/></svg>`;
+      case 'BRZ': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#009C3B"/><polygon points="9,1.5 16,6 9,10.5 2,6" fill="#FFDF00"/><circle cx="9" cy="6" r="2.3" fill="#002776"/><path d="M6.9 5.5 Q9 6.6 11.1 5.9" fill="none" stroke="#F5F5F0" stroke-width="0.6"/></svg>`;
+      case 'COL': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="6" fill="#FCD116"/><rect y="6" width="18" height="3" fill="#003893"/><rect y="9" width="18" height="3" fill="#CE1126"/></svg>`;
+      case 'LUX': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#EF3340"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#00A3E0"/></svg>`;
+      case 'SWI': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#D52B1E"/><rect x="7.7" y="2.5" width="2.6" height="7" fill="#F5F5F0"/><rect x="5.5" y="4.7" width="7" height="2.6" fill="#F5F5F0"/></svg>`;
+      case 'OST': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#ED2939"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#ED2939"/></svg>`;
+      case 'HON': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" fill="#CD2A3E"/><rect y="4" width="18" height="4" fill="#F5F5F0"/><rect y="8" width="18" height="4" fill="#436F4D"/></svg>`;
+      case 'ITA': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="6" height="12" fill="#009246"/><rect x="6" width="6" height="12" fill="#F5F5F0"/><rect x="12" width="6" height="12" fill="#CE2B37"/></svg>`;
+      case 'ALB': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#DA291C"/><path d="M9 3 L7.4 4.2 L6 3.8 L6.6 5.8 L5.6 6.8 L7.4 7.2 L7.8 9 L9 8 L10.2 9 L10.6 7.2 L12.4 6.8 L11.4 5.8 L12 3.8 L10.6 4.2 Z" fill="#181818"/></svg>`;
+      case 'CYP': return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#F5F5F0"/><path d="M5.5 6.8 Q8 4.2 12.6 3.8 Q11.5 6.4 9.2 7.2 Q6.8 7.6 5.5 6.8 Z" fill="#D57800"/><path d="M6.4 8.8 Q9 10.2 11.6 8.8" fill="none" stroke="#4E5B31" stroke-width="0.9"/></svg>`;
+      default: return `<svg width="16" height="11" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#2c2f2b" stroke="#6a6e68" stroke-width="1"/></svg>`;
+    }
+  }
+
+  function branchSvg(factory, co) {
+    const st = co === 'PACT' ? '#ff8e86' : '#8ac2ff';
+    let inner = '';
+    if (factory === 'Tanks') inner = `<rect x="4.5" y="3.5" width="13" height="7" rx="3.5" fill="none" stroke="${st}" stroke-width="1.35"/>`;
+    else if (factory === 'Infantry') inner = `<path d="M1.5 1.5 L20.5 12.5 M20.5 1.5 L1.5 12.5" stroke="${st}" stroke-width="1.25"/>`;
+    else if (factory === 'Art') inner = `<circle cx="11" cy="7" r="2.7" fill="${st}"/>`;
+    else if (factory === 'Recons') inner = `<line x1="1.5" y1="12.5" x2="20.5" y2="1.5" stroke="${st}" stroke-width="1.4"/>`;
+    else if (factory === 'DCA') inner = `<path d="M3.5 11.5 Q11 2.2 18.5 11.5" fill="none" stroke="${st}" stroke-width="1.35"/>`;
+    else if (factory === 'Helis') inner = `<path d="M4.5 4.2 L11 7 L4.5 9.8 Z M17.5 4.2 L11 7 L17.5 9.8 Z" fill="none" stroke="${st}" stroke-width="1.25"/>`;
+    else if (factory === 'Planes') inner = `<path d="M11 2.6 L12.4 6.2 L17.5 7.4 L17.5 8.8 L12.3 8.1 L12 10.6 L13.8 11.4 L13.8 12.2 L11 11.6 L8.2 12.2 L8.2 11.4 L10 10.6 L9.7 8.1 L4.5 8.8 L4.5 7.4 L9.6 6.2 Z" fill="${st}"/>`;
+    else inner = `<line x1="1.5" y1="9.6" x2="20.5" y2="9.6" stroke="${st}" stroke-width="1.35"/>`;
+    return `<svg width="20" height="13" viewBox="0 0 22 14" aria-hidden="true"><rect x="1" y="1" width="20" height="12" fill="rgba(16,17,16,0.65)" stroke="${st}" stroke-width="1.2"/>${inner}</svg>`;
+  }
+
+  const GROUP_META = [
+    { key: 'weapons',  zh: '武器配对与弹道', en: 'Weapons & Ballistics' },
+    { key: 'rings',    zh: '视野与射程叠环', en: 'Vision & Range Rings' },
+    { key: 'core',     zh: '基础与后勤',     en: 'Core & Logistics' },
+    { key: 'armor',    zh: '装甲与防护',     en: 'Armor & Protection' },
+    { key: 'mobility', zh: '机动与航空',     en: 'Mobility & Airframe' },
+    { key: 'optics',   zh: '侦测与观瞄',     en: 'Vision & Optics' },
+  ];
+
+  const state = {
+    lang: 'zh',
+    theme: 'yellow',
+    versions: [],
+    versionTimes: {}, // optional { [verId]: epochSeconds/ms } from host setInit
+    catalogA: [],
+    catalogB: [],
+    mode: 'cross', // 'cross' | 'same'
+    verA: '',
+    verB: '',
+    unitA: null,
+    unitB: null,
+    status: '',
+    vetA: 0,
+    vetB: 0,
+    vetSync: true, // Default ON in cross mode, OFF in same mode
+    wIdxA: 0,
+    wIdxB: 0,
+    diffOnly: false,
+    ringLayer: 'weapon',
+    enabledGroups: new Set(GROUP_META.map(g => g.key)),
+    collapsedCards: new Set(),
+    openPicker: null, // 'a' | 'b' | 'filter' | null
+    pickerQuery: '',
+  };
+
+  // Cache mtimes can change on import. Prefer the version's calendar date and revision.
+  function parseVersionOrder(verId) {
+    const s = String(verId || '');
+    const m = s.match(/(?:^|\D)(20\d{2})(\d{2})(\d{2})(?!\d)(?:[_-]?v?(\d+))?/i);
+    const idx = state.versions.indexOf(verId);
+    if (m) {
+      const date = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+      if (new Date(date).toISOString().slice(0, 10).replace(/-/g, '') === m[1] + m[2] + m[3]) {
+        const rank = /vip/i.test(s) ? 3 : /beta/i.test(s) ? 2 : /stable/i.test(s) ? 1 : 0;
+        return { date, rev: Number(m[4] || 0), rank, idx };
+      }
+    }
+    return { idx };
+  }
+
+  function compareVersions(verA, verB) {
+    if (!verA || !verB || verA === verB) return 0;
+    const oA = parseVersionOrder(verA), oB = parseVersionOrder(verB);
+    if (oA.date !== undefined && oB.date !== undefined) {
+      const delta = oA.date - oB.date || oA.rev - oB.rev || oA.rank - oB.rank;
+      if (delta) return Math.sign(delta);
+    }
+    const times = state.versionTimes;
+    if (times && Number.isFinite(times[verA]) && Number.isFinite(times[verB]) && times[verA] !== times[verB])
+      return times[verA] < times[verB] ? -1 : 1;
+    if (oA.idx >= 0 && oB.idx >= 0 && oA.idx !== oB.idx) return oA.idx < oB.idx ? -1 : 1;
+    return String(verA).localeCompare(String(verB));
+  }
+
+  function getVersionRoles() {
+    if (state.mode !== 'cross') {
+      return {
+        isCross: false, relation: 'same-mode',
+        roleA: 'same', roleB: 'same',
+        badgeA: L('单位 A', 'UNIT A'), badgeB: L('单位 B', 'UNIT B'),
+        shortA: 'A', shortB: 'B',
+        deltaPrefix: '', newIsA: false,
+      };
+    }
+    const cmp = compareVersions(state.verA, state.verB);
+    if (cmp === 0) {
+      return {
+        isCross: true, relation: 'equal-ver',
+        roleA: 'same', roleB: 'same',
+        badgeA: L('同版 A', 'SAME A'), badgeB: L('同版 B', 'SAME B'),
+        shortA: L('同A', 'A'), shortB: L('同B', 'B'),
+        deltaPrefix: '', newIsA: false,
+      };
+    }
+    if (cmp < 0) {
+      return {
+        isCross: true, relation: 'a-old-b-new',
+        roleA: 'old', roleB: 'new',
+        badgeA: L('旧版 A', 'OLD A'), badgeB: L('新版 B', 'NEW B'),
+        shortA: L('旧A', 'OLD A'), shortB: L('新B', 'NEW B'),
+        deltaPrefix: L('新版 ', 'NEW '), newIsA: false,
+      };
+    }
+    return {
+      isCross: true, relation: 'a-new-b-old',
+      roleA: 'new', roleB: 'old',
+      badgeA: L('新版 A', 'NEW A'), badgeB: L('旧版 B', 'OLD B'),
+      shortA: L('新A', 'NEW A'), shortB: L('旧B', 'OLD B'),
+      deltaPrefix: L('新版 ', 'NEW '), newIsA: true,
+    };
+  }
+
+  const hasWebViewHost = () => !!(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function');
+  const postToHost = (msg) => { if (hasWebViewHost()) window.chrome.webview.postMessage(msg); };
+  const L = (zh, en) => state.lang === 'en' ? en : zh;
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const isAirPlatform = (u) => u && (u.factory === 'Planes' || u.factory === 'Helis' || u.armorFamily === 'avion' || u.armorFamily === 'helico');
+
+  const getXpPack = (u) => {
+    if (u && Array.isArray(u.xpLevels) && u.xpLevels.length) return { zh: u.xpPackLabelZh || '老练度', en: u.xpPackLabelEn || 'Vet', levels: u.xpLevels };
+    return BUILTIN_XP_PACKS[u?.xpPack] || BUILTIN_XP_PACKS.ExperienceLevelsPackDescriptor_XP_pack_simple_v3;
+  };
+  const getVet = (u, lv) => { const pk = getXpPack(u); return pk.levels[lv] || pk.levels[0]; };
+  const fmtNum = (n, dec = 2) => {
+    if (n == null || isNaN(n)) return '—';
+    const r = Math.round(Number(n) * Math.pow(10, dec)) / Math.pow(10, dec);
+    return String(r);
+  };
+  const tierWord = (val, kind) => {
+    if (val == null || isNaN(val)) return '';
+    const v = Number(val);
+    if (v <= 0 && (kind === 'optG' || kind === 'optA')) return L('无', 'None');
+    let idx = 0;
+    if (kind === 'optG') idx = v >= 8000 ? 5 : v >= 5650 ? 4 : v >= 3180 ? 3 : v >= 2470 ? 2 : v >= 1760 ? 1 : 0;
+    else if (kind === 'optA') idx = v >= 7000 ? 5 : v >= 3500 ? 4 : v >= 1400 ? 3 : v >= 350 ? 2 : v >= 180 ? 1 : 0;
+    else idx = v >= 2.5 ? 5 : v >= 2.0 ? 3 : v >= 1.5 ? 1 : 0;
+    const zh = ['差劲', '略差', '适中', '良好', '极佳', '非凡'];
+    const en = ['Bad', 'Mediocre', 'Normal', 'Good', 'Very good', 'Exceptional'];
+    return L(zh[idx], en[idx]);
+  };
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 1600);
+  }
+
+  function emitState() {
+    postToHost({
+      type: 'stateChanged',
+      mode: state.mode,
+      verA: state.verA,
+      verB: state.verB,
+      idA: state.unitA?.id || null,
+      idB: state.unitB?.id || null,
+      vetA: state.vetA,
+      vetB: state.vetB,
+      wIdxA: state.wIdxA,
+      wIdxB: state.wIdxB,
+      vetSync: state.vetSync,
+      diffOnly: state.diffOnly,
+    });
+  }
+
+  function closePopovers() {
+    if (!state.openPicker) return false;
+    state.openPicker = null;
+    state.pickerQuery = '';
+    document.querySelectorAll('.picker-pop.open, .filter-popover.open, .picker-trigger.open').forEach(el => el.classList.remove('open'));
+    const fBtn = document.getElementById('btnFilterPop');
+    if (fBtn) fBtn.classList.remove('active');
+    return true;
+  }
+
+  function calcVetWpn(u, w, vetLv) {
+    if (!w || !u) return null;
+    const v = getVet(u, vetLv);
+    const p = w.pr || {};
+    const idleB = p.Idling ?? null, moveB = p.Moving ?? null;
+    const idleEff = idleB != null ? (idleB > 0 ? Math.min(100, idleB + (v.idleAcc || 0)) : 0) : null;
+    const moveEff = moveB != null ? (moveB > 0 ? Math.min(100, moveB + (v.moveAcc || 0)) : 0) : null;
+    const aimEff = p.AimingTime != null ? +(p.AimingTime * (v.aimMul || 1)).toFixed(2) : null;
+    const salvoEff = p.TimeBetweenTwoSalvos != null ? +(p.TimeBetweenTwoSalvos * (v.salvoMul || 1)).toFixed(2) : null;
+    const dmxEff = w.dmx != null ? Math.round(w.dmx * (v.dispMaxMul || 1)) : null;
+    return { idleEff, moveEff, aimEff, salvoEff, dmxEff, v };
+  }
+
+  function buildApSteps(w) {
+    if (!w || (w.pn || 0) <= 0) return null;
+    const p = w.pr || {};
+    const minR = p.MinimumRangeGRU || 0, maxR = p.MaximumRangeGRU || 0;
+    if (maxR <= 0) return null;
+    if (w.apType === 'HEAT') {
+      return { mode: 'HEAT', stepM: 0, minR, maxR, baseIndex: w.pn, maxPen: w.pn, minPen: w.pn, steps: [{ r0: minR, r1: maxR, pen: w.pn }] };
+    }
+    const stepM = w.apStepM || 175;
+    const kMax = Math.max(1, Math.ceil(maxR / stepM));
+    const baseIndex = w.pn + kMax - 1;
+    const steps = [];
+    for (let k = 1; k <= kMax; k++) {
+      const s0 = (k - 1) * stepM, s1 = Math.min(k * stepM, maxR);
+      if (s1 <= minR) continue;
+      steps.push({ r0: Math.max(s0, minR), r1: s1, pen: Math.max(0, baseIndex - (k - 1)) });
+    }
+    return { mode: 'KINETIC', stepM, minR, maxR, baseIndex, maxPen: steps[0]?.pen ?? w.pn, minPen: steps[steps.length - 1]?.pen ?? w.pn, steps };
+  }
+
+  function penAtDist(ap, r) {
+    if (!ap || r < ap.minR || r > ap.maxR) return null;
+    for (const s of ap.steps) if (r >= s.r0 && r <= s.r1 + 0.001) return s.pen;
+    return ap.minPen;
+  }
+
+  function effRangeVsArmor(ap, fav) {
+    if (!ap || fav == null) return 0;
+    let best = 0;
+    for (const s of ap.steps) if (s.pen >= fav) best = Math.max(best, s.r1);
+    return best;
+  }
+
+  function wpnSigKey(w) {
+    if (!w) return '';
+    const p = w.pr || {};
+    const prKeys = Object.keys(p).sort();
+    const prNorm = prKeys.map(k => `${k}:${p[k]}`).join(',');
+    return `${w.rawId}|${w.nb}|${w.ta}|${w.pn}|${w.sv}|${w.sps}|${w.dmn}|${w.dmx}|${w.traits || ''}|${prNorm}`;
+  }
+
+  // P1-2: Two-pass alignment handles duplicate weapon IDs without false diffs!
+  function alignCrossWeapons(wsA, wsB) {
+    const usedA = new Set(), usedB = new Set();
+    const matched = [];
+    const sigsB = wsB.map(wpnSigKey);
+
+    // Pass 1: exact rawId + full parameter signature match (untouched duplicate MGs pair cleanly)
+    wsA.forEach((wa, iA) => {
+      const sigA = wpnSigKey(wa);
+      for (let iB = 0; iB < wsB.length; iB++) {
+        if (!usedB.has(iB) && sigsB[iB] === sigA) {
+          usedA.add(iA); usedB.add(iB);
+          matched.push({ idxA: iA, idxB: iB, wa, wb: wsB[iB], status: 'same', sortKey: iA });
+          break;
+        }
+      }
+    });
+
+    // Pass 2: remaining same rawId (prefer same mount count nb, then nearest index)
+    wsA.forEach((wa, iA) => {
+      if (usedA.has(iA)) return;
+      let bestB = -1, bestScore = Infinity;
+      for (let iB = 0; iB < wsB.length; iB++) {
+        if (usedB.has(iB) || wsB[iB].rawId !== wa.rawId) continue;
+        const score = (wsB[iB].nb === wa.nb ? 0 : 100) + Math.abs(iB - iA);
+        if (score < bestScore) { bestScore = score; bestB = iB; }
+      }
+      if (bestB >= 0) {
+        usedA.add(iA); usedB.add(bestB);
+        matched.push({ idxA: iA, idxB: bestB, wa, wb: wsB[bestB], status: 'chg', sortKey: iA });
+      }
+    });
+
+    // Remaining side-only weapons: NEW = present only in newer version, REM = present only in older version
+    const roles = getVersionRoles();
+    const onlyAStatus = (roles.isCross && roles.newIsA) ? 'new' : 'rem';
+    const onlyBStatus = (roles.isCross && roles.newIsA) ? 'rem' : 'new';
+    wsA.forEach((wa, iA) => {
+      if (!usedA.has(iA)) matched.push({ idxA: iA, idxB: -1, wa, wb: null, status: onlyAStatus, sortKey: iA + 0.1 });
+    });
+    wsB.forEach((wb, iB) => {
+      if (!usedB.has(iB)) matched.push({ idxA: -1, idxB: iB, wa: null, wb, status: onlyBStatus, sortKey: wsA.length + iB });
+    });
+
+    matched.sort((x, y) => x.sortKey - y.sortKey);
+    return matched;
+  }
+
+  function formatRangeBadges(w) {
+    if (!w) return '<span class="wpn-num zero">—</span>';
+    const p = w.pr || {};
+    const lines = [];
+    if ((p.MaximumRangeGRU || 0) > 0) lines.push(`<span class="rng-line"><span class="rng-badge g">${L('地', 'GND')}</span>${p.MaximumRangeGRU}</span>`);
+    if ((p.MaximumRangeHelicopterGRU || 0) > 0) lines.push(`<span class="rng-line"><span class="rng-badge h">${L('直', 'HEL')}</span>${p.MaximumRangeHelicopterGRU}</span>`);
+    if ((p.MaximumRangeAirplaneGRU || 0) > 0) lines.push(`<span class="rng-line"><span class="rng-badge a">${L('空', 'AIR')}</span>${p.MaximumRangeAirplaneGRU}</span>`);
+    if ((p.MaximumRangeProjectileGRU || 0) > 0) lines.push(`<span class="rng-line"><span class="rng-badge p">${L('弹', 'PRJ')}</span>${p.MaximumRangeProjectileGRU}</span>`);
+    return lines.length ? lines.join('') : '<span class="wpn-num zero">—</span>';
+  }
+
+  // P1-3 & V2.1: Strict null vs 0 numeric comparison with chronological New - Old cross-version delta
+  function cmpMetric(a, b, higher, unit = '', dec = 2) {
+    const hasA = a !== null && a !== undefined && !isNaN(Number(a));
+    const hasB = b !== null && b !== undefined && !isNaN(Number(b));
+    if (!hasA && !hasB) return null;
+    const na = hasA ? Number(a) : null;
+    const nb = hasB ? Number(b) : null;
+    const eq = hasA && hasB && Math.abs(na - nb) < 0.0005;
+    let winA = 0, winB = 0;
+    if (hasA && hasB && !eq && higher !== null) {
+      const aBetter = higher ? (na > nb) : (na < nb);
+      winA = aBetter ? 1 : -1;
+      winB = -winA;
+    }
+    const roles = getVersionRoles();
+    const isOrderedCross = roles.isCross && roles.relation !== 'equal-ver';
+    let deltaTxt = '=', deltaCls = 'eq';
+    if (hasA && hasB && !eq) {
+      const diff = isOrderedCross ? ((roles.newIsA ? na : nb) - (roles.newIsA ? nb : na)) : (na - nb);
+      const sign = diff > 0 ? '+' : '';
+      if (higher === null) deltaCls = 'neu';
+      else {
+        const good = higher ? diff > 0 : diff < 0;
+        deltaCls = good ? 'pos' : 'neg';
+      }
+      if (isOrderedCross) {
+        const arrow = deltaCls === 'pos' ? ' ▲' : (deltaCls === 'neg' ? ' ▼' : '');
+        deltaTxt = `${roles.deltaPrefix}${sign}${fmtNum(diff, dec)}${unit}${arrow}`;
+      } else {
+        deltaTxt = `A ${sign}${fmtNum(diff, dec)}${unit}`;
+      }
+    } else if (hasA !== hasB) {
+      const hasNew = isOrderedCross ? (roles.newIsA ? hasA : hasB) : hasB;
+      deltaTxt = isOrderedCross
+        ? `${roles.deltaPrefix}${hasNew ? L('新增', 'NEW') : L('移除', 'REM')}`
+        : (hasA ? 'A ✔' : 'B ✔');
+      deltaCls = higher === null ? 'neu' : (isOrderedCross ? (hasNew ? 'pos' : 'neg') : 'neu');
+    }
+    return {
+      aVal: hasA ? `${fmtNum(na, dec)}${unit}` : '—',
+      bVal: hasB ? `${fmtNum(nb, dec)}${unit}` : '—',
+      rawA: na, rawB: nb, eq, winA, winB, deltaTxt, deltaCls
+    };
+  }
+
+  function buildUnitRows(uA, uB) {
+    const vetA = getVet(uA, state.vetA), vetB = getVet(uB, state.vetB);
+    const spdA = uA.speed != null ? +(uA.speed * (1 + (vetA.speedPct || 0) / 100)).toFixed(1) : null;
+    const spdB = uB.speed != null ? +(uB.speed * (1 + (vetB.speedPct || 0) / 100)).toFixed(1) : null;
+    const perCpA = (uA.supply != null && uA.price > 0) ? Math.round(uA.supply / uA.price) : null;
+    const perCpB = (uB.supply != null && uB.price > 0) ? Math.round(uB.supply / uB.price) : null;
+    const showEcm = isAirPlatform(uA) || isAirPlatform(uB) || (uA.ecm || 0) > 0 || (uB.ecm || 0) > 0;
+
+    const makeRow = (label, a, b, higher, unit = '', dec = 2, fmtExtra = null) => {
+      const m = cmpMetric(a, b, higher, unit, dec);
+      if (!m) return null;
+      if (fmtExtra) {
+        if (m.rawA !== null) m.aVal = fmtExtra(m.rawA, m.aVal);
+        if (m.rawB !== null) m.bVal = fmtExtra(m.rawB, m.bVal);
+      }
+      return { label, ...m };
+    };
+    const makeBoolRow = (label, a, b, trueGood = true) => {
+      if (!a && !b) return null;
+      const eq = !!a === !!b;
+      const roles = getVersionRoles();
+      const isOrderedCross = roles.isCross && roles.relation !== 'equal-ver';
+      const newHas = isOrderedCross ? (roles.newIsA ? !!a : !!b) : !!b;
+      return {
+        label,
+        aVal: a ? '✔' : '✗', bVal: b ? '✔' : '✗',
+        rawA: a ? 1 : 0, rawB: b ? 1 : 0, eq,
+        winA: eq ? 0 : (a ? (trueGood ? 1 : -1) : (trueGood ? -1 : 1)),
+        winB: eq ? 0 : (b ? (trueGood ? 1 : -1) : (trueGood ? -1 : 1)),
+        deltaTxt: eq ? '=' : (isOrderedCross ? `${roles.deltaPrefix}${newHas ? L('+新增', '+YES') : L('-移除', '-NO')}` : (a ? 'A ✔' : 'B ✔')),
+        deltaCls: eq ? 'eq' : (isOrderedCross ? (newHas ? 'pos' : 'neg') : 'neu'),
+        noBar: true,
+      };
+    };
+
+    return {
+      core: [
+        makeRow(L('价格 CP', 'Cost (CP)'), uA.price, uB.price, false, '', 0),
+        makeRow(L('生命值 HP', 'Strength (HP)'), uA.hp, uB.hp, true, '', 0),
+        makeRow(L('威胁度', 'Dangerousness'), uA.danger, uB.danger, null, '', 0),
+        makeRow(L('隐蔽加成', 'Stealth'), uA.concealment, uB.concealment, true, '', 2, (v, s) => `${tierWord(v, 'stealth')} (${s})`),
+        makeRow(L('补给容量', 'Supply Capacity'), uA.supply, uB.supply, true, '', 0),
+        makeRow(L('每 CP 补给', 'Supply / CP'), perCpA, perCpB, true, '', 0),
+      ].filter(Boolean),
+      armor: [
+        makeRow(L('正面装甲', 'Front Armor'), uA.armor?.front, uB.armor?.front, true, '', 0),
+        makeRow(L('侧面装甲', 'Side Armor'), uA.armor?.side, uB.armor?.side, true, '', 0),
+        makeRow(L('后部装甲', 'Rear Armor'), uA.armor?.rear, uB.armor?.rear, true, '', 0),
+        makeRow(L('顶部装甲', 'Top Armor'), uA.armor?.top, uB.armor?.top, true, '', 0),
+        makeBoolRow(L('爆炸反应装甲 ERA', 'ERA'), uA.era, uB.era, true),
+        makeBoolRow(L('主动防护 APS', 'Active Protection'), uA.aps, uB.aps, true),
+        showEcm ? makeRow('ECM', uA.ecm ?? 0, uB.ecm ?? 0, true, '%', 0) : null,
+      ].filter(Boolean),
+      mobility: [
+        makeRow(L('野地/飞行速度', 'Off-road / Air Speed'), spdA, spdB, true, ' km/h', 1),
+        makeRow(L('公路速度', 'Road Speed'), uA.roadSpeed, uB.roadSpeed, true, ' km/h', 0),
+        makeRow(L('固定翼速度', 'Plane Speed'), uA.planeSpeed, uB.planeSpeed, true, ' km/h', 0),
+        makeRow(L('回转半径', 'Turn Radius'), uA.agility, uB.agility, false, ' m', 0),
+        makeRow(L('巡航/飞行高度', 'Flight Altitude'), uA.alt ?? uA.flyAlt, uB.alt ?? uB.flyAlt, null, ' m', 0),
+        makeRow(L('低飞高度', 'Low Altitude'), uA.lowAlt, uB.lowAlt, null, ' m', 0),
+        makeRow(L('平飞投弹距离', 'Level Bomb Dist'), uA.bombDist != null ? Math.round(uA.bombDist) : null, uB.bombDist != null ? Math.round(uB.bombDist) : null, null, ' m', 0),
+        makeRow(L('落弹时间', 'Bomb Drop Time'), uA.bombTime, uB.bombTime, false, ' s', 2),
+        makeRow(L('架设时间', 'Deploy Time'), uA.deployTime, uB.deployTime, false, ' s', 1),
+        makeRow(L('收起时间', 'Pack Time'), uA.packTime, uB.packTime, false, ' s', 1),
+        makeRow(L('燃料容量', 'Fuel Capacity'), uA.fuel, uB.fuel, true, '', 0),
+        makeRow(L('续航时间', 'Autonomy'), uA.fuelDur, uB.fuelDur, true, ' s', 0),
+        makeRow(L('压制承伤修正 (老练度)', 'Supp Taken (Vet)'), vetA.suppTaken, vetB.suppTaken, false, '%', 0),
+        makeRow(L('压制恢复速率 (老练度)', 'Supp Regen (Vet)'), vetA.suppRegen, vetB.suppRegen, true, ' /s', 2),
+      ].filter(Boolean),
+      optics: [
+        makeRow(L('对地侦测', 'Vision (Ground)'), uA.vision?.g, uB.vision?.g, true, ' m', 0),
+        makeRow(L('对直升机侦测', 'Vision (Heli)'), uA.vision?.h, uB.vision?.h, true, ' m', 0),
+        makeRow(L('对空侦测', 'Vision (Air)'), uA.vision?.a, uB.vision?.a, true, ' m', 0),
+        makeRow(L('对地观瞄', 'Optics (Ground)'), uA.optics?.g, uB.optics?.g, true, '', 0, (v, s) => `${tierWord(v, 'optG')} (${s})`),
+        makeRow(L('对直升机观瞄', 'Optics (Heli)'), uA.optics?.h, uB.optics?.h, true, '', 0, (v, s) => `${tierWord(v, 'optG')} (${s})`),
+        makeRow(L('对空观瞄', 'Optics (Air)'), uA.optics?.a, uB.optics?.a, true, '', 0, (v, s) => `${tierWord(v, 'optA')} (${s})`),
+        makeRow(L('反辐射观瞄 (SEAD)', 'Anti-Radar Optics'), uA.optics?.ar, uB.optics?.ar, true, ' m', 0),
+        makeBoolRow(L('雷达防空', 'Radar AA'), uA.aaRadar, uB.aaRadar, true),
+      ].filter(Boolean),
+    };
+  }
+
+  function buildWeaponRows(uA, wA, uB, wB) {
+    const vA = calcVetWpn(uA, wA, state.vetA), vB = calcVetWpn(uB, wB, state.vetB);
+    const pA = wA?.pr || {}, pB = wB?.pr || {};
+    const r = (col, label, a, b, higher, unit = '', dec = 2) => {
+      const m = cmpMetric(a, b, higher, unit, dec);
+      return m ? { col, label, ...m } : null;
+    };
+    return [
+      // Left vertical column: Damage & Range (Output & Reach)
+      r('left', L('穿深 AP', 'Penetration AP'), wA ? (wA.pn ?? 0) : null, wB ? (wB.pn ?? 0) : null, true, '', 0),
+      r('left', L('物理伤害 HE', 'Physical Damage'), pA.PhysicalDamages ?? null, pB.PhysicalDamages ?? null, true, '', 2),
+      r('left', L('压制伤害', 'Suppression'), pA.SuppressDamages ?? null, pB.SuppressDamages ?? null, true, '', 1),
+      r('left', L('物理溅射半径', 'HE Splash'), pA.RadiusSplashPhysicalDamagesGRU ?? null, pB.RadiusSplashPhysicalDamagesGRU ?? null, true, ' m', 0),
+      r('left', L('压制溅射半径', 'Supp Splash'), wA ? (wA.sps ?? null) : null, wB ? (wB.sps ?? null) : null, true, ' m', 0),
+      r('left', L('对地最大射程', 'Ground Max Range'), pA.MaximumRangeGRU ?? null, pB.MaximumRangeGRU ?? null, true, ' m', 0),
+      r('left', L('对地最小射程', 'Ground Min Range'), pA.MinimumRangeGRU ?? null, pB.MinimumRangeGRU ?? null, false, ' m', 0),
+      r('left', L('对直升机射程', 'Heli Max Range'), pA.MaximumRangeHelicopterGRU ?? null, pB.MaximumRangeHelicopterGRU ?? null, true, ' m', 0),
+      r('left', L('对固定翼射程', 'Air Max Range'), pA.MaximumRangeAirplaneGRU ?? null, pB.MaximumRangeAirplaneGRU ?? null, true, ' m', 0),
+      r('left', L('APS 拦截射程', 'APS Intercept'), pA.MaximumRangeProjectileGRU ?? null, pB.MaximumRangeProjectileGRU ?? null, true, ' m', 0),
+      // Right vertical column: Accuracy, ROF & Logistics (Fire Control)
+      r('right', L('静止精度 (含老练度)', 'Static Acc (Vet)'), vA?.idleEff ?? null, vB?.idleEff ?? null, true, '%', 0),
+      r('right', L('移动精度 (含老练度)', 'Moving Acc (Vet)'), vA?.moveEff ?? null, vB?.moveEff ?? null, true, '%', 0),
+      r('right', L('瞄准时间 (含老练度)', 'Aim Time (Vet)'), vA?.aimEff ?? null, vB?.aimEff ?? null, false, ' s', 2),
+      r('right', L('齐射间隔 (含老练度)', 'Salvo Interval (Vet)'), vA?.salvoEff ?? null, vB?.salvoEff ?? null, false, ' s', 2),
+      r('right', L('单轮齐射发数', 'Shots / Salvo'), pA.ShotsCountPerSalvo ?? null, pB.ShotsCountPerSalvo ?? null, true, '', 0),
+      r('right', L('连射间隔', 'Inter-shot'), pA.TimeBetweenTwoShots ?? null, pB.TimeBetweenTwoShots ?? null, false, ' s', 2),
+      r('right', L('弹速', 'Projectile Speed'), pA.ProjectileSpeedGRU ?? null, pB.ProjectileSpeedGRU ?? null, true, ' m/s', 0),
+      r('right', L('最大散布 (含老练度)', 'Max Dispersion (Vet)'), vA?.dmxEff ?? null, vB?.dmxEff ?? null, false, ' m', 0),
+      r('right', L('总备弹', 'Total Ammo'), wA ? (wA.ta ?? null) : null, wB ? (wB.ta ?? null) : null, true, '', 0),
+      r('right', L('单轮补给消耗', 'Supply / Salvo'), pA.SupplyCost ?? null, pB.SupplyCost ?? null, false, '', 0),
+    ].filter(Boolean);
+  }
+
+  // P1-1: Unified diff count covering Unit Attributes + Traits + Weapons
+  function computeDiffSummary(uA, uB, unitGroups, activeWeaponRows) {
+    const unitDiffs = Object.values(unitGroups).reduce((acc, arr) => acc + arr.filter(r => !r.eq).length, 0);
+    const sA = new Set(uA.specialties || []), sB = new Set(uB.specialties || []);
+    let traitDiffs = 0;
+    sA.forEach(x => { if (!sB.has(x)) traitDiffs++; });
+    sB.forEach(x => { if (!sA.has(x)) traitDiffs++; });
+    let wpnDiffs = 0;
+    if (state.mode === 'cross') {
+      const aligned = alignCrossWeapons(uA.weapons || [], uB.weapons || []);
+      wpnDiffs = aligned.filter(p => p.status !== 'same').length;
+      if (wpnDiffs === 0 && activeWeaponRows) wpnDiffs = activeWeaponRows.filter(r => !r.eq).length;
+    } else if (activeWeaponRows) {
+      wpnDiffs = activeWeaponRows.filter(r => !r.eq).length;
+    }
+    return { total: unitDiffs + traitDiffs + wpnDiffs, unitDiffs, traitDiffs, wpnDiffs };
+  }
+
+  // V2.1: Same-baseline stacked vertical comparison list (blue A top / amber B bottom)
+  function renderStackedList(rows, emptyMsg) {
+    const filtered = state.diffOnly ? rows.filter(r => !r.eq) : rows;
+    if (!filtered.length) {
+      return `<div class="identical-banner">${esc(emptyMsg || L('本组所有属性完全一致，无数值差异', 'All metrics in this section are identical'))}</div>`;
+    }
+    const roles = getVersionRoles();
+    const tilesHtml = filtered.map(r => {
+      const maxV = Math.max(Math.abs(r.rawA || 0), Math.abs(r.rawB || 0), 1);
+      const pctA = r.rawA !== null ? (Math.abs(r.rawA) > 0 ? Math.max(2, Math.min(100, Math.round((Math.abs(r.rawA) / maxV) * 100))) : 0) : 0;
+      const pctB = r.rawB !== null ? (Math.abs(r.rawB) > 0 ? Math.max(2, Math.min(100, Math.round((Math.abs(r.rawB) / maxV) * 100))) : 0) : 0;
+      const clsA = r.winA > 0 ? 'win' : (r.winA < 0 ? 'lose' : (r.rawA === null || r.rawA === 0 ? 'muted' : ''));
+      const clsB = r.winB > 0 ? 'win' : (r.winB < 0 ? 'lose' : (r.rawB === null || r.rawB === 0 ? 'muted' : ''));
+      const fillClsA = r.winA > 0 ? 'win' : (r.winA < 0 ? 'lose' : '');
+      const fillClsB = r.winB > 0 ? 'win' : (r.winB < 0 ? 'lose' : '');
+      const toneCls = r.eq ? 'is-same' : ('is-diff' + (r.deltaCls === 'pos' ? ' tone-pos' : (r.deltaCls === 'neg' ? ' tone-neg' : '')));
+      const barA = r.noBar ? '' : `<div class="mt-track"><div class="mt-fill a ${fillClsA}" style="width:${pctA}%"></div></div>`;
+      const barB = r.noBar ? '' : `<div class="mt-track"><div class="mt-fill b ${fillClsB}" style="width:${pctB}%"></div></div>`;
+      const lineCls = r.noBar ? 'mt-line no-bar' : 'mt-line';
+      return `
+        <div class="m-tile ${toneCls}">
+          <div class="mt-head">
+            <span class="mt-label" title="${esc(r.label)}">${esc(r.label)}</span>
+            <span class="m-delta ${r.deltaCls}">${esc(r.deltaTxt)}</span>
+          </div>
+          <div class="mt-bars">
+            <div class="${lineCls}"><span class="mt-side a">${esc(roles.shortA)}</span>${barA}<span class="mt-val ${clsA}">${esc(r.aVal)}</span></div>
+            <div class="${lineCls}"><span class="mt-side b">${esc(roles.shortB)}</span>${barB}<span class="mt-val ${clsB}">${esc(r.bVal)}</span></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return `<div class="vlist">${tilesHtml}</div>`;
+  }
+
+  function renderPickerListHtml(side, selectedId) {
+    const list = side === 'a' ? state.catalogA : state.catalogB;
+    const q = state.pickerQuery.trim().toLowerCase();
+    const filtered = q ? list.filter(x => {
+      const c = COUNTRY_MAP[x.country];
+      const f = FACTORY_MAP[x.factory];
+      return (x.name || '').toLowerCase().includes(q) ||
+        (x.id || '').toLowerCase().includes(q) ||
+        (x.country || '').toLowerCase().includes(q) ||
+        (c && (c.zh.toLowerCase().includes(q) || c.en.toLowerCase().includes(q))) ||
+        (f && (f.zh.toLowerCase().includes(q) || f.en.toLowerCase().includes(q)));
+    }) : list;
+    const slice = filtered.slice(0, 80);
+    if (!slice.length) {
+      return `<div style="padding:12px;color:var(--txt2);text-align:center;">${L('无匹配单位', 'No matching units')}</div>`;
+    }
+    const items = slice.map(x => {
+      const xc = COUNTRY_MAP[x.country] || { zh: x.country || '—', en: x.country || '—' };
+      const xf = FACTORY_MAP[x.factory] || { zh: x.factory || '—', en: x.factory || '—' };
+      return `
+        <div class="picker-item ${(x.co || '').toLowerCase()} ${x.id === selectedId ? 'selected' : ''}" data-pick-side="${side}" data-pick-id="${esc(x.id)}">
+          <div>
+            <div class="picker-item-name">${esc(x.name)}</div>
+            <div class="picker-item-meta">${esc(L(xc.zh, xc.en))} · ${esc(L(xf.zh, xf.en))} · ${esc(x.id)}</div>
+          </div>
+          <span class="picker-item-cp">${x.price ?? '—'}</span>
+        </div>
+      `;
+    }).join('');
+    const foot = filtered.length > 80
+      ? `<div class="picker-foot">${L(`显示前 80 / ${filtered.length} 个结果，输入关键词进一步筛选`, `Showing 80 of ${filtered.length} — type to filter`)}</div>`
+      : `<div class="picker-foot">${L(`共 ${filtered.length} 个单位`, `${filtered.length} units`)}</div>`;
+    return items + foot;
+  }
+
+  function renderHeroCard(side, u, otherU, ver, vetLv) {
+    const isA = side === 'a';
+    const roles = getVersionRoles();
+    const verOpts = state.versions.map(vn => `<option value="${esc(vn)}" ${vn === ver ? 'selected' : ''}>${esc(vn)}</option>`).join('');
+    const verDisabled = (!isA && state.mode === 'same') ? 'disabled' : '';
+    const unitDisabled = (!isA && state.mode === 'cross') ? 'disabled' : '';
+    const sideLabel = isA ? roles.badgeA : roles.badgeB;
+    const roleType = isA ? roles.roleA : roles.roleB;
+
+    const pickerHtml = `
+      <div class="picker-wrap">
+        <button class="picker-trigger ${state.openPicker === side ? 'open' : ''}" data-open-picker="${side}" ${unitDisabled} type="button">
+          <span class="picker-trigger-txt">${esc(u ? u.name : L('选择单位…', 'Select unit…'))}</span>
+          <span style="color:var(--txt2);">▾</span>
+        </button>
+        <div class="picker-pop ${state.openPicker === side ? 'open' : ''}" data-picker-pop="${side}">
+          <div class="picker-search-box">
+            <input class="picker-search" data-picker-input="${side}" type="text" value="${esc(state.openPicker === side ? state.pickerQuery : '')}" placeholder="${L('搜索名称 / ID / 国家 / 栏位…', 'Search name / ID / country / tab…')}">
+          </div>
+          <div class="picker-list" data-picker-list="${side}">${state.openPicker === side ? renderPickerListHtml(side, u?.id) : ''}</div>
+        </div>
+      </div>
+    `;
+
+    if (!u) {
+      return `
+        <div class="side-card side-${side}">
+          <div class="side-head">
+            <div class="side-select-row">
+              <span class="side-tag ${side} role-${roleType}"><span class="role-dot"></span>${esc(sideLabel)}</span>
+              <select class="ver-select" data-ver-side="${side}" ${verDisabled}>${verOpts}</select>
+              ${pickerHtml}
+            </div>
+            <div style="padding:18px 4px;color:var(--txt2);font-size:12.5px;">${L('当前版本缺少该单位或尚未选择单位', 'Unit not present in this snapshot or not selected')}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    const c = COUNTRY_MAP[u.country] || { zh: u.country, en: u.country };
+    const f = FACTORY_MAP[u.factory] || { zh: u.factory, en: u.factory };
+    const coLabel = u.co === 'NATO' ? L('北约', 'NATO') : (u.co === 'PACT' ? L('华约', 'PACT') : esc(u.co));
+    const pk = getXpPack(u), v = getVet(u, vetLv);
+
+    const badges = [];
+    if (u.era) badges.push(`<span class="meta-pill accent">${L('爆反 ERA', 'ERA')}</span>`);
+    if (u.aps) badges.push(`<span class="meta-pill aps">${L('主动防护 APS', 'APS')}</span>`);
+    if (u.aaRadar) badges.push(`<span class="meta-pill radar">${L('雷达防空', 'RADAR AA')}</span>`);
+    if (u.optics?.ar != null) badges.push(`<span class="meta-pill ew">${L('反辐射 SEAD', 'ANTI-RADAR')}</span>`);
+    if (u.bombMode === 'level' || (u.specialties || []).includes('_level_bomber')) badges.push(`<span class="meta-pill">${L('平飞投弹', 'LEVEL BOMB')}</span>`);
+    if (u.bombMode === 'dive' || (u.specialties || []).includes('_dive_bomber')) badges.push(`<span class="meta-pill">${L('俯冲投弹', 'DIVE BOMB')}</span>`);
+
+    const otherSpecs = new Set(otherU?.specialties || []);
+    const specs = u.specialties || [];
+    const traitsHtml = specs.length ? specs.map(k => {
+      const t = TRAIT_MAP[k], lbl = t ? L(t.zh, t.en) : k;
+      const uniq = otherU && !otherSpecs.has(k);
+      return `<span class="trait-chip ${uniq ? (isA ? 'unique-a' : 'unique-b') : ''}">${uniq ? '+ ' : ''}${esc(lbl)}</span>`;
+    }).join('') : `<span class="trait-chip muted">${L('无', 'None')}</span>`;
+
+    const vetBtns = pk.levels.map(lvObj => {
+      const ok = (u.allowedVets || [0, 1, 2, 3]).includes(lvObj.lv);
+      return `<button class="vet-btn ${vetLv === lvObj.lv ? 'active ' + side : ''} ${ok ? '' : 'disabled'}" data-vet-side="${side}" data-vet="${lvObj.lv}" ${ok ? '' : 'disabled'} type="button">${lvObj.lv}★</button>`;
+    }).join('');
+
+    const vetChips = [];
+    if ((v.idleAcc || 0) > 0) vetChips.push(`${L('精度', 'Acc')} <span class="ok">+${v.idleAcc}%</span>`);
+    else if ((v.moveAcc || 0) > 0) vetChips.push(`${L('动精', 'Move')} <span class="ok">+${v.moveAcc}%</span>`);
+    if ((v.aimMul || 1) < 1) vetChips.push(`${L('瞄准', 'Aim')} <span class="ok">×${v.aimMul.toFixed(2)}</span>`);
+    if ((v.salvoMul || 1) < 1) vetChips.push(`${L('齐射', 'Salvo')} <span class="ok">×${v.salvoMul.toFixed(2)}</span>`);
+    if ((v.speedPct || 0) > 0) vetChips.push(`${L('移速', 'Spd')} <span class="ok">+${v.speedPct}%</span>`);
+    if ((v.dodge || 0) < 0) vetChips.push(`${L('闪避', 'Dodge')} <span class="ok">${v.dodge}%</span>`);
+    if ((v.suppTaken || 0) < 0) vetChips.push(`${L('承压', 'Supp')} <span class="ok">${v.suppTaken}%</span>`);
+    if (!vetChips.length) vetChips.push(`${L('自愈', 'Regen')} ${v.suppRegen}/s`);
+
+    const maxAp = (x) => x ? (x.weapons || []).reduce((m, w) => Math.max(m, w.pn || 0), 0) : null;
+    const maxRng = (x) => x ? (x.weapons || []).reduce((m, w) => Math.max(m, w.pr?.MaximumRangeGRU || 0, w.pr?.MaximumRangeAirplaneGRU || 0, w.pr?.MaximumRangeHelicopterGRU || 0), 0) : null;
+    const kpiDef = (top, v1, v2, higher, unit = '') => {
+      const has1 = v1 !== null && v1 !== undefined, has2 = v2 !== null && v2 !== undefined;
+      const eq = has1 && has2 && v1 === v2;
+      let cls = '', dTxt = has1 && has2 ? '=' : '—';
+      if (has1 && has2 && !eq) {
+        const diff = v1 - v2;
+        const win = higher ? diff > 0 : diff < 0;
+        cls = win ? 'win' : 'lose';
+        dTxt = `${diff > 0 ? '+' : ''}${diff}${unit}`;
+      }
+      return `<div class="skpi"><div class="skpi-top">${esc(top)}</div><div class="skpi-val-row"><span class="skpi-val ${cls}">${has1 ? esc(v1 + unit) : '—'}</span><span class="skpi-delta ${cls || 'eq'}">${esc(dTxt)}</span></div></div>`;
+    };
+    const thirdKpi = (u.factory === 'Planes' || otherU?.factory === 'Planes')
+      ? kpiDef('ECM', u.ecm ?? 0, otherU ? (otherU.ecm ?? 0) : null, true, '%')
+      : (u.supply != null || otherU?.supply != null)
+        ? kpiDef(L('补给', 'SUPPLY'), u.supply, otherU?.supply ?? null, true)
+        : kpiDef(L('最佳穿深', 'BEST AP'), maxAp(u), maxAp(otherU), true);
+    const fourthKpi = (u.factory === 'Planes' || otherU?.factory === 'Planes')
+      ? kpiDef(L('飞行速度', 'SPEED'), u.planeSpeed ?? u.speed, otherU ? (otherU.planeSpeed ?? otherU.speed) : null, true)
+      : (u.armorFamily === 'blindage' || otherU?.armorFamily === 'blindage')
+        ? kpiDef(L('正面装甲', 'FRONT AV'), u.armor?.front ?? null, otherU?.armor?.front ?? null, true)
+        : kpiDef(L('最大射程', 'MAX RNG'), maxRng(u), maxRng(otherU), true);
+
+    let bgVisual = '';
+    if (u.portraitUrl) {
+      const fb = esc(u.lineartUrl || '');
+      const onerr = fb ? `this.className='side-bg-lineart';this.onerror=null;this.src='${fb}';` : `this.style.display='none';`;
+      bgVisual = `<img class="side-bg-img" src="${esc(u.portraitUrl)}" alt="" onerror="${onerr}">`;
+    } else if (u.lineartUrl) {
+      bgVisual = `<img class="side-bg-lineart" src="${esc(u.lineartUrl)}" alt="" onerror="this.style.display='none'">`;
+    }
+
+    return `
+      <div class="side-card side-${side}">
+        <div class="side-bg-wrap">${bgVisual}<div class="side-bg-vignette"></div></div>
+        <div class="side-head">
+          <div class="side-select-row">
+            <span class="side-tag ${side} role-${roleType}"><span class="role-dot"></span>${esc(sideLabel)}</span>
+            <select class="ver-select" data-ver-side="${side}" ${verDisabled}>${verOpts}</select>
+            ${pickerHtml}
+          </div>
+          <div class="side-title-row">
+            <h2 class="side-name">${esc(u.name)}</h2>
+            ${badges.join('')}
+          </div>
+          <div class="side-meta-row">
+            <span class="id-pill co-${esc((u.co || '').toLowerCase())}">${coLabel}</span>
+            <span class="id-pill">${flagSvg(u.country)}<span>${esc(L(c.zh, c.en))}</span></span>
+            <span class="id-pill">${branchSvg(u.factory, u.co)}<span>${esc(L(f.zh, f.en))}</span></span>
+          </div>
+          <div class="side-traits-row">
+            <span class="row-lbl">${L('特性', 'TRAITS')}</span>
+            ${traitsHtml}
+          </div>
+        </div>
+        <div class="side-vet-bar">
+          <div class="vet-left">
+            <span class="row-lbl">${L('老练度', 'VET')}</span>
+            <div class="vet-group">${vetBtns}</div>
+          </div>
+          <span class="vet-summary">${vetLv}★ ${esc(L(v.zh, v.en))} · ${vetChips.join(' · ')}</span>
+        </div>
+        <div class="side-kpis">
+          ${kpiDef(L('价格', 'COST'), u.price, otherU?.price ?? null, false)}
+          ${kpiDef(L('生命', 'HP'), u.hp, otherU?.hp ?? null, true)}
+          ${thirdKpi}
+          ${fourthKpi}
+        </div>
+      </div>
+    `;
+  }
+
+  // P2-1: 1D Collision-Avoidance Solver for Right-Gutter SVG Callouts
+  function resolveCalloutY(items, minY, maxY, minGap) {
+    const arr = items.map(it => ({ ...it, y: Math.max(minY, Math.min(maxY, it.targetY)) }));
+    arr.sort((a, b) => (a.targetY - b.targetY) || (a.prio - b.prio));
+    for (let i = 1; i < arr.length; i++) {
+      if (arr[i].y < arr[i - 1].y + minGap) arr[i].y = arr[i - 1].y + minGap;
+    }
+    if (arr.length && arr[arr.length - 1].y > maxY) {
+      arr[arr.length - 1].y = maxY;
+      for (let i = arr.length - 2; i >= 0; i--) {
+        if (arr[i].y > arr[i + 1].y - minGap) arr[i].y = arr[i + 1].y - minGap;
+      }
+    }
+    if (arr.length && arr[0].y < minY) {
+      arr[0].y = minY;
+      for (let i = 1; i < arr.length; i++) {
+        if (arr[i].y < arr[i - 1].y + minGap) arr[i].y = arr[i - 1].y + minGap;
+      }
+    }
+    return arr;
+  }
+
+  // P2-1: Post-render real BBox check (runs after render, fonts.ready, and resize)
+  function fitDuelApCallouts() {
+    const svg = document.getElementById('duelApSvg');
+    if (!svg) return;
+    const W = +svg.dataset.w || 780;
+    const pillX = +svg.dataset.pillX || (W - 92);
+    const maxPillW = Math.max(56, W - pillX - 3);
+    svg.querySelectorAll('g.ap-callout').forEach(g => {
+      const txt = g.querySelector('text.ap-callout-text');
+      const box = g.querySelector('rect.ap-callout-box');
+      if (!txt || !box) return;
+      let fs = 9.5;
+      txt.setAttribute('font-size', String(fs));
+      try {
+        let bb = txt.getBBox();
+        if (bb.width <= 0) return;
+        while (bb.width + 10 > maxPillW && fs > 7.5) {
+          fs = +(fs - 0.5).toFixed(1);
+          txt.setAttribute('font-size', String(fs));
+          bb = txt.getBBox();
+        }
+        const fitW = Math.min(maxPillW, Math.max(58, Math.ceil(bb.width + 10)));
+        box.setAttribute('width', String(fitW));
+      } catch (_) {}
+    });
+  }
+
+  function renderDualApOverlay(uA, wA, uB, wB) {
+    const apA = buildApSteps(wA), apB = buildApSteps(wB);
+    if (!apA && !apB) return renderDualNonApBars(uA, wA, uB, wB);
+
+    const roles = getVersionRoles();
+    const W = 780, H = 216, padL = 42, padR = 104, padT = 18, padB = 28;
+    const plotR = W - padR, plotB = H - padB;
+    const plotW = plotR - padL, plotH = plotB - padT;
+    const favA = uA.armorFamily === 'blindage' ? (uA.armor?.front || 0) : null;
+    const favB = uB.armorFamily === 'blindage' ? (uB.armor?.front || 0) : null;
+    const maxX = Math.max(apA?.maxR || 0, apB?.maxR || 0, 1000);
+    const maxY = Math.max((apA?.maxPen || 0) + 3, (apB?.maxPen || 0) + 3, (favA || 0) + 3, (favB || 0) + 3, 24);
+    const xOf = (r) => padL + (r / maxX) * plotW;
+    const yOf = (p) => padT + plotH - (p / maxY) * plotH;
+
+    let grid = '';
+    const yStep = maxY > 32 ? 10 : 5;
+    for (let yv = 0; yv <= maxY; yv += yStep) {
+      const yy = yOf(yv).toFixed(1);
+      grid += `<line x1="${padL}" y1="${yy}" x2="${plotR}" y2="${yy}" stroke="#222522" stroke-width="1"/>`;
+      grid += `<text x="${padL - 6}" y="${(+yy + 3.5).toFixed(1)}" text-anchor="end" fill="#a8aca6" font-size="10.5" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">${yv}</text>`;
+    }
+    const tick = maxX >= 3500 ? 700 : (maxX >= 2000 ? 500 : 250);
+    for (let xv = 0; xv <= maxX; xv += tick) {
+      const xx = xOf(xv).toFixed(1);
+      grid += `<line x1="${xx}" y1="${padT}" x2="${xx}" y2="${plotB}" stroke="#1c1f1c" stroke-width="1"/>`;
+      grid += `<text x="${xx}" y="${H - 10}" text-anchor="middle" fill="#a8aca6" font-size="10.5" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">${xv}m</text>`;
+    }
+
+    const sameEnd = !!(apA && apB && apA.maxR === apB.maxR && apA.minPen === apB.minPen);
+    const drawCurve = (ap, color, offsetY = 0) => {
+      if (!ap) return null;
+      const pts = [];
+      ap.steps.forEach((s, idx) => {
+        const x0 = xOf(s.r0).toFixed(1), x1 = xOf(s.r1).toFixed(1), yy = (yOf(s.pen) + offsetY).toFixed(1);
+        pts.push(idx === 0 ? `M ${x0} ${yy}` : `L ${x0} ${yy}`);
+        pts.push(`L ${x1} ${yy}`);
+      });
+      const last = ap.steps[ap.steps.length - 1];
+      const lx = xOf(last.r1), ly = yOf(last.pen) + offsetY;
+      return {
+        lx, ly, pen: last.pen,
+        svg: `<path d="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="2.2"/>
+              <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3.4" fill="${color}" stroke="#101110" stroke-width="1.2"/>`
+      };
+    };
+
+    const cA = drawCurve(apA, '#58a6ff', sameEnd ? -1.2 : 0);
+    const cB = drawCurve(apB, '#ff944d', sameEnd ? 1.2 : 0);
+
+    const callouts = [];
+    if (cA) callouts.push({ kind: 'ap', color: '#58a6ff', text: `${roles.shortA} AP ${cA.pen}`, targetX: cA.lx, targetY: cA.ly, prio: 0 });
+    if (cB) callouts.push({ kind: 'ap', color: '#ff944d', text: `${roles.shortB} AP ${cB.pen}`, targetX: cB.lx, targetY: cB.ly, prio: 1 });
+
+    let favLines = '';
+    if (favB != null && favB > 0) {
+      const yy = yOf(favB);
+      favLines += `<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${plotR}" y2="${yy.toFixed(1)}" stroke="#ff944d" stroke-width="1.2" stroke-dasharray="5 3" stroke-opacity="0.74"/>`;
+      callouts.push({ kind: 'fav', color: '#ff944d', text: `${roles.shortB} FAV ${favB}`, targetX: plotR, targetY: yy, prio: 3 });
+    }
+    if (favA != null && favA > 0) {
+      const yShift = (favA === favB) ? 1.2 : 0;
+      const yy = yOf(favA) + yShift;
+      favLines += `<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${plotR}" y2="${yy.toFixed(1)}" stroke="#58a6ff" stroke-width="1.2" stroke-dasharray="2 3" stroke-opacity="0.78"/>`;
+      callouts.push({ kind: 'fav', color: '#58a6ff', text: `${roles.shortA} FAV ${favA}`, targetX: plotR, targetY: yy, prio: 2 });
+    }
+
+    const placed = resolveCalloutY(callouts, padT + 6, plotB - 6, 16);
+    const pillX = plotR + 16, pillW = padR - 20, pillH = 14;
+    let gutter = `<rect x="${plotR + 1}" y="${padT - 6}" width="${padR - 2}" height="${plotH + 12}" fill="#141614" fill-opacity="0.75"/>`;
+    gutter += `<line x1="${plotR}" y1="${padT}" x2="${plotR}" y2="${plotB}" stroke="#2b2e2b" stroke-width="1"/>`;
+    placed.forEach((it, idx) => {
+      const tx = it.targetX, ty = it.targetY, ly = it.y;
+      if (tx < plotR - 2) {
+        gutter += `<line x1="${(tx + 4).toFixed(1)}" y1="${ty.toFixed(1)}" x2="${plotR}" y2="${ty.toFixed(1)}" stroke="${it.color}" stroke-width="1" stroke-dasharray="2 3" stroke-opacity="0.45"/>`;
+      }
+      const ex = plotR + 5 + (idx % 2) * 3;
+      gutter += `<polyline points="${plotR},${ty.toFixed(1)} ${ex},${ty.toFixed(1)} ${pillX - 2},${ly.toFixed(1)}" fill="none" stroke="${it.color}" stroke-width="1" stroke-opacity="${it.kind === 'ap' ? '0.85' : '0.62'}"/>`;
+      gutter += `<circle cx="${plotR}" cy="${ty.toFixed(1)}" r="1.8" fill="${it.color}"/>`;
+      const py = (ly - pillH / 2).toFixed(1);
+      const boxRect = it.kind === 'ap'
+        ? `<rect class="ap-callout-box" x="${pillX}" y="${py}" width="${pillW}" height="${pillH}" fill="#101110" stroke="${it.color}" stroke-opacity="0.75" stroke-width="0.9"/><rect x="${pillX}" y="${py}" width="2.5" height="${pillH}" fill="${it.color}"/>`
+        : `<rect class="ap-callout-box" x="${pillX}" y="${py}" width="${pillW}" height="${pillH}" fill="#101110" stroke="${it.color}" stroke-opacity="0.62" stroke-width="0.9" stroke-dasharray="3 2"/>`;
+      gutter += `<g class="ap-callout">${boxRect}<text class="ap-callout-text" x="${pillX + 5.5}" y="${(ly + 3.4).toFixed(1)}" fill="${it.color}" font-size="9.5" font-weight="${it.kind === 'ap' ? '700' : '600'}" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">${esc(it.text)}</text></g>`;
+    });
+
+    const rAvsB = (apA && favB != null) ? effRangeVsArmor(apA, favB) : null;
+    const rBvsA = (apB && favA != null) ? effRangeVsArmor(apB, favA) : null;
+    const vLines = [];
+    if (apA && favB != null) {
+      vLines.push(rAvsB > 0
+        ? `<span style="color:#9ecbff;">● ${esc(roles.shortA)} (${esc(wA.rawId)}): ${L(`≤ ${rAvsB}m 击穿 ${roles.shortB} 正面 (FAV ${favB})`, `Penetrates ${roles.shortB} FAV ${favB} at ≤ ${rAvsB}m`)}</span>`
+        : `<span style="color:var(--err);">● ${esc(roles.shortA)} (${esc(wA.rawId)}): ${apA.mode === 'HEAT' ? L(`低于 ${roles.shortB} 正面 (FAV ${favB})，仅造成 1 点保底伤害`, `Below ${roles.shortB} FAV ${favB} — 1 fixed min dmg`) : L(`全射程无法击穿 ${roles.shortB} 正面 (FAV ${favB})`, `Cannot penetrate ${roles.shortB} FAV ${favB}`)}</span>`);
+    }
+    if (apB && favA != null) {
+      vLines.push(rBvsA > 0
+        ? `<span style="color:#ffc199;">● ${esc(roles.shortB)} (${esc(wB.rawId)}): ${L(`≤ ${rBvsA}m 击穿 ${roles.shortA} 正面 (FAV ${favA})`, `Penetrates ${roles.shortA} FAV ${favA} at ≤ ${rBvsA}m`)}</span>`
+        : `<span style="color:var(--err);">● ${esc(roles.shortB)} (${esc(wB.rawId)}): ${apB.mode === 'HEAT' ? L(`低于 ${roles.shortA} 正面 (FAV ${favA})，仅造成 1 点保底伤害`, `Below ${roles.shortA} FAV ${favA} — 1 fixed min dmg`) : L(`全射程无法击穿 ${roles.shortA} 正面 (FAV ${favA})`, `Cannot penetrate ${roles.shortA} FAV ${favA}`)}</span>`);
+    }
+    let windowTag = '';
+    if (rAvsB != null && rBvsA != null && state.mode === 'same') {
+      const diff = rAvsB - rBvsA;
+      if (diff > 0) windowTag = `<span class="verdict-pill a">▶ ${L(`A 先手击穿窗口领先 +${diff}m`, `A First-Pen Window +${diff}m`)}</span>`;
+      else if (diff < 0) windowTag = `<span class="verdict-pill b">▶ ${L(`B 先手击穿窗口领先 +${-diff}m`, `B First-Pen Window +${-diff}m`)}</span>`;
+      else windowTag = `<span class="verdict-pill eq">${L('双方正面击穿距离持平', 'Equal Frontal Penetration Window')}</span>`;
+    }
+
+    return `
+      <div class="duel-chart-box">
+        <div class="duel-chart-top">
+          <div class="duel-chart-title">
+            <span>${L('双武器穿深阶梯叠图与装甲对射窗口', 'DUAL AP STAIR-STEP OVERLAY & ENGAGEMENT WINDOW')}</span>
+            ${windowTag}
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            ${apA ? `<span class="legend-dot"><span class="legend-sw" style="background:#58a6ff;"></span>${esc(roles.shortA)}: ${esc(wA.rawId)} (${apA.mode})</span>` : ''}
+            ${apB ? `<span class="legend-dot"><span class="legend-sw" style="background:#ff944d;"></span>${esc(roles.shortB)}: ${esc(wB.rawId)} (${apB.mode})</span>` : ''}
+          </div>
+        </div>
+        <div class="duel-svg-wrap">
+          <svg id="duelApSvg" viewBox="0 0 ${W} ${H}" data-w="${W}" data-pill-x="${pillX}" data-max-x="${maxX}" data-max-y="${maxY}" data-pad-l="${padL}" data-pad-r="${padR}" data-pad-t="${padT}" data-pad-b="${padB}">
+            ${grid}
+            <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${plotB}" stroke="#343633" stroke-width="1"/>
+            <line x1="${padL}" y1="${plotB}" x2="${plotR}" y2="${plotB}" stroke="#343633" stroke-width="1"/>
+            ${favLines}
+            ${cB ? cB.svg : ''}
+            ${cA ? cA.svg : ''}
+            ${gutter}
+            <line id="duelHoverLine" x1="0" y1="${padT}" x2="0" y2="${plotB}" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2 2" opacity="0"/>
+          </svg>
+        </div>
+        <div class="duel-verdicts">
+          <div class="duel-verdict-lines">${vLines.join('') || `<span style="color:var(--txt2);">${L('双方无车体正面装甲参考线，仅展示穿深曲线对照', 'Comparing AP curves without armored hull FAV reference')}</span>`}</div>
+          <div class="hover-readout" id="duelHoverReadout">${L('悬停曲线查看同距双边穿深', 'Hover curve for live AP comparison')}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderDualNonApBars(uA, wA, uB, wB) {
+    const roles = getVersionRoles();
+    const pA = wA?.pr || {}, pB = wB?.pr || {};
+    const layers = [
+      { lbl: L('对地射程', 'Ground Range'), a: pA.MaximumRangeGRU || 0, b: pB.MaximumRangeGRU || 0 },
+      { lbl: L('对直升机射程', 'Heli Range'), a: pA.MaximumRangeHelicopterGRU || 0, b: pB.MaximumRangeHelicopterGRU || 0 },
+      { lbl: L('对固定翼射程', 'Air Range'), a: pA.MaximumRangeAirplaneGRU || 0, b: pB.MaximumRangeAirplaneGRU || 0 },
+      { lbl: L('APS 拦截射程', 'APS Intercept'), a: pA.MaximumRangeProjectileGRU || 0, b: pB.MaximumRangeProjectileGRU || 0 },
+    ].filter(x => x.a > 0 || x.b > 0);
+    const maxR = Math.max(200, ...layers.map(x => Math.max(x.a, x.b)));
+    return `
+      <div class="duel-chart-box">
+        <div class="duel-chart-top">
+          <div class="duel-chart-title"><span>${L('非穿甲火力与多层射程双边对照', 'NON-AP / AA / APS RANGE OVERLAY')}</span></div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <span class="legend-dot"><span class="legend-sw" style="background:#58a6ff;"></span>${esc(roles.shortA)}: ${esc(wA?.rawId || '—')}</span>
+            <span class="legend-dot"><span class="legend-sw" style="background:#ff944d;"></span>${esc(roles.shortB)}: ${esc(wB?.rawId || '—')}</span>
+          </div>
+        </div>
+        <div class="dual-bars">
+          ${layers.map(x => `
+            <div class="dbar-row">
+              <span style="color:var(--txt2);font-weight:700;">${x.lbl}</span>
+              <div class="dbar-track">
+                ${x.a > 0 ? `<div class="dbar-fill-a" style="width:${((x.a / maxR) * 100).toFixed(1)}%"></div>` : ''}
+                ${x.b > 0 ? `<div class="dbar-fill-b" style="width:${((x.b / maxR) * 100).toFixed(1)}%"></div>` : ''}
+              </div>
+              <span style="font-family:var(--font-mono);font-size:11px;text-align:right;">
+                <span style="color:#9ecbff;">${x.a || '—'}</span> / <span style="color:#ffc199;">${x.b || '—'}</span> m
+              </span>
+            </div>
+          `).join('') || `<div style="color:var(--txt2);font-size:12px;">${L('当前配对武器无射程数据', 'No range data for paired weapons')}</div>`}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderWpnRow(u, w, idx, side, active, diffBadge, vetLv, crossAligned) {
+    if (!w) {
+      return `<div class="wpn-row ghost" data-wpn-side="${side}" data-wpn-idx="${idx}" data-cross="${crossAligned ? 1 : 0}">
+        <div class="wpn-name-wrap"><div class="wpn-title">— ${L('此版本无该挂载', 'Not present in this version')}</div></div>
+        <div></div><div></div><div></div><div></div>
+      </div>`;
+    }
+    const vc = calcVetWpn(u, w, vetLv);
+    const spec = `${w.caliber || ''} ${w.type || ''}`.trim();
+    const ammo = `×${w.nb || 1} · ${L('备弹', 'Ammo')} ${w.ta ?? '—'}`;
+    return `
+      <div class="wpn-row ${active ? 'active-' + side : ''}" data-wpn-side="${side}" data-wpn-idx="${idx}" data-cross="${crossAligned ? 1 : 0}">
+        <div class="wpn-name-wrap">
+          <div class="wpn-title" title="${esc(w.rawId)}"><span>#${idx + 1} ${esc(w.rawId)}</span>${diffBadge}</div>
+          <div class="wpn-sub">
+            ${spec ? `<span class="wpn-sub-spec">${esc(spec)}</span>` : ''}
+            <span class="wpn-sub-ammo">${esc(ammo)}</span>
+          </div>
+        </div>
+        <div class="wpn-num ${(w.pn || 0) > 0 ? '' : 'zero'}">${w.pn ?? 0}</div>
+        <div class="wpn-num">${fmtNum(w.pr?.PhysicalDamages)}</div>
+        <div class="wpn-num">${vc.idleEff ?? 0}/${vc.moveEff ?? 0}%</div>
+        <div class="wpn-ranges">${formatRangeBadges(w)}</div>
+      </div>
+    `;
+  }
+
+  function getActiveWeaponPair(uA, uB) {
+    const wsA = uA.weapons || [], wsB = uB.weapons || [];
+    if (state.mode === 'cross') {
+      const aligned = alignCrossWeapons(wsA, wsB);
+      if (state.wIdxA >= aligned.length) state.wIdxA = 0;
+      const cur = aligned[state.wIdxA] || null;
+      return { aligned, wA: cur?.wa || null, wB: cur?.wb || null };
+    }
+    if (state.wIdxA >= wsA.length) state.wIdxA = 0;
+    if (state.wIdxB >= wsB.length) state.wIdxB = 0;
+    return { aligned: null, wA: wsA[state.wIdxA] || null, wB: wsB[state.wIdxB] || null };
+  }
+
+  function renderWeaponsSection(uA, uB, activePair, wRows) {
+    const wsA = uA.weapons || [], wsB = uB.weapons || [];
+    if (!wsA.length && !wsB.length) {
+      return renderCard('weapons', L('武器配对与弹道', 'WEAPONS & BALLISTICS'), L('双方均为无武装单位', 'Both units unarmed'),
+        `<div class="identical-banner">${L('双方均无武器挂载，请查看下方基础与后勤对比。', 'Neither unit has weapon mounts.')}</div>`);
+    }
+
+    const roles = getVersionRoles();
+    let leftHtml = '', rightHtml = '';
+    if (state.mode === 'cross' && activePair.aligned) {
+      activePair.aligned.forEach((pair, pIdx) => {
+        const isAct = pIdx === state.wIdxA;
+        const badge = pair.status === 'new' ? `<span class="diff-tag new">NEW</span>`
+          : (pair.status === 'rem' ? `<span class="diff-tag rem">REM</span>`
+          : (pair.status === 'chg' ? `<span class="diff-tag chg">DIFF</span>` : ''));
+        const showOnA = pair.status === 'chg' || (pair.wa && !pair.wb);
+        const showOnB = pair.status === 'chg' || (pair.wb && !pair.wa);
+        leftHtml += renderWpnRow(uA, pair.wa, pIdx, 'a', isAct, showOnA ? badge : '', state.vetA, true);
+        rightHtml += renderWpnRow(uB, pair.wb, pIdx, 'b', isAct, showOnB ? badge : '', state.vetB, true);
+      });
+    } else {
+      leftHtml = wsA.map((w, i) => renderWpnRow(uA, w, i, 'a', i === state.wIdxA, '', state.vetA, false)).join('') || `<div class="wpn-row ghost"><div class="wpn-title">— ${L('无武装', 'Unarmed')}</div></div>`;
+      rightHtml = wsB.map((w, i) => renderWpnRow(uB, w, i, 'b', i === state.wIdxB, '', state.vetB, false)).join('') || `<div class="wpn-row ghost"><div class="wpn-title">— ${L('无武装', 'Unarmed')}</div></div>`;
+    }
+
+    const sub = state.mode === 'cross'
+      ? L('两阶段精确对齐 · 同名未改挂载优先配对', 'Two-pass exact alignment · untouched duplicates paired first')
+      : L('点击左/右任意武器自由配对对比', 'Click any left/right weapon to pair & compare');
+
+    const leftRows = wRows.filter(x => x.col === 'left');
+    const rightRows = wRows.filter(x => x.col === 'right');
+    const visLeft = state.diffOnly ? leftRows.filter(r => !r.eq) : leftRows;
+    const visRight = state.diffOnly ? rightRows.filter(r => !r.eq) : rightRows;
+    const wpnAllEmpty = !visLeft.length && !visRight.length;
+
+    const legendStrip = `
+      <div class="cmp-legend-strip">
+        <div class="cmp-legend-group">
+          <span class="cmp-legend-item" style="color:var(--side-a);"><span class="cmp-swatch" style="background:var(--side-a);"></span>${L('上行', 'TOP')}: ${esc(roles.badgeA)} · ${esc(activePair.wA?.rawId || '—')}</span>
+          <span class="cmp-legend-item" style="color:var(--side-b);"><span class="cmp-swatch" style="background:var(--side-b);"></span>${L('下行', 'BOT')}: ${esc(roles.badgeB)} · ${esc(activePair.wB?.rawId || '—')}</span>
+        </div>
+        <span style="font-family:var(--font-mono);font-size:10.5px;">${L('同左起点上下对照 · 两竖列自上而下顺读', 'Same-baseline stacked · 2 vertical columns')}</span>
+      </div>`;
+
+    let wpnMetricsHtml = '';
+    if (wpnAllEmpty) {
+      wpnMetricsHtml = `<div class="identical-banner">${esc(L('该武器在两个版本间完全一致，无数值改动', 'This weapon is identical across both versions'))}</div>`;
+    } else {
+      const bothCols = visLeft.length > 0 && visRight.length > 0;
+      wpnMetricsHtml = `
+        ${legendStrip}
+        <div class="wpn-two-vcols ${bothCols ? '' : 'single-col'}">
+          ${visLeft.length ? `<div class="vcol-box"><div class="vcol-head"><span>${L('伤害与射程', 'DAMAGE & RANGE')}</span><span class="vcol-head-sub">OUTPUT & REACH</span></div>${renderStackedList(leftRows)}</div>` : ''}
+          ${visRight.length ? `<div class="vcol-box"><div class="vcol-head"><span>${L('精度、射速与后勤', 'ACC, ROF & LOGISTICS')}</span><span class="vcol-head-sub">FIRE CONTROL</span></div>${renderStackedList(rightRows)}</div>` : ''}
+        </div>`;
+    }
+
+    return renderCard('weapons', L('武器配对与弹道', 'WEAPONS & BALLISTICS'), sub, `
+      <div class="wpn-match-grid">
+        <div>
+          <div class="wpn-col-head a"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;"><span class="ver-mini-badge ${roles.roleA}">${esc(roles.badgeA)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(uA.name)} (${wsA.length})</span></span><span style="font-family:var(--font-mono);font-size:11px;flex-shrink:0;">${esc(state.verA)}</span></div>
+          <div class="wpn-roster">${leftHtml}</div>
+        </div>
+        <div>
+          <div class="wpn-col-head b"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;"><span class="ver-mini-badge ${roles.roleB}">${esc(roles.badgeB)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(uB.name)} (${wsB.length})</span></span><span style="font-family:var(--font-mono);font-size:11px;flex-shrink:0;">${esc(state.verB)}</span></div>
+          <div class="wpn-roster">${rightHtml}</div>
+        </div>
+      </div>
+      ${renderDualApOverlay(uA, activePair.wA, uB, activePair.wB)}
+      ${wpnMetricsHtml}
+    `);
+  }
+
+  function renderDualRingsCard(uA, uB, activePair) {
+    const wA = activePair.wA, wB = activePair.wB;
+    let layer = state.ringLayer;
+    if (layer === 'weapon') {
+      const pA = wA?.pr || {}, pB = wB?.pr || {};
+      if ((pA.MaximumRangeProjectileGRU || 0) > 0 || (pB.MaximumRangeProjectileGRU || 0) > 0) layer = 'p';
+      else if ((pA.MaximumRangeAirplaneGRU || 0) > 0 && !(pA.MaximumRangeGRU > 0) && (pB.MaximumRangeAirplaneGRU || 0) > 0 && !(pB.MaximumRangeGRU > 0)) layer = 'a';
+      else if ((pA.MaximumRangeHelicopterGRU || 0) > 0 && !(pA.MaximumRangeGRU > 0) && !(pB.MaximumRangeGRU > 0)) layer = 'h';
+      else layer = 'g';
+    }
+    const getLayerRange = (w, ly) => {
+      const p = w?.pr || {};
+      if (ly === 'p') return p.MaximumRangeProjectileGRU || 0;
+      if (ly === 'a') return p.MaximumRangeAirplaneGRU || 0;
+      if (ly === 'h') return p.MaximumRangeHelicopterGRU || 0;
+      return p.MaximumRangeGRU || 0;
+    };
+    const getLayerVis = (u, ly) => ly === 'a' ? (u.vision?.a || 0) : (ly === 'h' ? (u.vision?.h || 0) : (ly === 'g' ? (u.vision?.g || 0) : 0));
+
+    const visA = getLayerVis(uA, layer), visB = getLayerVis(uB, layer);
+    const rngA = getLayerRange(wA, layer), rngB = getLayerRange(wB, layer);
+    const maxR = Math.max(300, visA, visB, rngA, rngB);
+    const niceMax = maxR <= 500 ? 500 : (maxR >= 20000 ? Math.ceil(maxR / 5000) * 5000 : (maxR >= 5000 ? Math.ceil(maxR / 2000) * 2000 : Math.ceil(maxR / 1000) * 1000));
+    const scaleLbl = niceMax >= 1000 ? `${(niceMax / 1000).toFixed(niceMax % 1000 === 0 ? 0 : 1)}km` : `${niceMax}m`;
+    const cx = 112, cy = 112, maxPx = 94;
+    const rad = (r) => Math.max(4, (r / niceMax) * maxPx).toFixed(1);
+
+    let svg = `
+      <line x1="10" y1="${cy}" x2="214" y2="${cy}" stroke="#262926" stroke-width="1"/>
+      <line x1="${cx}" y1="10" x2="${cx}" y2="214" stroke="#262926" stroke-width="1"/>
+      <circle cx="${cx}" cy="${cy}" r="${maxPx}" fill="none" stroke="#262926" stroke-width="1"/>
+      <circle cx="${cx}" cy="${cy}" r="${(maxPx * 0.5).toFixed(1)}" fill="none" stroke="#1f221f" stroke-width="1"/>
+      <text x="${cx + 4}" y="18" fill="#a8aca6" font-size="10.5" font-family="'IBM Plex Mono','IBM Plex Sans SC',Consolas,monospace">${scaleLbl}</text>
+    `;
+    if (visA > 0) svg += `<circle cx="${cx}" cy="${cy}" r="${rad(visA)}" fill="none" stroke="#58a6ff" stroke-width="1.4" stroke-dasharray="5 3" stroke-opacity="0.85"/>`;
+    if (visB > 0) svg += `<circle cx="${cx}" cy="${cy}" r="${rad(visB)}" fill="none" stroke="#ff944d" stroke-width="1.4" stroke-dasharray="3 3" stroke-opacity="0.85"/>`;
+    if (rngA > 0) svg += `<circle cx="${cx}" cy="${cy}" r="${rad(rngA)}" fill="#58a6ff" fill-opacity="0.08" stroke="#58a6ff" stroke-width="2"/>`;
+    if (rngB > 0) svg += `<circle cx="${cx}" cy="${cy}" r="${rad(rngB)}" fill="#ff944d" fill-opacity="0.08" stroke="#ff944d" stroke-width="2"/>`;
+    svg += `<rect x="${cx - 3}" y="${cy - 3}" width="6" height="6" fill="var(--accent)"/>`;
+
+    const tabs = [
+      { k: 'weapon', zh: '自动匹配当前武器', en: 'Auto Weapon' },
+      { k: 'g', zh: '对地层', en: 'Ground' },
+      { k: 'h', zh: '对直升机层', en: 'Heli' },
+      { k: 'a', zh: '对空层', en: 'Air' },
+    ];
+    const rows = [
+      layer !== 'p' ? { label: L('当前层视野', 'Layer Vision'), ...cmpMetric(visA || null, visB || null, true, ' m', 0) } : null,
+      { label: L('配对武器射程', 'Paired Weapon Range'), ...cmpMetric(rngA || null, rngB || null, true, ' m', 0) },
+      layer === 'g' ? { label: L('隐蔽加成', 'Stealth'), ...cmpMetric(uA.concealment, uB.concealment, true, '', 2) } : null,
+    ].filter(x => x && (x.rawA !== null || x.rawB !== null));
+
+    const roles = getVersionRoles();
+    return renderCard('rings', L('双单位视野与射程叠环', 'DUAL VISION × RANGE OVERLAY'),
+      L(`蓝 = ${roles.shortA} · 橙 = ${roles.shortB} · 虚线视野 · 实线射程`, `Blue = ${roles.shortA} · Amber = ${roles.shortB} · Dashed Vis · Solid Rng`), `
+      <div class="ring-tabs">
+        ${tabs.map(t => `<button class="ring-tab ${state.ringLayer === t.k ? 'active' : ''}" data-ring-layer="${t.k}" type="button">${L(t.zh, t.en)}</button>`).join('')}
+      </div>
+      <div class="dual-ring-grid">
+        <div class="ring-box"><svg viewBox="0 0 224 224">${svg}</svg></div>
+        <div>${renderStackedList(rows)}</div>
+      </div>
+    `);
+  }
+
+  function renderCard(key, title, subtitle, bodyHtml) {
+    const col = state.collapsedCards.has(key);
+    return `
+      <section class="card ${col ? 'collapsed' : ''}" data-card="${key}">
+        <div class="card-head" data-toggle-card="${key}">
+          <div class="card-title"><span>${title}</span>${subtitle ? `<span class="card-subtitle">${esc(subtitle)}</span>` : ''}</div>
+          <span class="card-arrow">${col ? '▶' : '▼'}</span>
+        </div>
+        <div class="card-body">${bodyHtml}</div>
+      </section>
+    `;
+  }
+
+  function updateStickyBar() {
+    const bar = document.getElementById('stickyVsBar');
+    const hero = document.getElementById('vsHeroSection');
+    const scroller = document.getElementById('pageScroll');
+    if (!bar || !hero || !state.unitA || !state.unitB) {
+      if (bar) bar.classList.remove('visible');
+      return;
+    }
+    const show = scroller.scrollTop > (hero.offsetTop + hero.offsetHeight - 24);
+    bar.classList.toggle('visible', show);
+  }
+
+  function renderStickyContent(uA, uB) {
+    const bar = document.getElementById('stickyVsBar');
+    if (!uA || !uB) { bar.innerHTML = ''; bar.classList.remove('visible'); return; }
+    const roles = getVersionRoles();
+    bar.innerHTML = `
+      <div class="sticky-vs-inner">
+        <div class="sticky-side a">
+          <span class="sticky-meta">${esc(state.verA)} · ${state.vetA}★</span>
+          <span class="sticky-name"><span class="ver-mini-badge ${roles.roleA}" style="margin-right:5px;">${esc(roles.badgeA)}</span>${esc(uA.name)}</span>
+        </div>
+        <span class="sticky-vs-pill">VS</span>
+        <div class="sticky-side b">
+          <span class="sticky-name"><span class="ver-mini-badge ${roles.roleB}" style="margin-right:5px;">${esc(roles.badgeB)}</span>${esc(uB.name)}</span>
+          <span class="sticky-meta">${esc(state.verB)} · ${state.vetB}★</span>
+        </div>
+        <button class="sticky-top-btn" id="btnScrollTop" type="button">↑ ${L('回顶部', 'Top')}</button>
+      </div>
+    `;
+  }
+
+  function render() {
+    document.body.classList.toggle('theme-wuling', state.theme === 'cyan');
+    const uA = state.unitA, uB = state.unitB;
+    const bothValid = !!(uA && uB);
+
+    if (uA && !(uA.allowedVets || [0, 1, 2, 3]).includes(state.vetA)) state.vetA = uA.defaultVet ?? 0;
+    if (uB && !(uB.allowedVets || [0, 1, 2, 3]).includes(state.vetB)) state.vetB = uB.defaultVet ?? 0;
+
+    let unitGroups = null, activePair = null, wRows = [], diffSum = { total: 0, unitDiffs: 0, traitDiffs: 0, wpnDiffs: 0 };
+    if (bothValid) {
+      unitGroups = buildUnitRows(uA, uB);
+      activePair = getActiveWeaponPair(uA, uB);
+      wRows = buildWeaponRows(uA, activePair.wA, uB, activePair.wB);
+      diffSum = computeDiffSummary(uA, uB, unitGroups, wRows);
+    }
+
+    const filterItemsHtml = GROUP_META.map(g => {
+      const checked = state.enabledGroups.has(g.key);
+      const cnt = unitGroups && unitGroups[g.key] ? `${unitGroups[g.key].filter(r => !r.eq).length}/${unitGroups[g.key].length}` : 'LIVE';
+      return `<label class="filter-chk"><span class="filter-chk-left"><input type="checkbox" data-group-chk="${g.key}" ${checked ? 'checked' : ''}><span>${L(g.zh, g.en)}</span></span><span class="filter-chk-count">${cnt}</span></label>`;
+    }).join('');
+
+    const sectionsHtml = [];
+    if (bothValid) {
+      if (state.enabledGroups.has('weapons')) sectionsHtml.push(renderWeaponsSection(uA, uB, activePair, wRows));
+      const leftColCards = [];
+      const rightColCards = [];
+      if (state.enabledGroups.has('rings')) leftColCards.push(renderDualRingsCard(uA, uB, activePair));
+      const unitSecMeta = [
+        { key: 'armor',    col: 'left',  zh: '装甲与防护', en: 'ARMOR & PROTECTION' },
+        { key: 'core',     col: 'right', zh: '基础与后勤', en: 'CORE & LOGISTICS' },
+        { key: 'mobility', col: 'right', zh: '机动与航空', en: 'MOBILITY & AIRFRAME' },
+        { key: 'optics',   col: 'right', zh: '侦测与观瞄', en: 'VISION & OPTICS' },
+      ];
+      unitSecMeta.forEach(m => {
+        if (!state.enabledGroups.has(m.key)) return;
+        const rows = unitGroups[m.key];
+        const dc = rows.filter(r => !r.eq).length;
+        if (state.diffOnly && dc === 0) return;
+        const html = renderCard(m.key, L(m.zh, m.en),
+          `${dc} ${L('项差异', 'diffs')} / ${rows.length} ${L('项', 'total')}`,
+          renderStackedList(rows));
+        if (m.col === 'left') leftColCards.push(html);
+        else rightColCards.push(html);
+      });
+      if (leftColCards.length || rightColCards.length) {
+        const bothCols = leftColCards.length > 0 && rightColCards.length > 0;
+        sectionsHtml.push(`
+          <div class="modules-two-cols ${bothCols ? '' : 'single-col'}">
+            ${leftColCards.length ? `<div class="mod-col">${leftColCards.join('')}</div>` : ''}
+            ${rightColCards.length ? `<div class="mod-col">${rightColCards.join('')}</div>` : ''}
+          </div>
+        `);
+      }
+      if (state.diffOnly && diffSum.total === 0) {
+        sectionsHtml.push(`<div class="identical-banner">${L('当前双方单位所有属性、特性与武器完全一致', 'Both units are 100% identical across stats, traits, and weapons')}</div>`);
+      }
+    } else {
+      sectionsHtml.push(`<div class="status-banner">${esc(state.status || L('请选择有效的版本和单位进行对比', 'Select valid versions and units to compare'))}</div>`);
+    }
+
+    const diffTip = L(`单位属性 ${diffSum.unitDiffs} 项 · 特性 ${diffSum.traitDiffs} 项 · 武器 ${diffSum.wpnDiffs} 项`,
+      `Stats: ${diffSum.unitDiffs} · Traits: ${diffSum.traitDiffs} · Weapons: ${diffSum.wpnDiffs}`);
+
+    document.getElementById('appRoot').innerHTML = `
+      <div class="compare-toolbar">
+        <div class="tb-left">
+          <div class="seg-group">
+            <button class="seg-btn ${state.mode === 'cross' ? 'active' : ''}" data-mode="cross" type="button">${L('跨版本同单位', 'Cross-Version')}</button>
+            <button class="seg-btn ${state.mode === 'same' ? 'active' : ''}" data-mode="same" type="button">${L('同版本双单位', 'Dual-Unit')}</button>
+          </div>
+          <button class="tb-btn ${state.diffOnly ? 'active' : ''}" id="btnDiffOnly" type="button" title="${esc(diffTip)}">
+            <span>${L('仅看差异', 'Diff Only')}</span>
+            <span class="tb-badge">${diffSum.total}</span>
+          </button>
+          <button class="tb-btn ${state.vetSync ? 'active' : ''}" id="btnVetSync" type="button" title="${L('锁定后切换任意一侧老练度将同步另一侧，避免跨版本误判', 'Sync vet tiers across A and B')}">
+            <span>${state.vetSync ? '🔒' : '🔓'} ${L('同步老练度', 'Sync Vet')}</span>
+          </button>
+          <button class="tb-btn" id="btnSwap" type="button">⇄ ${L('互换 A / B', 'Swap')}</button>
+        </div>
+        <div class="tb-right">
+          <div class="pop-wrap">
+            <button class="tb-btn ${state.openPicker === 'filter' ? 'active' : ''}" id="btnFilterPop" type="button">
+              ${L('显示模块', 'Sections')} (${state.enabledGroups.size}/${GROUP_META.length}) ▾
+            </button>
+            <div class="filter-popover ${state.openPicker === 'filter' ? 'open' : ''}" id="filterPopover">
+              <div class="filter-pop-head">
+                <span class="filter-pop-title">${L('对比模块筛选', 'COMPARE SECTIONS')}</span>
+                <div class="filter-pop-actions">
+                  <button class="link-mini" id="btnGrpAll" type="button">${L('全选', 'All')}</button>
+                  <button class="link-mini" id="btnGrpReset" type="button">${L('重置', 'Reset')}</button>
+                </div>
+              </div>
+              <div class="filter-pop-body">${filterItemsHtml}</div>
+            </div>
+          </div>
+          <button class="tb-btn" id="btnBackDetail" type="button">← ${L('单位详情', 'Unit Details')}</button>
+        </div>
+      </div>
+
+      <section class="vs-hero" id="vsHeroSection">
+        ${renderHeroCard('a', uA, uB, state.verA, state.vetA)}
+        <div class="vs-center">
+          <div class="vs-badge">VS</div>
+          <button class="vs-swap-mini" id="btnSwapMini" type="button" title="${L('互换 A / B', 'Swap A / B')}">⇄</button>
+        </div>
+        ${renderHeroCard('b', uB, uA, state.verB, state.vetB)}
+      </section>
+
+      ${sectionsHtml.join('')}
+    `;
+
+    renderStickyContent(uA, uB);
+    updateStickyBar();
+    if (bothValid) {
+      bindDuelApHover(uA, uB, activePair);
+      fitDuelApCallouts();
+    }
+
+    if (state.openPicker === 'a' || state.openPicker === 'b') {
+      const inp = document.querySelector(`[data-picker-input="${state.openPicker}"]`);
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    }
+  }
+
+  function bindDuelApHover(uA, uB, activePair) {
+    const svg = document.getElementById('duelApSvg');
+    if (!svg) return;
+    const roles = getVersionRoles();
+    const apA = buildApSteps(activePair.wA), apB = buildApSteps(activePair.wB);
+    const line = document.getElementById('duelHoverLine');
+    const readout = document.getElementById('duelHoverReadout');
+    const W = +svg.dataset.w || 780, padL = +svg.dataset.padL, padR = +svg.dataset.padR, maxX = +svg.dataset.maxX;
+    const plotW = W - padL - padR;
+
+    svg.addEventListener('mousemove', (e) => {
+      const rect = svg.getBoundingClientRect();
+      const sx = ((e.clientX - rect.left) / rect.width) * W;
+      const cx = Math.max(padL, Math.min(W - padR, sx));
+      const dist = Math.round(((cx - padL) / plotW) * maxX);
+      const pA = penAtDist(apA, dist), pB = penAtDist(apB, dist);
+      line.setAttribute('x1', cx.toFixed(1)); line.setAttribute('x2', cx.toFixed(1)); line.setAttribute('opacity', '0.85');
+      readout.textContent = `${dist}m → ${roles.shortA} AP ${pA ?? '—'}  |  ${roles.shortB} AP ${pB ?? '—'}`;
+    });
+    svg.addEventListener('mouseleave', () => {
+      line.setAttribute('opacity', '0');
+      readout.textContent = L('悬停曲线查看同距双边穿深', 'Hover curve for live AP comparison');
+    });
+  }
+
+  function requestHostCompare(nextMode, nextVerA, nextVerB, nextIdA, nextIdB) {
+    postToHost({
+      type: 'requestCompare',
+      mode: nextMode,
+      verA: nextVerA,
+      verB: nextVerB,
+      idA: nextIdA,
+      idB: nextIdB,
+    });
+  }
+
+  // ---------- PUBLIC HOST API ----------
+  const api = {
+    setInit(msg) {
+      if (Array.isArray(msg.versions)) state.versions = msg.versions;
+      if (msg.versionTimes && typeof msg.versionTimes === 'object') state.versionTimes = msg.versionTimes;
+      if (msg.mode === 'cross' || msg.mode === 'same') state.mode = msg.mode;
+      if (msg.verA) state.verA = msg.verA;
+      if (msg.verB) state.verB = msg.verB;
+      if (msg.theme) state.theme = msg.theme === 'cyan' ? 'cyan' : 'yellow';
+      if (msg.lang) state.lang = msg.lang === 'en' ? 'en' : 'zh';
+      if (typeof msg.vetSync === 'boolean') state.vetSync = msg.vetSync;
+      render();
+    },
+    setCatalog(msg) {
+      const arr = Array.isArray(msg.units) ? msg.units : [];
+      if (msg.side === 'a' || msg.side === 'both') state.catalogA = arr;
+      if (msg.side === 'b' || msg.side === 'both') state.catalogB = arr;
+      if (state.openPicker === 'a' || state.openPicker === 'b') {
+        const listEl = document.querySelector(`[data-picker-list="${state.openPicker}"]`);
+        const curId = state.openPicker === 'a' ? state.unitA?.id : state.unitB?.id;
+        if (listEl) listEl.innerHTML = renderPickerListHtml(state.openPicker, curId);
+      }
+    },
+    setComparison(msg) {
+      const prevMode = state.mode;
+      if (msg.mode === 'cross' || msg.mode === 'same') state.mode = msg.mode;
+      if (msg.verA != null) state.verA = msg.verA;
+      if (msg.verB != null) state.verB = msg.verB;
+      if (msg.theme) state.theme = msg.theme === 'cyan' ? 'cyan' : 'yellow';
+      if (msg.lang) state.lang = msg.lang === 'en' ? 'en' : 'zh';
+      const samePair = msg.preserveSelection &&
+        state.unitA?.id === msg.unitA?.id && state.unitB?.id === msg.unitB?.id && prevMode === state.mode;
+      state.unitA = msg.unitA || null;
+      state.unitB = msg.unitB || null;
+      state.status = msg.status || '';
+      if (typeof msg.vetSync === 'boolean') state.vetSync = msg.vetSync;
+      else if (prevMode !== state.mode) state.vetSync = state.mode === 'cross';
+      if (!samePair) {
+        state.vetA = typeof msg.vetA === 'number' ? msg.vetA : (state.unitA?.defaultVet ?? 0);
+        state.vetB = typeof msg.vetB === 'number' ? msg.vetB : (state.vetSync ? state.vetA : (state.unitB?.defaultVet ?? 0));
+        state.wIdxA = typeof msg.wIdxA === 'number' ? msg.wIdxA : 0;
+        state.wIdxB = typeof msg.wIdxB === 'number' ? msg.wIdxB : 0;
+        if (typeof msg.diffOnly === 'boolean') state.diffOnly = msg.diffOnly;
+        state.openPicker = null;
+        state.pickerQuery = '';
+      }
+      render();
+      emitState();
+    },
+    setTheme(theme) { state.theme = theme === 'cyan' ? 'cyan' : 'yellow'; render(); },
+    setLang(lang) { state.lang = lang === 'en' ? 'en' : 'zh'; render(); },
+    closeTransient() { closePopovers(); },
+    clear(status) { state.unitA = null; state.unitB = null; state.status = status || ''; closePopovers(); render(); },
+    getState() {
+      return {
+        mode: state.mode, verA: state.verA, verB: state.verB,
+        idA: state.unitA?.id || null, idB: state.unitB?.id || null,
+        vetA: state.vetA, vetB: state.vetB, vetSync: state.vetSync,
+        wIdxA: state.wIdxA, wIdxB: state.wIdxB, diffOnly: state.diffOnly,
+        theme: state.theme, lang: state.lang, openPicker: state.openPicker,
+      };
+    }
+  };
+  window.__warnerdCompare = api;
+
+  if (hasWebViewHost()) {
+    window.chrome.webview.addEventListener('message', (ev) => {
+      const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+      if (!msg || !msg.type) return;
+      if (msg.type === 'setInit') api.setInit(msg);
+      else if (msg.type === 'setCatalog') api.setCatalog(msg);
+      else if (msg.type === 'setComparison') api.setComparison(msg);
+      else if (msg.type === 'setTheme') api.setTheme(msg.theme);
+      else if (msg.type === 'setLang') api.setLang(msg.lang);
+      else if (msg.type === 'closeTransient') api.closeTransient();
+      else if (msg.type === 'clear') api.clear(msg.status);
+    });
+  }
+
+  // Sticky bar scroll sync + wheel boundary guard inside popovers
+  const scroller = document.getElementById('pageScroll');
+  scroller.addEventListener('scroll', updateStickyBar, { passive: true });
+  scroller.addEventListener('wheel', (e) => {
+    if (!state.openPicker) return;
+    const popList = e.target.closest('.picker-list, .filter-pop-body');
+    if (popList) {
+      const atTop = popList.scrollTop <= 0 && e.deltaY < 0;
+      const atBottom = (popList.scrollTop + popList.clientHeight >= popList.scrollHeight - 1) && e.deltaY > 0;
+      if (atTop || atBottom || popList.scrollHeight <= popList.clientHeight) e.preventDefault();
+      return;
+    }
+    if (e.target.closest('.picker-pop, .filter-popover')) e.preventDefault();
+  }, { passive: false });
+
+  window.addEventListener('blur', () => closePopovers());
+  // P2-1: Re-check SVG right-gutter callout BBox when offline fonts finish loading or viewport resizes
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { try { fitDuelApCallouts(); } catch (_) {} });
+  }
+  let _fitTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(_fitTimer);
+    _fitTimer = setTimeout(() => { try { fitDuelApCallouts(); } catch (_) {} }, 80);
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (state.openPicker && !e.target.closest('.picker-pop, .filter-popover, [data-open-picker], #btnFilterPop')) {
+      closePopovers();
+    }
+  });
+
+  document.getElementById('stickyVsBar').addEventListener('click', (e) => {
+    if (e.target.closest('#btnScrollTop')) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  document.getElementById('appRoot').addEventListener('click', (e) => {
+    const inPop = e.target.closest('.picker-pop, .filter-popover, [data-open-picker], #btnFilterPop');
+    if (state.openPicker && !inPop) closePopovers();
+
+    const modeBtn = e.target.closest('[data-mode]');
+    if (modeBtn) {
+      const m = modeBtn.dataset.mode;
+      if (m === state.mode) return;
+      state.mode = m;
+      state.vetSync = (m === 'cross');
+      const nextIdA = state.unitA?.id || null;
+      const nextIdB = m === 'cross' ? nextIdA : (state.unitB?.id || nextIdA);
+      const nextVerB = m === 'same' ? state.verA : state.verB;
+      state.wIdxA = 0; state.wIdxB = 0;
+      if (hasWebViewHost()) requestHostCompare(m, state.verA, nextVerB, nextIdA, nextIdB);
+      else render();
+      return;
+    }
+
+    if (e.target.closest('#btnDiffOnly')) { state.diffOnly = !state.diffOnly; render(); emitState(); return; }
+    if (e.target.closest('#btnVetSync')) {
+      state.vetSync = !state.vetSync;
+      if (state.vetSync && state.unitB && (state.unitB.allowedVets || [0, 1, 2, 3]).includes(state.vetA)) state.vetB = state.vetA;
+      render(); emitState(); return;
+    }
+    if (e.target.closest('#btnSwap') || e.target.closest('#btnSwapMini')) {
+      const nVerA = state.verB, nVerB = state.verA;
+      const nIdA = state.unitB?.id || null, nIdB = state.unitA?.id || null;
+      [state.vetA, state.vetB] = [state.vetB, state.vetA];
+      [state.wIdxA, state.wIdxB] = [state.wIdxB, state.wIdxA];
+      if (hasWebViewHost()) {
+        requestHostCompare(state.mode, nVerA, nVerB, nIdA, nIdB);
+      } else {
+        [state.verA, state.verB] = [nVerA, nVerB];
+        [state.unitA, state.unitB] = [state.unitB, state.unitA];
+        render();
+      }
+      return;
+    }
+
+    if (e.target.closest('#btnFilterPop')) { state.openPicker = state.openPicker === 'filter' ? null : 'filter'; render(); return; }
+    if (e.target.closest('#btnGrpAll') || e.target.closest('#btnGrpReset')) { state.enabledGroups = new Set(GROUP_META.map(g => g.key)); render(); return; }
+    if (e.target.closest('#btnBackDetail')) {
+      if (hasWebViewHost()) postToHost({ type: 'backToDetail' });
+      else showToast(L('独立预览模式：正式软件内返回单位详情', 'Standalone preview: returns to Unit Details in app'));
+      return;
+    }
+
+    const openP = e.target.closest('[data-open-picker]');
+    if (openP && !openP.disabled) {
+      const side = openP.dataset.openPicker;
+      state.openPicker = state.openPicker === side ? null : side;
+      state.pickerQuery = '';
+      render(); return;
+    }
+
+    const pickItem = e.target.closest('[data-pick-id]');
+    if (pickItem) {
+      const side = pickItem.dataset.pickSide, id = pickItem.dataset.pickId;
+      state.openPicker = null; state.pickerQuery = '';
+      const nIdA = (state.mode === 'cross' || side === 'a') ? id : (state.unitA?.id || null);
+      const nIdB = (state.mode === 'cross' || side === 'b') ? id : (state.unitB?.id || null);
+      state.wIdxA = 0; state.wIdxB = 0;
+      if (hasWebViewHost()) requestHostCompare(state.mode, state.verA, state.verB, nIdA, nIdB);
+      else showToast(`Selected ${id}`);
+      return;
+    }
+
+    const vetBtn = e.target.closest('[data-vet-side]');
+    if (vetBtn && !vetBtn.disabled) {
+      const side = vetBtn.dataset.vetSide, lv = Number(vetBtn.dataset.vet);
+      if (state.vetSync) {
+        if (state.unitA && (state.unitA.allowedVets || [0, 1, 2, 3]).includes(lv)) state.vetA = lv;
+        if (state.unitB && (state.unitB.allowedVets || [0, 1, 2, 3]).includes(lv)) state.vetB = lv;
+      } else if (side === 'a') state.vetA = lv;
+      else state.vetB = lv;
+      render(); emitState(); return;
+    }
+
+    const wRow = e.target.closest('[data-wpn-side]');
+    if (wRow && !wRow.classList.contains('ghost')) {
+      const idx = Number(wRow.dataset.wpnIdx);
+      if (wRow.dataset.cross === '1') { state.wIdxA = idx; state.wIdxB = idx; }
+      else if (wRow.dataset.wpnSide === 'a') state.wIdxA = idx;
+      else state.wIdxB = idx;
+      render(); emitState(); return;
+    }
+
+    const rTab = e.target.closest('[data-ring-layer]');
+    if (rTab) { state.ringLayer = rTab.dataset.ringLayer; render(); return; }
+
+    const toggleC = e.target.closest('[data-toggle-card]');
+    if (toggleC) {
+      const k = toggleC.dataset.toggleCard;
+      if (state.collapsedCards.has(k)) state.collapsedCards.delete(k); else state.collapsedCards.add(k);
+      render(); return;
+    }
+  });
+
+  document.getElementById('appRoot').addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-ver-side]');
+    if (sel) {
+      const side = sel.dataset.verSide, ver = sel.value;
+      const nVerA = (state.mode === 'same' || side === 'a') ? ver : state.verA;
+      const nVerB = (state.mode === 'same' || side === 'b') ? ver : state.verB;
+      if (hasWebViewHost()) requestHostCompare(state.mode, nVerA, nVerB, state.unitA?.id || null, state.unitB?.id || null);
+      else { state.verA = nVerA; state.verB = nVerB; render(); }
+      return;
+    }
+    const chk = e.target.closest('[data-group-chk]');
+    if (chk) {
+      const k = chk.dataset.groupChk;
+      if (chk.checked) state.enabledGroups.add(k); else state.enabledGroups.delete(k);
+      render();
+    }
+  });
+
+  // In-place picker search update (zero full-page re-render while typing across 3900+ units!)
+  document.getElementById('appRoot').addEventListener('input', (e) => {
+    const inp = e.target.closest('[data-picker-input]');
+    if (!inp) return;
+    const side = inp.dataset.pickerInput;
+    state.pickerQuery = inp.value;
+    const listEl = document.querySelector(`[data-picker-list="${side}"]`);
+    const curId = side === 'a' ? state.unitA?.id : state.unitB?.id;
+    if (listEl) listEl.innerHTML = renderPickerListHtml(side, curId);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R'))) { e.preventDefault(); return; }
+    if (e.key === 'Escape' && closePopovers()) return;
+  });
+
+  // Boot: Host WebView2 vs Standalone Preview
+  if (hasWebViewHost()) {
+    postToHost({ type: 'ready' });
+  } else {
+    document.body.classList.add('standalone');
+    if (location.protocol === 'file:') {
+      const fl = document.createElement('link');
+      fl.rel = 'stylesheet';
+      fl.href = '../assets/fonts/warnerd-fonts.css';
+      document.head.appendChild(fl);
+    }
+    document.getElementById('pvYellow').addEventListener('click', () => { document.getElementById('pvYellow').classList.add('active'); document.getElementById('pvCyan').classList.remove('active'); api.setTheme('yellow'); });
+    document.getElementById('pvCyan').addEventListener('click', () => { document.getElementById('pvCyan').classList.add('active'); document.getElementById('pvYellow').classList.remove('active'); api.setTheme('cyan'); });
+    document.getElementById('pvCN').addEventListener('click', () => { document.getElementById('pvCN').classList.add('active'); document.getElementById('pvEN').classList.remove('active'); api.setLang('zh'); });
+    document.getElementById('pvEN').addEventListener('click', () => { document.getElementById('pvEN').classList.add('active'); document.getElementById('pvCN').classList.remove('active'); api.setLang('en'); });
+    const demoLeo = {
+      id: 'Unit_Leopard_2A4_NL', name: 'LEOPARD 2A4(C)', co: 'NATO', country: 'NL', factory: 'Tanks',
+      price: 280, hp: 10, speed: 70, roadSpeed: 80, armorFamily: 'blindage', armor: { front: 18, side: 6, rear: 5, top: 3 },
+      era: false, aps: false, ecm: 0, danger: 142, aaRadar: false, fuel: 1200, fuelDur: 633, concealment: 1,
+      vision: { g: 3500, h: 4947, a: 5654 }, optics: { g: 2473, h: 2473, a: 706, ar: null }, supply: null,
+      specialties: ['_smoke_launcher'], xpPack: 'ExperienceLevelsPackDescriptor_XP_pack_simple_v3', allowedVets: [0, 1, 2, 3], defaultVet: 0,
+      lineartUrl: '../assets/unit-thumbnails/tank.png',
+      weapons: [{ rawId: 'Canon_AP_120mm_L44_late_2A4', nb: 1, sv: 42, ta: 42, pn: 21, apType: 'KINETIC', apStepM: 175, caliber: '120mm', type: 'TANK GUN', traits: 'HE / KINETIC / MOTION', sps: 42, dmn: 18, dmx: 106, pr: { PhysicalDamages: 1, SuppressDamages: 82, Idling: 65, Moving: 60, MinimumRangeGRU: 35, MaximumRangeGRU: 2275, TimeBetweenTwoShots: 1, TimeBetweenTwoSalvos: 6.5, AimingTime: 3, ShotsCountPerSalvo: 1, RadiusSplashPhysicalDamagesGRU: 1, ProjectileSpeedGRU: 2088, SupplyCost: 12 } }]
+    };
+    const demoT80 = {
+      id: 'Unit_T80BV_SOV', name: 'T-80BV', co: 'PACT', country: 'SOV', factory: 'Tanks',
+      price: 260, hp: 11, speed: 60, roadSpeed: 75, armorFamily: 'blindage', armor: { front: 17, side: 7, rear: 4, top: 3 },
+      era: true, aps: false, ecm: 0, danger: 138, aaRadar: false, fuel: 1100, fuelDur: 450, concealment: 1,
+      vision: { g: 3500, h: 4947, a: 5654 }, optics: { g: 2473, h: 2473, a: 706, ar: null }, supply: null,
+      specialties: ['_smoke_launcher', '_era'], xpPack: 'ExperienceLevelsPackDescriptor_XP_pack_simple_v3', allowedVets: [0, 1, 2, 3], defaultVet: 0,
+      lineartUrl: '../assets/unit-thumbnails/tank.png',
+      weapons: [{ rawId: 'Canon_AP_125mm_2A46M1_early', nb: 1, sv: 34, ta: 34, pn: 19, apType: 'KINETIC', apStepM: 175, caliber: '125mm', type: 'TANK GUN', traits: 'HE / KINETIC / MOTION / autoloader', sps: 42, dmn: 18, dmx: 106, pr: { PhysicalDamages: 1, SuppressDamages: 82, Idling: 60, Moving: 55, MinimumRangeGRU: 35, MaximumRangeGRU: 2275, TimeBetweenTwoShots: 1, TimeBetweenTwoSalvos: 6.5, AimingTime: 3, ShotsCountPerSalvo: 1, RadiusSplashPhysicalDamagesGRU: 1, ProjectileSpeedGRU: 2088, SupplyCost: 12 } }]
+    };
+    api.setInit({ versions: ['20261023_1', '20261127_1'], mode: 'same', verA: '20261127_1', verB: '20261127_1', vetSync: false });
+    api.setCatalog({ side: 'both', units: [demoLeo, demoT80].map(u => ({ id: u.id, name: u.name, co: u.co, country: u.country, factory: u.factory, price: u.price })) });
+    api.setComparison({ mode: 'same', verA: '20261127_1', verB: '20261127_1', unitA: demoLeo, unitB: demoT80, vetSync: false });
+  }
+})();
+</script>
+</body>
+</html>
