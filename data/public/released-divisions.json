@@ -1,0 +1,406 @@
+{
+  "schemaVersion": "public-visibility-policy-v1",
+  "policyVersion": "public-visibility-policy-v1",
+  "releasedDlcCount": 16,
+  "releasedDivisionCount": 79,
+  "releasedDlcs": [
+    {
+      "id": "vanilla",
+      "zh": "本体",
+      "en": "Vanilla"
+    },
+    {
+      "id": "eap",
+      "zh": "抢鲜体验包",
+      "en": "Early Access Pack"
+    },
+    {
+      "id": "nemesis1",
+      "zh": "宿敌#1 - 空中突击",
+      "en": "Nemesis #1 - Air Assault"
+    },
+    {
+      "id": "nemesis2",
+      "zh": "宿敌#2 - 阿尔比翁高原",
+      "en": "Nemesis #2 - Plateau d'Albion"
+    },
+    {
+      "id": "northag",
+      "zh": "北方集团军群",
+      "en": "NORTHAG"
+    },
+    {
+      "id": "nemesis3",
+      "zh": "宿敌#3 - 国土阵线",
+      "en": "Nemesis #3 - Home Front"
+    },
+    {
+      "id": "rp11",
+      "zh": "增援包#11 - 低地雄狮",
+      "en": "RP #11 Low Countries' Lions"
+    },
+    {
+      "id": "southag",
+      "zh": "南方集团军群",
+      "en": "SOUTHAG"
+    },
+    {
+      "id": "nemesis4",
+      "zh": "宿敌#4 - 首都防卫",
+      "en": "Nemesis #4 - Capital Defense"
+    },
+    {
+      "id": "nemesis5",
+      "zh": "宿敌#5 - 南翼阵线",
+      "en": "Nemesis #5 - Southern Flank"
+    },
+    {
+      "id": "nemesis6",
+      "zh": "宿敌#6 - 马格德堡反击",
+      "en": "Nemesis #6 - The Magdeburg Counterstrike"
+    },
+    {
+      "id": "landjut",
+      "zh": "日德兰司令部",
+      "en": "LANDJUT"
+    },
+    {
+      "id": "nemesis7",
+      "zh": "宿敌#7 - 紧急状态",
+      "en": "Nemesis #7 - State of Emergency"
+    },
+    {
+      "id": "nemesis8",
+      "zh": "宿敌#8 - 学徒出阵",
+      "en": "Nemesis #8 - School Out!"
+    },
+    {
+      "id": "tropicstorm",
+      "zh": "热带风暴",
+      "en": "Tropic Storm"
+    },
+    {
+      "id": "nemesis9",
+      "zh": "宿敌#9 - 哈瓦那日出",
+      "en": "Nemesis #9 - Havana Sunrise"
+    }
+  ],
+  "releasedDivisions": [
+    {
+      "id": "US_3rd_Arm_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "US_82nd_Airborne_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "US_8th_Inf_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "US_11ACR_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "UK_1st_Armoured_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "UK_2nd_Infantry_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "FR_11e_Para_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "FR_5e_Blindee_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "RFA_2_PzGrenadier_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "RFA_5_Panzer_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "RFA_TerrKo_Sud_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "SOV_79_Gds_Tank_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "SOV_39_Gds_Rifle_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "SOV_119IndTkBrig_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "SOV_35_AirAslt_Brig_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "RDA_4_MSD_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "RDA_7_Panzer_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "RDA_KdA_Bezirk_Erfurt_multi",
+      "dlc": "vanilla"
+    },
+    {
+      "id": "NATO_Garnison_Berlin_multi",
+      "dlc": "eap"
+    },
+    {
+      "id": "US_24th_Inf_multi",
+      "dlc": "eap"
+    },
+    {
+      "id": "US_35th_Inf_multi",
+      "dlc": "eap"
+    },
+    {
+      "id": "SOV_6IndMSBrig_multi",
+      "dlc": "eap"
+    },
+    {
+      "id": "WP_Unternehmen_Zentrum_multi",
+      "dlc": "eap"
+    },
+    {
+      "id": "SOV_27_Gds_Rifle_multi",
+      "dlc": "eap"
+    },
+    {
+      "id": "RDA_Rugen_Gruppierung",
+      "dlc": "eap"
+    },
+    {
+      "id": "US_101st_Airmobile_multi",
+      "dlc": "nemesis1"
+    },
+    {
+      "id": "SOV_56_AirAslt_Brig_multi",
+      "dlc": "nemesis1"
+    },
+    {
+      "id": "FR_152e_Infanterie_multi",
+      "dlc": "nemesis2"
+    },
+    {
+      "id": "SOV_76_VDV_multi",
+      "dlc": "nemesis2"
+    },
+    {
+      "id": "US_9th_Mot_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "UK_4th_Armoured_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "UK_5th_Airborne_Brigade_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "NL_4e_Divisie_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "BEL_16e_Mecanisee_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "SOV_25_Tank_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "RDA_9_Panzer_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "POL_20_Pancerna_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "POL_4_Zmechanizowana_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "POL_Korpus_Desantowy_multi",
+      "dlc": "northag"
+    },
+    {
+      "id": "US_6th_Light_multi",
+      "dlc": "nemesis3"
+    },
+    {
+      "id": "SOV_157_Rifle_multi",
+      "dlc": "nemesis3"
+    },
+    {
+      "id": "NL_CLKA_multi",
+      "dlc": "rp11"
+    },
+    {
+      "id": "BEL_Division_Mobilisation_multi",
+      "dlc": "rp11"
+    },
+    {
+      "id": "FR_6e_Blindee_Legere_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "FR_Division_du_Rhin_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "RFA_1_Luftlande_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "ESP_Division_Brunete_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "CAN_1st_Canadian_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "SOV_31_Tank_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "SOV_17_Gds_Tank_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "TCH_1_Tank_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "TCH_19_MSD_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "TCH_303_Tank_multi",
+      "dlc": "southag"
+    },
+    {
+      "id": "UK_London_HDR_multi",
+      "dlc": "nemesis4"
+    },
+    {
+      "id": "SOV_2_Gds_Rifle_multi",
+      "dlc": "nemesis4"
+    },
+    {
+      "id": "ESP_Division_Guzman_multi",
+      "dlc": "nemesis5"
+    },
+    {
+      "id": "TCH_2_MSD_multi",
+      "dlc": "nemesis5"
+    },
+    {
+      "id": "US_1st_Cavalry_multi",
+      "dlc": "nemesis6"
+    },
+    {
+      "id": "SOV_1_Gds_Rifle_multi",
+      "dlc": "nemesis6"
+    },
+    {
+      "id": "US_2nd_Marine_multi",
+      "dlc": "landjut"
+    },
+    {
+      "id": "RFA_6_PzGrenadier_multi",
+      "dlc": "landjut"
+    },
+    {
+      "id": "DK_Jyske_multi",
+      "dlc": "landjut"
+    },
+    {
+      "id": "DK_Ostre_Landkommando_multi",
+      "dlc": "landjut"
+    },
+    {
+      "id": "SOV_94_Gds_Rifle_multi",
+      "dlc": "landjut"
+    },
+    {
+      "id": "SOV_336_Naval_Brigade_multi",
+      "dlc": "landjut"
+    },
+    {
+      "id": "POL_15_Zmechanizowana_multi",
+      "dlc": "landjut"
+    },
+    {
+      "id": "RDA_20_MSD_multi",
+      "dlc": "landjut"
+    },
+    {
+      "id": "FR_ZdD_Paris_multi",
+      "dlc": "nemesis7"
+    },
+    {
+      "id": "SOV_DON_100_multi",
+      "dlc": "nemesis7"
+    },
+    {
+      "id": "RFA_VTK_42_multi",
+      "dlc": "nemesis8"
+    },
+    {
+      "id": "SOV_71_Tank_multi",
+      "dlc": "nemesis8"
+    },
+    {
+      "id": "BRZ_3a_Divisao_multi",
+      "dlc": "tropicstorm"
+    },
+    {
+      "id": "CUB_1a_Division_Tankes_multi",
+      "dlc": "tropicstorm"
+    },
+    {
+      "id": "US_4th_Marine_multi",
+      "dlc": "tropicstorm"
+    },
+    {
+      "id": "US_7th_Light_multi",
+      "dlc": "tropicstorm"
+    },
+    {
+      "id": "VEN_1a_Division_multi",
+      "dlc": "tropicstorm"
+    },
+    {
+      "id": "VEN_4a_Division_multi",
+      "dlc": "tropicstorm"
+    },
+    {
+      "id": "US_26th_Inf_multi",
+      "dlc": "nemesis9"
+    },
+    {
+      "id": "CUB_MTT_multi",
+      "dlc": "nemesis9"
+    }
+  ]
+}

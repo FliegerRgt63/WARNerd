@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -3355,18 +3355,13 @@ public class PatchPage : Page
         if (IsDisposed) return;
         if (e.Error != null || e.Cancelled)
         {
-            generating = false;
-            UseWaitCursor = false;
-            if (hasPending) StartPending();
-            else PostError(e.Error != null ? e.Error.Message : "生成已取消");
+            FinishGenerationFailure(e.Error != null ? e.Error.Message : "生成已取消");
             return;
         }
         PatchResult result = e.Result as PatchResult;
         if (result == null)
         {
-            generating = false;
-            UseWaitCursor = false;
-            PostError("生成结果为空");
+            FinishGenerationFailure("生成结果为空");
             return;
         }
         if (result.Revision != revision)
@@ -3391,10 +3386,19 @@ public class PatchPage : Page
         }
         catch (Exception ex)
         {
-            generating = false;
-            UseWaitCursor = false;
-            PostError("无法显示报告：" + ex.Message);
+            FinishGenerationFailure("无法显示报告：" + ex.Message);
         }
+    }
+
+    void FinishGenerationFailure(string message)
+    {
+        generating = false;
+        autoGenerateRequested = false;
+        reportRendered = false;
+        UseWaitCursor = false;
+        status = "生成失败：" + (message ?? "未知错误");
+        if (hasPending) StartPending();
+        else PostError(message ?? "生成失败");
     }
 
     void StartPending()

@@ -42,6 +42,11 @@ class Breakpoints {
     static void Attach(string page){
         Wait(500);
         for(int j=0;j<900;j++){
+            if(page=="patch"&&!f.PatchReadyForShot()&&!f.PatchRunningForShot()){
+                string status="patch FAILED status="+f.PatchStatusForShot();
+                Note(status);
+                throw new InvalidOperationException(status);
+            }
             var web=(Control)program.GetMethod("FindBrowser",hidden).Invoke(null,new object[]{f.CurrentPageForTest});
             if(web!=null){
                 core=web.GetType().GetProperty("CoreWebView2").GetValue(web,null);
@@ -55,7 +60,7 @@ class Breakpoints {
             }
             Wait(100);
         }
-        throw new TimeoutException(page);
+        throw new TimeoutException(page=="patch"?page+" status="+f.PatchStatusForShot():page);
     }
     static void OnFailure(object sender,Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedEventArgs e){
         Note("FAIL WebView2 "+e.ProcessFailedKind+" "+e.Reason+" exit="+e.ExitCode); failures++;

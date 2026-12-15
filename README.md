@@ -49,9 +49,9 @@
 
 ## 数据来源
 
-- 单位/武器/师团/规则：当前快照绑定到 `_sources.json` 的版本目录（现有为 20261023v1_VIP）；
+- 单位/武器/师团/规则：当前快照绑定到 `_sources.json` 的已发布版本目录；
 - FOB 额外读 `BuildingDescriptors.ndf`（`Factory/Logistic`，175 点），不在 `TacticalUnits.ndf`；
-- 中文师名：`VersionDiffTool\division-names.csv`（76/77 + `TerrKdo`/`TerrKo` 别名）；
+- 中文师名：公开策略 `data\public\division-names.csv`（只含已发布白名单；单 EXE 随嵌入资源）；
 - 卡组库：`data\decks\*.json`；快照：`cache\*.json`；不写游戏目录、不改旧项目。
 
 ## 无头命令
@@ -96,7 +96,7 @@ WARNerd.exe /importzip <base.zip> [快照名]
 ## 验证摘要
 
 - P0/P1：两对 HTML/weapons 逐字节（第二对仅 token Trim 少 18 字节）；20261023 Inspector 缓存逐字节一致；
-- 跨版本显示名：20261016 独有 528 个黑鸟单位，目录模式 528 个回退 ID，快照 token 模式 0 个；
+- 跨版本显示名：20261016 独有的 528 个内部代号单位，目录模式 528 个回退 ID，快照 token 模式 0 个；
 - 快照导入：目录导入缓存除 `name` 外与旧缓存逐字节一致；base.zip payload 一致；
 - 组卡：BEL 8 栏 / 59 单位 / 3358 单位池；77 师团、77 预置卡组审计 0 错误；
 - 卡组码：样例 `FhJlhox…` 176 字符 round-trip=true，35/35，AP 50/50；

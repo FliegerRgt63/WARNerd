@@ -74,12 +74,14 @@ static partial class Program
                     if(page=="deck")f.ShowSection(1);
                     if(page=="patch"){f.ShowSection(2);Pump(600);f.GeneratePatchForShot();}
                     bool ready=false;
+                    bool failedFast=false;
                     for(int i=0;i<900&&!ready;i++){
                         Pump(100);
                         ready=page=="unit"?f.UnitPageForTest.WebReadyForShot:page=="compare"?f.ComparePageForTest.WebReadyForShot:page=="deck"?f.DeckPageForTest.WebReadyForShot:f.PatchReadyForShot();
+                        if(page=="patch"&&!ready&&!f.PatchRunningForShot()){Log(log,"patch FAILED status="+f.PatchStatusForShot());errors++;failedFast=true;break;}
                     }
                     var browser=FindBrowser(f.CurrentPageForTest);
-                    if(!ready||browser==null){Log(log,page+" NOT READY");errors++;continue;}
+                    if(!ready||browser==null){if(!failedFast)Log(log,page+" NOT READY status="+(page=="patch"?f.PatchStatusForShot():""));errors++;continue;}
                     browser.CoreWebView2.ProcessFailed+=(s,e)=>{Log(log,"WebView2 "+e.ProcessFailedKind+" "+e.Reason+" exit="+e.ExitCode);errors++;};
                     if(page=="unit"){
                         var roster=f.UnitPageForTest;
