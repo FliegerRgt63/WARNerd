@@ -74,7 +74,11 @@ try {
     foreach ($rel in @("dev/build.bat","dev/tools/dpi/build.ps1","dev/tools/dpi/Target.cs") + $policyRel) { [void]$inputSet.Add($rel) }
     foreach ($a in $compilerArgs) {
         $text = [string]$a
-        if ($text -match '^/(?:r|reference):(.+)$') { [void]$inputSet.Add((Get-RelativePath (Join-Path $root $Matches[1]))) }
+        if ($text -match '^/(?:r|reference):(.+)$') {
+            $ref = $Matches[1]
+            # Framework assembly simple names resolve from the compiler framework directory, not worktree files.
+            if ($ref -match '[\\/]' -or (Test-Path -LiteralPath (Join-Path $root $ref) -PathType Leaf)) { [void]$inputSet.Add((Get-RelativePath (Join-Path $root $ref))) }
+        }
         elseif ($text -match '^/resource:(.+)$') { $src = $Matches[1].Split(',')[0]; [void]$inputSet.Add((Get-RelativePath (Join-Path $root $src))) }
         elseif ($text -match '\.cs$' -and -not $text.StartsWith('/')) { [void]$inputSet.Add((Get-RelativePath (Join-Path $root $text))) }
     }
