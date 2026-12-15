@@ -1982,7 +1982,6 @@ public static partial class PatchNotesCore {
     }
 
     public static void EnsureVisibilityPolicyReady(bool devMode) {
-        _policyError = null;
         if (Environment.GetEnvironmentVariable("WARNERD_FORCE_POLICY_ERROR") == "1") {
             _policyError = "隔离策略校验失败（已触发策略不可用保护，停止生成、缓存复用与导出）。";
             throw new InvalidOperationException(_policyError);

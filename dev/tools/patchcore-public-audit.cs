@@ -107,7 +107,7 @@ public static class PatchCorePublicAudit
             File.WriteAllText(f1,j1,Utf8);File.WriteAllText(f2,j2,Utf8);Log("json "+Path.GetFileName(f1)+" bytes="+new FileInfo(f1).Length);Log("json "+Path.GetFileName(f2)+" bytes="+new FileInfo(f2).Length);
             Check("PT03 deterministic-json",j1==Json.Serialize(PatchNotesCore.BuildDiffDocument(r1,"20260825v1_stable","20260827v1_stable",dsOld,dsNew,false,divCN)));
             T04(doc1);T13(doc1);T14(Json.DeserializeObject(File.ReadAllText(f1,Encoding.UTF8)) as Dictionary<string,object>,"public-DS1");T14(Json.DeserializeObject(File.ReadAllText(f2,Encoding.UTF8)) as Dictionary<string,object>,"public-DS2");
-            Check("PT06 legacy-html",html1!=null&&html1.IndexOf("data-dlc",StringComparison.Ordinal)>=0&&html1.IndexOf("warnerd",StringComparison.OrdinalIgnoreCase)>=0);
+            Check("PT06 legacy-html",html1!=null&&html1.IndexOf("data-dlc",StringComparison.Ordinal)>=0&&html1.TrimEnd().EndsWith("</html>",StringComparison.OrdinalIgnoreCase));
             // PT07-PT10 isolated cache lifecycle.
             string cacheDir=Path.Combine(OutDir,"cache-test");if(Directory.Exists(cacheDir))Directory.Delete(cacheDir,true);Directory.CreateDirectory(cacheDir);cleanup.Add(cacheDir);
             sw=Stopwatch.StartNew();bool saved=PatchDiffCache.Save(cacheDir,"20260825v1_stable","20260827v1_stable",dsOld,dsNew,false,r1);long saveMs=sw.ElapsedMilliseconds;sw.Restart();PatchNotesCore.NoteResult hit;string err;bool ok=PatchDiffCache.TryLoad(cacheDir,"20260825v1_stable","20260827v1_stable",dsOld,dsNew,false,out hit,out err);long hitMs=sw.ElapsedMilliseconds;
