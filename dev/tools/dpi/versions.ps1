@@ -3,13 +3,14 @@ param(
     [ValidateSet("versionsdpi","versionaudit")][string]$Audit = "versionsdpi"
 )
 $ErrorActionPreference="Stop"
+$manifestArg=$BuildManifest
 $root=(Resolve-Path (Join-Path $PSScriptRoot "../../..")).Path
 . (Join-Path $PSScriptRoot "run-standard-check.ps1")
-$m=Assert-BuildManifest -Path $BuildManifest -ExpectedMode dpi -Root $root
+$m=Assert-BuildManifest -Path $manifestArg -ExpectedMode dpi -Root $root
 $base=Join-Path $root ("dev/out/runs/"+$m.run_id+"/dpi-"+$Audit)
 if(Test-Path -LiteralPath $base){Remove-Item -LiteralPath $base -Recurse -Force}
 New-Item -ItemType Directory -Path $base -Force | Out-Null
-$binding=Initialize-BoundTestRun -Root $root -RunDir $base -Kind ("dpi-"+$Audit) -Manifest $m -ManifestPath $BuildManifest
+$binding=Initialize-BoundTestRun -Root $root -RunDir $base -Kind ("dpi-"+$Audit) -Manifest $m -ManifestPath $manifestArg
 $oldReq=$env:WARNERD_REQUIRE_EXTERNAL_PUBLIC_POLICY; $oldPriv=$env:WARNERD_UNRELEASED_DLC_FILE
 try {
     $env:WARNERD_REQUIRE_EXTERNAL_PUBLIC_POLICY="1"; Remove-Item Env:WARNERD_UNRELEASED_DLC_FILE -ErrorAction SilentlyContinue
@@ -21,7 +22,7 @@ try {
     $logPath=Join-Path $base $logName
     $text=if(Test-Path -LiteralPath $logPath){[IO.File]::ReadAllText($logPath,[Text.Encoding]::UTF8)}else{""}
     $ok=($code -eq 0 -and (($Audit -eq "versionaudit" -and $text.Contains("failed=0")) -or ($Audit -eq "versionsdpi" -and $text.Contains("failures=0"))))
-    $result=[ordered]@{schema="warnerd-dpi-audit-result-v1";audit=$Audit;manifest_sha256=(Get-FileSha256Hex $BuildManifest);actual_tested_exe_sha256=$binding.actual_tested_exe_sha256;exit_code=$code;passed=$ok;raw_log=$logPath;log_bytes=([Text.Encoding]::UTF8.GetByteCount($text))}
+    $result=[ordered]@{schema="warnerd-dpi-audit-result-v1";audit=$Audit;manifest_sha256=(Get-FileSha256Hex $manifestArg);actual_tested_exe_sha256=$binding.actual_tested_exe_sha256;exit_code=$code;passed=$ok;raw_log=$logPath;log_bytes=([Text.Encoding]::UTF8.GetByteCount($text))}
     [IO.File]::WriteAllText((Join-Path $base ("result-"+$Audit+".json")),($result|ConvertTo-Json -Depth 4),(New-Object Text.UTF8Encoding($false)))
     Write-Output ("DPI_AUDIT="+$(if($ok){"PASS"}else{"FAIL"})+" audit="+$Audit+" exit="+$code+" exe="+$binding.actual_tested_exe_sha256+" run="+$base)
     if(-not $ok){exit 1}else{exit 0}

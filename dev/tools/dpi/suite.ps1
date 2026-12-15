@@ -1,12 +1,13 @@
 param([Parameter(Mandatory=$true)][string]$BuildManifest)
 $ErrorActionPreference="Stop"
+$manifestArg=$BuildManifest
 $root=(Resolve-Path (Join-Path $PSScriptRoot "../../..")).Path
 . (Join-Path $PSScriptRoot "run-standard-check.ps1")
-$m=Assert-BuildManifest -Path $BuildManifest -ExpectedMode dpi -Root $root
+$m=Assert-BuildManifest -Path $manifestArg -ExpectedMode dpi -Root $root
 $run=Join-Path $root ("dev/out/runs/"+$m.run_id+"/dpi-suite")
 if(Test-Path -LiteralPath $run){Remove-Item -LiteralPath $run -Recurse -Force}
 New-Item -ItemType Directory -Path $run -Force | Out-Null
-$binding=Initialize-BoundTestRun -Root $root -RunDir $run -Kind "dpi-suite" -Manifest $m -ManifestPath $BuildManifest
+$binding=Initialize-BoundTestRun -Root $root -RunDir $run -Kind "dpi-suite" -Manifest $m -ManifestPath $manifestArg
 $oldReq=$env:WARNERD_REQUIRE_EXTERNAL_PUBLIC_POLICY; $oldPriv=$env:WARNERD_UNRELEASED_DLC_FILE
 $failures=New-Object System.Collections.ArrayList; $records=New-Object System.Collections.ArrayList; $verifyOk=$false
 function Invoke-DisplayAudit([string]$command){
@@ -43,7 +44,7 @@ try {
     } finally { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=$previous }
     try { & (Join-Path $PSScriptRoot "verify-edges.ps1") -Directory $run 2>&1 | Tee-Object (Join-Path $run "verify-edges.log") | Out-Host; $verifyOk=($failures.Count -eq 0); if(-not $verifyOk){$verifyOk=$false} } catch { $verifyOk=$false; [void]$failures.Add("verify-edges"); Add-Content -LiteralPath (Join-Path $run "verify-edges.log") -Value ([string]$_) -Encoding UTF8 }
     $ok=($failures.Count -eq 0 -and $verifyOk)
-    $result=[ordered]@{schema="warnerd-dpi-suite-result-v1";manifest_sha256=(Get-FileSha256Hex $BuildManifest);actual_tested_exe_sha256=$binding.actual_tested_exe_sha256;passed=$ok;failures=@($failures.ToArray());verify_edges_ok=$verifyOk;commands=@($records.ToArray());run_dir=$run}
+    $result=[ordered]@{schema="warnerd-dpi-suite-result-v1";manifest_sha256=(Get-FileSha256Hex $manifestArg);actual_tested_exe_sha256=$binding.actual_tested_exe_sha256;passed=$ok;failures=@($failures.ToArray());verify_edges_ok=$verifyOk;commands=@($records.ToArray());run_dir=$run}
     [IO.File]::WriteAllText((Join-Path $run "suite-result.json"),($result|ConvertTo-Json -Depth 8),(New-Object Text.UTF8Encoding($false)))
     Write-Output ("DPI_SUITE="+$(if($ok){"PASS"}else{"FAIL"})+" commands="+$records.Count+" failures="+$failures.Count+" run="+$run)
     if(-not $ok){exit 1}else{exit 0}
