@@ -1,0 +1,14 @@
+AGENTS.md
+THIRD_PARTY_NOTICES.md
+dev/governance/allowlists/git-allowlist.json
+dev/governance/allowlists/git-allowlist-commit1.txt
+dev/governance/allowlists/git-allowlist-commit2.txt
+dev/governance/templates/ticket.template.yaml
+dev/governance/templates/BOARD.template.md
+dev/tools/check-staged-git-safety.ps1
+dev/tools/check-ticket-scope.ps1
+assets/fonts/licenses/Archivo-OFL.txt
+assets/fonts/licenses/IBM-Plex-OFL.txt
+assets/fonts/licenses/Share-Tech-Mono-OFL.txt
+assets/fonts/licenses/Space-Grotesk-OFL.txt
+dev/dependencies/WebView2-1.0.2535.41/LICENSE.txt

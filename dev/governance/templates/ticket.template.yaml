@@ -1,0 +1,36 @@
+# WARNerd Standard Task Ticket Template (Store runtime copies in D:\WARNerd-Coordination\tickets\<TASK_ID>.yaml)
+task_id: "P0-XX"
+title: "<Concise imperative task title>"
+task_type: "code"                      # code | ui | audit | backup | infra
+owner: "DeepSeek"                      # DeepSeek | Gemini | Astra
+reviewer: "Gemini"                     # Astra | Gemini | User-via-Bailong
+dispatcher: "Astra"                    # Astra | User-via-Bailong
+status: "PENDING"                      # PENDING | DISPATCHED | ACKNOWLEDGED | IN_PROGRESS | REVIEW | ACCEPTED | MERGED | REWORK | BLOCKED
+dispatch_attempt: 1
+state_revision: 1
+base_commit: "<40-char main SHA or PRE_GIT_BOOTSTRAP>"
+worktree: "WARNerd-wt-deepseek"        # main repo ONLY for Step 0.3 bootstrap; independent worktree thereafter
+branch: "deepseek/p0-xx-slug"
+depends_on:
+  - task_id: "P0-00"
+    required_status: "MERGED"          # MERGED for code dependencies; ACCEPTED for non-code audit dependencies
+contract_refs: []
+allowed_files:
+  - "<explicit relative path or glob>"
+forbidden_scope:
+  - "WARNerd.exe"
+  - "AGENTS.md"
+  - "cache/**"
+  - "unit-icons/**"
+  - "*unreleased-dlc*"
+  - "*VIP*"
+deliverables:
+  - "<verifiable deliverable 1>"
+acceptance_commands:
+  - "<exact runnable command 1>"
+dispatched_at_utc: null
+acknowledged_at_utc: null
+execution_session_ref: null            # Filled by owner at ACKNOWLEDGED: "<Tool>/<SessionId>"
+old_owner_stopped_confirmed: null      # Required true before reassignment
+reassigned_from: null
+merge_commit: null                     # Filled by dispatcher when transitioning ACCEPTED -> MERGED
