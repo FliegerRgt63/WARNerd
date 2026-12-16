@@ -20,10 +20,13 @@ function Assert-BuildManifest {
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][ValidateSet("standard","dpi")][string]$ExpectedMode,[Parameter(Mandatory)][string]$Root)
     if(-not (Test-Path -LiteralPath $Path -PathType Leaf)){throw "Build manifest not found: $Path"}
     $m=Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
-    $required=@("schema","mode","run_id","git_head","git_tree_oid","worktree_clean","compiler_version","compiler_args_sha256","compiler_args","compiler_exit_code","warning_count","error_count","exe_path","exe_sha256","public_policy_version","public_policy_json_sha256","public_policy_zh_sha256","public_policy_en_sha256","inputs_manifest_sha256","inputs")
+    $required=@("schema","mode","run_id","git_head","git_tree_oid","worktree_clean","host_ps_version","host_ps_edition","host_process_path","host_pshome","compiler_version","compiler_args_sha256","compiler_args","compiler_exit_code","warning_count","error_count","exe_path","exe_sha256","exe_config_required","exe_config_input","exe_config_output","exe_config_sha256","exe_config_bytes","public_policy_version","public_policy_json_sha256","public_policy_zh_sha256","public_policy_en_sha256","inputs_manifest_sha256","inputs")
     foreach($k in $required){ if(@($m.PSObject.Properties.Name) -notcontains $k){throw "Build manifest missing field $k"} }
     if($m.schema -ne "warnerd-build-manifest-v1"){throw "Unexpected build manifest schema"}
     if($m.mode -ne $ExpectedMode){throw "Build manifest mode mismatch: expected $ExpectedMode got $($m.mode)"}
+    if([string]$m.host_ps_edition -ne "Desktop" -or [string]$m.host_ps_version -notmatch '^5\.1\.'){throw "Manifest lacks native Windows PowerShell 5.1 Desktop host evidence"}
+    if([string]$m.host_process_path -notmatch '(?i)WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$'){throw "Manifest host_process_path is not Windows PowerShell 5.1"}
+    if([string]::IsNullOrWhiteSpace([string]$m.host_pshome)){throw "Manifest host_pshome missing"}
     if(-not $m.worktree_clean){throw "Build manifest worktree_clean is not true"}
     if([int]$m.compiler_exit_code -ne 0 -or [int]$m.warning_count -ne 0 -or [int]$m.error_count -ne 0){throw "Build manifest compiler counts are not zero"}
     $head=Get-GitOutput $Root @("rev-parse","HEAD"); $tree=Get-GitOutput $Root @("rev-parse","HEAD^{tree}")
@@ -55,6 +58,28 @@ function Assert-BuildManifest {
     if([string]$m.exe_sha256 -notmatch '^[0-9a-fA-F]{64}$'){throw "Manifest exe_sha256 malformed"}
     if(-not (Test-Path -LiteralPath ([string]$m.exe_path) -PathType Leaf)){throw "Manifest compiled EXE missing"}
     $actualExe=Get-FileSha256Hex ([string]$m.exe_path); if($actualExe -ne ([string]$m.exe_sha256).ToLowerInvariant()){throw "Compiled EXE actual SHA-256 differs from manifest"}
+    $configRel="dev/tools/dpi/WARNerd.exe.config"
+    $expectedConfigOut=Join-Path (Split-Path -Parent ([string]$m.exe_path)) "WARNerd.exe.config"
+    if($ExpectedMode -eq "dpi"){
+        if(-not [bool]$m.exe_config_required){throw "DPI manifest does not require WARNerd.exe.config"}
+        if([string]$m.exe_config_input -ne $configRel){throw "DPI manifest config input relative path mismatch"}
+        if([string]::IsNullOrWhiteSpace([string]$m.exe_config_output) -or [IO.Path]::GetFullPath([string]$m.exe_config_output) -ine [IO.Path]::GetFullPath($expectedConfigOut)){throw "DPI manifest config output path mismatch"}
+        $configSource=Join-Path $Root $configRel
+        if(-not (Test-Path -LiteralPath $configSource -PathType Leaf)){throw "Read-only DPI config source missing"}
+        $configSourceSha=Get-FileSha256Hex $configSource
+        if(-not $seen.Contains($configRel)){throw "DPI manifest inputs omit read-only config source"}
+        if($dict[$configRel].sha256 -ne $configSourceSha -or [long]$dict[$configRel].bytes -ne ([IO.FileInfo]$configSource).Length){throw "DPI manifest config input hash/bytes mismatch"}
+        if([string]$m.exe_config_sha256 -ne $configSourceSha){throw "DPI manifest config SHA-256 differs from read-only source"}
+        if(-not (Test-Path -LiteralPath ([string]$m.exe_config_output) -PathType Leaf)){throw "DPI built WARNerd.exe.config missing"}
+        $builtConfigSha=Get-FileSha256Hex ([string]$m.exe_config_output)
+        if($builtConfigSha -ne $configSourceSha){throw "DPI built WARNerd.exe.config SHA-256 mismatch"}
+        if([long]$m.exe_config_bytes -ne ([IO.FileInfo]([string]$m.exe_config_output)).Length){throw "DPI built config byte count mismatch"}
+    } else {
+        if([bool]$m.exe_config_required){throw "Standard manifest must not require a host config"}
+        if(-not [string]::IsNullOrWhiteSpace([string]$m.exe_config_input) -or -not [string]::IsNullOrWhiteSpace([string]$m.exe_config_output) -or -not [string]::IsNullOrWhiteSpace([string]$m.exe_config_sha256)){throw "Standard manifest must not bind WARNerd.exe.config"}
+        if($seen.Contains($configRel)){throw "Standard manifest inputs must not include DPI config source"}
+        if(Test-Path -LiteralPath $expectedConfigOut){throw "Standard build directory must not contain WARNerd.exe.config"}
+    }
     return $m
 }
 function Copy-FrozenInput {
@@ -80,6 +105,20 @@ function Initialize-BoundTestRun {
     $runExe=Join-Path $RunDir "WARNerd.exe"; Copy-Item -LiteralPath ([string]$Manifest.exe_path) -Destination $runExe -Force
     $actualExe=Get-FileSha256Hex $runExe; if($actualExe -ne ([string]$Manifest.exe_sha256).ToLowerInvariant()){throw "Isolated run EXE hash differs from manifest"}
     $script:BindingRunRoot=$RunDir; $bind=New-Object System.Collections.ArrayList
+    $runConfig=Join-Path $RunDir "WARNerd.exe.config"; $boundConfigSha=$null
+    if($Manifest.mode -eq "dpi"){
+        $sourceConfig=Join-Path $Root "dev/tools/dpi/WARNerd.exe.config"
+        $sourceConfigSha=Get-FileSha256Hex $sourceConfig
+        if([string]$Manifest.exe_config_sha256 -ne $sourceConfigSha){throw "DPI isolated binding config source SHA-256 mismatch"}
+        $builtConfig=[string]$Manifest.exe_config_output
+        if([string]::IsNullOrWhiteSpace($builtConfig) -or -not (Test-Path -LiteralPath $builtConfig -PathType Leaf)){throw "DPI built host config unavailable for isolated copy"}
+        if((Get-FileSha256Hex $builtConfig) -ne $sourceConfigSha){throw "DPI built host config hash mismatch before isolated copy"}
+        Copy-FrozenInput $builtConfig $runConfig "dpi-host-config" $bind
+        $boundConfigSha=Get-FileSha256Hex $runConfig
+        if($boundConfigSha -ne $sourceConfigSha -or $boundConfigSha -ne [string]$Manifest.exe_config_sha256){throw "DPI isolated host config SHA-256 binding mismatch"}
+    } else {
+        if(Test-Path -LiteralPath $runConfig){throw "Standard isolated run directory must not contain WARNerd.exe.config"}
+    }
     Copy-FrozenInput (Join-Path $Root "dev/check.bat") (Join-Path $RunDir "dev/check.bat") "check.bat" $bind
     Copy-FrozenInput (Join-Path $backup "data/unit-portraits.json") (Join-Path $RunDir "data/unit-portraits.json") "unit-portraits.json" $bind
     # Frozen source metadata is copied as an input template; run-local copy adds explicit public stable source paths only.
@@ -106,11 +145,14 @@ function Initialize-BoundTestRun {
         git_head=$Manifest.git_head; git_tree_oid=$Manifest.git_tree_oid; compiled_exe_source=$Manifest.exe_path
         compiled_exe_bytes=([IO.FileInfo]$runExe).Length; actual_tested_exe_sha256=$actualExe
         frozen_snapshot_root=$backup; readonly_external_units_csv=$sourceUnits; readonly_external_units_csv_sha256=(Get-FileSha256Hex $sourceUnits)
+        exe_config_required=($Manifest.mode -eq "dpi"); exe_config_sha256=$boundConfigSha
         public_policy_version=$Manifest.public_policy_version; public_policy_json_sha256=$Manifest.public_policy_json_sha256; public_policy_zh_sha256=$Manifest.public_policy_zh_sha256; public_policy_en_sha256=$Manifest.public_policy_en_sha256
         inputs=@($bind.ToArray())
     }
     [IO.File]::WriteAllText((Join-Path $RunDir "test-inputs-binding.json"),($binding|ConvertTo-Json -Depth 8),$utf8)
     if((Get-FileSha256Hex (Join-Path $RunDir "WARNerd.exe")) -ne ([string]$Manifest.exe_sha256).ToLowerInvariant()){throw "EXE changed after binding"}
+    if($Manifest.mode -eq "dpi"){if(-not (Test-Path -LiteralPath $runConfig -PathType Leaf) -or (Get-FileSha256Hex $runConfig) -ne $sourceConfigSha){throw "DPI run config changed after binding"}}
+    elseif(Test-Path -LiteralPath $runConfig){throw "Standard run config unexpectedly present after binding"}
     return $binding
 }
 if($MyInvocation.InvocationName -ne '.'){

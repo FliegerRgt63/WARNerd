@@ -3,6 +3,13 @@ param(
     [string]$RunId = ""
 )
 $ErrorActionPreference = "Stop"
+$psVersion = [string]$PSVersionTable.PSVersion
+$psEdition = [string]$PSVersionTable.PSEdition
+$hostProcessPath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+if ($psEdition -ne "Desktop" -or $psVersion -notmatch '^5\.1\.') { throw "build.ps1 requires native Windows PowerShell 5.1 Desktop; got $psEdition $psVersion" }
+if ($hostProcessPath -notmatch '(?i)WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$') { throw "Unexpected PowerShell host process: $hostProcessPath" }
+$hostEvidenceLine = "HOST_PS version=$psVersion edition=$psEdition process=$hostProcessPath pshome=$PSHOME"
+Write-Output $hostEvidenceLine
 $root = (Resolve-Path (Join-Path $PSScriptRoot "../../..")).Path
 $csc = Join-Path $env:SystemRoot "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { throw "csc.exe not found: $csc" }
@@ -50,6 +57,12 @@ try {
     New-Item -ItemType Directory -Path $outDir -Force | Out-Null
     $exeOut = Join-Path $outDir "WARNerd.exe"
     $logPath = Join-Path $outDir "build.log"
+    $configRel = "dev/tools/dpi/WARNerd.exe.config"
+    $configSource = Join-Path $root $configRel
+    $configOut = Join-Path $outDir "WARNerd.exe.config"
+    $configRequired = ($Mode -eq "dpi")
+    if ($configRequired -and -not (Test-Path -LiteralPath $configSource -PathType Leaf)) { throw "DPI host config missing: $configRel" }
+    if (-not $configRequired -and (Test-Path -LiteralPath $configOut)) { throw "standard output directory must not contain WARNerd.exe.config" }
     # Read-only parse of the native build command from dev/build.bat. Never run the batch: it targets the root EXE.
     $rawLines = [IO.File]::ReadAllLines((Join-Path $root "dev/build.bat"), [Text.Encoding]::UTF8)
     $start = -1
@@ -72,6 +85,7 @@ try {
     }
     $inputSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     foreach ($rel in @("dev/build.bat","dev/tools/dpi/build.ps1","dev/tools/dpi/Target.cs") + $policyRel) { [void]$inputSet.Add($rel) }
+    if ($configRequired) { [void]$inputSet.Add($configRel) }
     foreach ($a in $compilerArgs) {
         $text = [string]$a
         if ($text -match '^/(?:r|reference):(.+)$') {
@@ -97,13 +111,25 @@ try {
     $started = [DateTime]::UtcNow
     $raw = @(& $csc @compilerArgs 2>&1 | ForEach-Object { [string]$_ })
     $code = $LASTEXITCODE
-    $logText = ($raw -join "`r`n")
-    [IO.File]::WriteAllText($logPath, $logText, $utf8)
     $warnings = @($raw | Where-Object { $_ -match '(?i)warning\s+CS\d+' }).Count
     $errors = @($raw | Where-Object { $_ -match '(?i)error\s+CS\d+' }).Count
     if ($code -ne 0 -and $errors -eq 0) { $errors = 1 }
     $exeSha = $null; $exeExists = Test-Path -LiteralPath $exeOut -PathType Leaf
     if ($exeExists) { $exeSha = Get-FileSha $exeOut }
+    $configSourceSha = $null; $configSha = $null; $configBytes = $null; $configOutputForManifest = $null
+    $logText = $hostEvidenceLine + "`r`n" + ($raw -join "`r`n")
+    [IO.File]::WriteAllText($logPath, $logText, $utf8)
+    if ($configRequired) {
+        $configSourceSha = Get-FileSha $configSource
+        if ($code -eq 0 -and $errors -eq 0 -and $exeExists) {
+            Copy-Item -LiteralPath $configSource -Destination $configOut -Force
+            if (-not (Test-Path -LiteralPath $configOut -PathType Leaf)) { throw "DPI config copy failed" }
+            $configSha = Get-FileSha $configOut
+            $configBytes = ([IO.FileInfo]$configOut).Length
+            $configOutputForManifest = $configOut
+            if ($configSha -ne $configSourceSha) { throw "DPI config copied hash differs from source" }
+        }
+    } elseif (Test-Path -LiteralPath $configOut) { throw "standard build must not emit WARNerd.exe.config" }
     $dirtyAfter = @(& git -C $root status --porcelain --untracked-files=normal)
     $cleanAfter = ($LASTEXITCODE -eq 0 -and $dirtyAfter.Count -eq 0)
     $manifest = [ordered]@{
@@ -114,6 +140,10 @@ try {
         git_head = $head
         git_tree_oid = $tree
         worktree_clean = $cleanAfter
+        host_ps_version = $psVersion
+        host_ps_edition = $psEdition
+        host_process_path = $hostProcessPath
+        host_pshome = $PSHOME
         compiler_version = $compilerVersion
         compiler_path = $csc
         compiler_args_sha256 = $argsSha
@@ -124,6 +154,11 @@ try {
         exe_path = $exeOut
         exe_sha256 = $exeSha
         exe_bytes = if ($exeExists) { ([IO.FileInfo]$exeOut).Length } else { $null }
+        exe_config_required = $configRequired
+        exe_config_input = if ($configRequired) { $configRel } else { $null }
+        exe_config_output = $configOutputForManifest
+        exe_config_sha256 = $configSha
+        exe_config_bytes = $configBytes
         public_policy_version = $policyVersion
         public_policy_json_sha256 = $policyHash[$policyRel[0]]
         public_policy_zh_sha256 = $policyHash[$policyRel[1]]
@@ -138,6 +173,8 @@ try {
     if ($code -ne 0) { throw "Compiler exit code $code" }
     if ($warnings -ne 0 -or $errors -ne 0) { throw "Compiler reported warnings=$warnings errors=$errors" }
     if (-not $exeExists) { throw "Compiler output missing: $exeOut" }
+    if ($configRequired -and ($null -eq $configSha -or $configSha -ne $configSourceSha)) { throw "DPI host config verification failed" }
+    if (-not $configRequired -and (Test-Path -LiteralPath $configOut)) { throw "standard build emitted forbidden config" }
     if (-not $cleanAfter) { throw "Worktree changed during build" }
-    Write-Output ("BUILD_OK mode="+$Mode+" run="+$RunId+" exe_sha256="+$exeSha+" inputs="+$inputs.Count+" manifest="+$manifestPath)
+    Write-Output ("BUILD_OK mode="+$Mode+" run="+$RunId+" exe_sha256="+$exeSha+" inputs="+$inputs.Count+" config="+$(if($configRequired){$configSha}else{"absent"})+" manifest="+$manifestPath)
 } finally { Pop-Location }

@@ -89,14 +89,6 @@ static partial class Program
                         Pump(400);
                         f.Height+=roster.PartialHeightAdjustment;
                         Pump(300);
-                        // WinForms/DPI non-client rounding can leave a small residual overflow.
-                        // Calibrate the form height to the audit's intended two-pixel overflow without relaxing its assertion.
-                        for(int tune=0;tune<8;tune++){
-                            var dm=System.Text.RegularExpressions.Regex.Match(roster.DebugState(),@"\bmax=(\d+)");
-                            if(!dm.Success)break;
-                            int mx=int.Parse(dm.Groups[1].Value);if(mx==2)break;
-                            f.Height+=(mx-2);Pump(300);
-                        }
                         Log(log,"Marder "+roster.AuditPartialClick());
                         Pump(500);
                         var toggle=browser.CoreWebView2.ExecuteScriptAsync(@"(()=>{

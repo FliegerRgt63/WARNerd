@@ -879,16 +879,11 @@ public class UnitPage : Page
 #if DPI_CANDIDATE
     internal string AuditPartialClick()
     {
-        // The audit runs on the real work area. Its height can cap the deliberately tiny
-        // overflow, so verify a real positive partial-row overflow instead of hard-coding 2 px.
-        if (view.Count < 2 || maxScroll <= 0) throw new InvalidOperationException("Expected positive partial-row overflow: "+DebugClipProbe());
-        int expectedMax=maxScroll;
+        if (view.Count < 2 || maxScroll != 2) throw new InvalidOperationException("Expected two pixel overflow: "+DebugClipProbe());
         int x = listRect.Left + U(16), y = listRect.Top + 1;
-        for(int wheel=0; wheel<200 && scroll<expectedMax; wheel++) {
-            OnMouseWheel(new MouseEventArgs(MouseButtons.None,0,x,y,-120));
-            Update();
-        }
-        if (scroll != expectedMax) throw new InvalidOperationException("Wheel " + DebugClipProbe());
+        OnMouseWheel(new MouseEventArgs(MouseButtons.None,0,x,y,-120));
+        Update();
+        if (scroll != 2) throw new InvalidOperationException("Wheel " + DebugClipProbe());
         foreach(int i in new int[]{1,0}) {
             var e=new MouseEventArgs(MouseButtons.Left,1,x,y+i*rowH,0);
             OnMouseDown(e);

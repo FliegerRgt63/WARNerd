@@ -149,29 +149,42 @@ class Breakpoints {
         Verify(pick=="true","patch stale export "+pick);
         Eval("document.querySelector('[data-view=unit]').click()");
         Wait(400);
-        for(int i=0;i<36;i++){
-            Eval("let m=document.getElementById('mainScroll');m.scrollTop+=Math.max(m.clientHeight-20,80)");
-            Wait(45);
-        }
-        Wait(350);
-        string id=Eval(@"let m=document.getElementById('mainScroll'),r=m.getBoundingClientRect();
-            const links=[...m.querySelectorAll('[data-open-unit]')];
-            if(!links.length){window.__p0PatchProbe='no data-open-unit links';return '';}
-            m.scrollTop=0;let step=Math.max(m.clientHeight-20,80);
-            for(let pass=0;pass<240;pass++){
-              for(const x of links){
-                let b=x.getBoundingClientRect(),y=b.y+b.height/2,z=document.elementFromPoint(b.x+b.width/2,y);
-                if(y>r.top&&y<r.bottom&&x.contains(z)){const uid=x.dataset.openUnit;z.click();window.__p0PatchProbe='clicked '+uid+' at '+Math.round(m.scrollTop);return uid}
-              }
-              if(m.scrollTop+m.clientHeight>=m.scrollHeight-1)break;
-              m.scrollTop=Math.min(m.scrollTop+step,m.scrollHeight);
+        string clickProbe=Eval(@"let m=document.getElementById('mainScroll');
+            if(!m)return 'ERROR|0|0|';
+            const r=m.getBoundingClientRect();
+            const max=Math.max(0,Math.round(m.scrollHeight-m.clientHeight));
+            const step=Math.max(m.clientHeight-20,80);
+            while(m.scrollTop<1000){
+              const prev=m.scrollTop;
+              m.scrollTop=Math.min(prev+step,max);
+              m.getBoundingClientRect();
+              if(m.scrollTop<=prev)break;
             }
-            window.__p0PatchProbe='links='+links.length+' maxScroll='+Math.round(m.scrollHeight-m.clientHeight)+' current='+Math.round(m.scrollTop);return ''").Trim('"');
-        string probe=Eval("return window.__p0PatchProbe||''").Trim('"');
-        Note("patch requested="+id+" probe="+probe);
+            if(m.scrollTop<1000)return 'SHORT|'+Math.round(m.scrollTop)+'|'+max+'|';
+            for(let pass=0;pass<240;pass++){
+              if(m.scrollTop>=1000){
+                for(const x of m.querySelectorAll('[data-open-unit]')){
+                  let b=x.getBoundingClientRect(),y=b.y+b.height/2,z=document.elementFromPoint(b.x+b.width/2,y);
+                  if(y>r.top&&y<r.bottom&&x.contains(z)){
+                    const uid=x.dataset.openUnit,clickedAt=Math.round(m.scrollTop);
+                    z.click();
+                    return 'CLICK|'+clickedAt+'|'+max+'|'+uid;
+                  }
+                }
+              }
+              if(m.scrollTop>=max-1)break;
+              m.scrollTop=Math.min(m.scrollTop+step,max);
+              m.getBoundingClientRect();
+            }
+            return 'MISS|'+Math.round(m.scrollTop)+'|'+max+'|';").Trim('"');
+        string[] probe=clickProbe.Split('|');
+        string id=probe.Length>=4?probe[3].Trim():"";
+        int clickedScroll=0,maxScroll=0;
+        if(probe.Length>=3){int.TryParse(probe[1],out clickedScroll);int.TryParse(probe[2],out maxScroll);}
+        Note("patch scroll probe="+(probe.Length>0?probe[0]:"INVALID")+" requested="+id+" scrollTop="+clickedScroll+" maxScroll="+maxScroll);
         for(int i=0;i<120&&f.CurrentPageForTest!=f.UnitPageForTest;i++)Wait(100);
         Wait(400);
-        Verify(id.Length>3&&f.CurrentPageForTest==f.UnitPageForTest&&f.UnitPageForTest.DebugState().Contains("selected="+id+" "),"patch scroll to detail");
+        Verify(probe.Length>0&&probe[0]=="CLICK"&&clickedScroll>=1000&&maxScroll>=1000&&id.Length>3&&f.CurrentPageForTest==f.UnitPageForTest&&f.UnitPageForTest.DebugState().Contains("selected="+id+" "),"patch scroll to detail");
         f.SetVersion("20261209v1_Stable",false);
     }
     static void DeckActions(){
