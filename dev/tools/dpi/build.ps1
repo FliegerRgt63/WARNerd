@@ -3,12 +3,12 @@ param(
     [string]$RunId = ""
 )
 $ErrorActionPreference = "Stop"
-$psVersion = [string]$PSVersionTable.PSVersion
-$psEdition = [string]$PSVersionTable.PSEdition
+$hostPsVersion = [string]$PSVersionTable.PSVersion
+$hostPsEdition = [string]$PSVersionTable.PSEdition
 $hostProcessPath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
-if ($psEdition -ne "Desktop" -or $psVersion -notmatch '^5\.1\.') { throw "build.ps1 requires native Windows PowerShell 5.1 Desktop; got $psEdition $psVersion" }
+if ($hostPsEdition -ne "Desktop" -or $hostPsVersion -notmatch '^5\.1\.') { throw "build.ps1 requires native Windows PowerShell 5.1 Desktop; got $hostPsEdition $hostPsVersion" }
 if ($hostProcessPath -notmatch '(?i)WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$') { throw "Unexpected PowerShell host process: $hostProcessPath" }
-$hostEvidenceLine = "HOST_PS version=$psVersion edition=$psEdition process=$hostProcessPath pshome=$PSHOME"
+$hostEvidenceLine = "HOST_PS version=$hostPsVersion edition=$hostPsEdition process=$hostProcessPath pshome=$PSHOME"
 Write-Output $hostEvidenceLine
 $root = (Resolve-Path (Join-Path $PSScriptRoot "../../..")).Path
 $csc = Join-Path $env:SystemRoot "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
@@ -140,8 +140,8 @@ try {
         git_head = $head
         git_tree_oid = $tree
         worktree_clean = $cleanAfter
-        host_ps_version = $psVersion
-        host_ps_edition = $psEdition
+        host_ps_version = $hostPsVersion
+        host_ps_edition = $hostPsEdition
         host_process_path = $hostProcessPath
         host_pshome = $PSHOME
         compiler_version = $compilerVersion
