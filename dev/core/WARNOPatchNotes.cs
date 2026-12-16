@@ -1978,7 +1978,26 @@ public static partial class PatchNotesCore {
         string pub = PublicVisibilityPolicy.Fingerprint;
         var list = new List<string>(RELEASED_DIV_WHITELIST);
         list.Sort(StringComparer.Ordinal);
-        return "policy-v5|" + pub + "|" + (devMode ? "dev" : "rel") + "|wl=" + list.Count + "|" + string.Join(",", list.ToArray());
+        if (devMode) {
+            if (!_unreleasedLoaded) LoadUnreleased();
+            if (!string.IsNullOrEmpty(_policyError)) throw new InvalidOperationException(_policyError);
+        }
+        // Only a one-way digest of normalized effective overrides enters the cache key; raw entries never do.
+        string overlay = "none";
+        if (devMode && !string.IsNullOrEmpty(ActivePrivatePolicyPath)) {
+            var normalized = new List<string>();
+            foreach (string d in UNRELEASED_DLC) normalized.Add("dlc|" + d);
+            foreach (var kv in UNRELEASED_DIV) normalized.Add("div|" + kv.Key + "|" + kv.Value);
+            normalized.Sort(StringComparer.Ordinal);
+            byte[] payload = Encoding.UTF8.GetBytes(string.Join("\n", normalized.ToArray()));
+            using (var sha = SHA256.Create()) {
+                byte[] digest = sha.ComputeHash(payload);
+                StringBuilder hex = new StringBuilder(digest.Length * 2);
+                foreach (byte b in digest) hex.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+                overlay = hex.ToString();
+            }
+        }
+        return "policy-v6|" + pub + "|" + (devMode ? "dev" : "rel") + "|wl=" + list.Count + "|" + string.Join(",", list.ToArray()) + "|private=" + overlay;
     }
 
     public static void EnsureVisibilityPolicyReady(bool devMode) {

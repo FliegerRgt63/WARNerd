@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 /// <summary>Public-only, release-mode PatchCore audit. Synthetic private fixtures stay under the isolated output root.</summary>
@@ -139,18 +140,48 @@ public static class PatchCorePublicAudit
             string decoy=Path.Combine(ExeDir,"decoy-private.txt");File.WriteAllText(decoy,"dlc|fixture-private-dlc|合成私有包|Fixture Private Pack\ndiv|SYNTH_Decoy_Division|fixture-private-dlc\r\n",Utf8);cleanup.Add(decoy);PatchNotesCore.ReloadUnreleasedConfig();Check("P06 no implicit search path",PatchNotesCore.ActivePrivatePolicyPath==null&&!ContainsDlc(false,"fixture-private-dlc")&&Ready());
             // P07 cache schema/fingerprint. Valid cache already round-tripped above; verify v6 contract and changed policy state.
             Check("P07 cache schema v6",PatchDiffCache.CacheSchema=="patch-cache-v6");string fpRel=PatchNotesCore.PolicyFingerprint(false),fpDev=PatchNotesCore.PolicyFingerprint(true);Check("P07 fingerprint includes policy version and all 3 hashes",fpRel.Contains("public-visibility-policy-v1")&&fpRel.Contains(PublicVisibilityPolicy.JsonSha256)&&fpRel.Contains(PublicVisibilityPolicy.ZhSha256)&&fpRel.Contains(PublicVisibilityPolicy.EnSha256)&&fpRel!=fpDev);Dictionary<string,object> cd=Json.DeserializeObject(Json.Serialize(hit)) as Dictionary<string,object>;Check("P07 cache roundtrip v6",PatchDiffCache.TryLoad(cacheDir,"20260825v1_stable","20260827v1_stable",dsOld,dsNew,false,out hit,out err));
-            // P08 external colocated/strict trust boundary: missing, success, mismatched hash, missing one file.
+            // D-03: normalized developer overlay digest changes cache identity; both files are synthetic and inside the isolated output.
+            Check("P07 dev no-overlay fingerprint has none sentinel",Regex.IsMatch(fpDev,@"\|private=none$"));
+            string goodAlt=Path.Combine(syntheticDir,"synth-private-policy-alt.txt");
+            File.WriteAllText(goodAlt,"# synthetic fixture B\ndlc|fixture-private-dlc-alt|Fixture Pack Alt|Fixture Private Pack Alt\ndiv|SYNTH_Private_Division_Alt|fixture-private-dlc-alt\n",Utf8);
+            string devCache=Path.Combine(OutDir,"cache-dev-overlay-test");cleanup.Add(devCache);
+            Environment.SetEnvironmentVariable("WARNERD_UNRELEASED_DLC_FILE",good);PatchNotesCore.ReloadUnreleasedConfig();
+            string fpOverlayA=PatchNotesCore.PolicyFingerprint(true);
+            Check("P07 dev overlay fingerprint uses policy-v6 redacted SHA-256",fpOverlayA.StartsWith("policy-v6|",StringComparison.Ordinal)&&Regex.IsMatch(fpOverlayA,@"\|private=[0-9a-f]{64}$")&&fpOverlayA.IndexOf("SYNTH_Private_Division",StringComparison.OrdinalIgnoreCase)<0&&fpOverlayA.IndexOf("fixture-private-dlc",StringComparison.OrdinalIgnoreCase)<0);
+            bool devSaved=PatchDiffCache.Save(devCache,"20260825v1_stable","20260827v1_stable",dsOld,dsNew,true,r1);
+            string fileA=PatchDiffCache.FileFor(devCache,"20260825v1_stable","20260827v1_stable",dsOld,dsNew,true);
+            PatchNotesCore.NoteResult devHit;string devErr="";
+            bool devLoaded=PatchDiffCache.TryLoad(devCache,"20260825v1_stable","20260827v1_stable",dsOld,dsNew,true,out devHit,out devErr);
+            Check("P07 dev overlay A cache save and hit",devSaved&&devLoaded&&devHit!=null);
+            Environment.SetEnvironmentVariable("WARNERD_UNRELEASED_DLC_FILE",goodAlt);PatchNotesCore.ReloadUnreleasedConfig();
+            string fpOverlayB=PatchNotesCore.PolicyFingerprint(true);
+            bool staleLoaded=PatchDiffCache.TryLoad(devCache,"20260825v1_stable","20260827v1_stable",dsOld,dsNew,true,out devHit,out devErr);
+            Check("P07 dev overlay switch changes fingerprint and stale cache misses",fpOverlayA!=fpOverlayB&&fpOverlayB!=fpRel&&fpOverlayB!=fpDev&&Regex.IsMatch(fpOverlayB,@"\|private=[0-9a-f]{64}$")&&!staleLoaded&&devHit==null&&File.Exists(fileA));
+            Environment.SetEnvironmentVariable("WARNERD_UNRELEASED_DLC_FILE",good);PatchNotesCore.ReloadUnreleasedConfig();
+            devHit=null;bool restoredLoaded=PatchDiffCache.TryLoad(devCache,"20260825v1_stable","20260827v1_stable",dsOld,dsNew,true,out devHit,out devErr);
+            Check("P07 dev overlay restore A hits its original cache",PatchNotesCore.PolicyFingerprint(true)==fpOverlayA&&restoredLoaded&&devHit!=null);
+            Environment.SetEnvironmentVariable("WARNERD_UNRELEASED_DLC_FILE",null);PatchNotesCore.ReloadUnreleasedConfig();
+            // P08 external colocated/strict trust boundary: strict missing/verified/mismatch, then no-strict colocated verified/mismatch/missing.
             string extDir=Path.Combine(ExeDir,"data","public");if(Directory.Exists(extDir))Directory.Delete(extDir,true);cleanup.Add(Path.Combine(ExeDir,"data"));
-            Environment.SetEnvironmentVariable("WARNERD_REQUIRE_EXTERNAL_PUBLIC_POLICY","1");Check("P08 strict missing external blocked",ThrowsPolicy(delegate{PatchNotesCore.ReloadPublicPolicyForTest();PatchNotesCore.EnsureVisibilityPolicyReady(false);},"缺少外置目录"));
+            Environment.SetEnvironmentVariable("WARNERD_REQUIRE_EXTERNAL_PUBLIC_POLICY","1");Check("P08 strict missing external blocked",ThrowsPolicy(delegate{PatchNotesCore.ReloadPublicPolicyForTest();PatchNotesCore.EnsureVisibilityPolicyReady(false);},"\u7f3a\u5c11\u5916\u7f6e\u76ee\u5f55"));
             Directory.CreateDirectory(extDir);foreach(string n in new[]{"released-divisions.json","division-names.csv","division-en-names.csv"})File.Copy(Path.Combine(Root,"data","public",n),Path.Combine(extDir,n),true);
             PatchNotesCore.ReloadPublicPolicyForTest();Check("P08 strict verified external ready",PublicVisibilityPolicy.ActiveMode=="external-strict"&&Ready());
-            File.AppendAllText(Path.Combine(extDir,"division-en-names.csv"),"x",Utf8);Check("P08 external hash mismatch blocked",ThrowsPolicy(delegate{PatchNotesCore.ReloadPublicPolicyForTest();PatchNotesCore.EnsureVisibilityPolicyReady(false);},"SHA-256"));
-            File.Copy(Path.Combine(Root,"data","public","division-en-names.csv"),Path.Combine(extDir,"division-en-names.csv"),true);File.Delete(Path.Combine(extDir,"division-names.csv"));Check("P08 external partial set blocked",ThrowsPolicy(delegate{PatchNotesCore.ReloadPublicPolicyForTest();PatchNotesCore.EnsureVisibilityPolicyReady(false);},"缺失"));
-            Directory.Delete(extDir,true);Environment.SetEnvironmentVariable("WARNERD_REQUIRE_EXTERNAL_PUBLIC_POLICY",null);PatchNotesCore.ReloadPublicPolicyForTest();Check("P08 restore embedded offline",PublicVisibilityPolicy.ActiveMode=="embedded-offline");
+            File.AppendAllText(Path.Combine(extDir,"division-en-names.csv"),"x",Utf8);Check("P08 strict external hash mismatch blocked",ThrowsPolicy(delegate{PatchNotesCore.ReloadPublicPolicyForTest();PatchNotesCore.EnsureVisibilityPolicyReady(false);},"SHA-256"));
+            File.Copy(Path.Combine(Root,"data","public","division-en-names.csv"),Path.Combine(extDir,"division-en-names.csv"),true);
+            Environment.SetEnvironmentVariable("WARNERD_REQUIRE_EXTERNAL_PUBLIC_POLICY",null);PatchNotesCore.ReloadPublicPolicyForTest();
+            Check("P08 external-colocated verified external ready",PublicVisibilityPolicy.ActiveMode=="external-colocated"&&Ready());
+            File.AppendAllText(Path.Combine(extDir,"division-en-names.csv"),"x",Utf8);Check("P08 external-colocated hash mismatch blocked",ThrowsPolicy(delegate{PatchNotesCore.ReloadPublicPolicyForTest();PatchNotesCore.EnsureVisibilityPolicyReady(false);},"SHA-256"));
+            File.Copy(Path.Combine(Root,"data","public","division-en-names.csv"),Path.Combine(extDir,"division-en-names.csv"),true);File.Delete(Path.Combine(extDir,"division-names.csv"));Check("P08 external-colocated partial set blocked",ThrowsPolicy(delegate{PatchNotesCore.ReloadPublicPolicyForTest();PatchNotesCore.EnsureVisibilityPolicyReady(false);},"\u7f3a\u5931"));
+            Directory.Delete(extDir,true);PatchNotesCore.ReloadPublicPolicyForTest();Check("P08 restore embedded offline",PublicVisibilityPolicy.ActiveMode=="embedded-offline");
+
             // PT11/PT12 host gates are verified from the build manifests and actual compiled EXE hashes.
             CheckManifest("PT11-standard",args[2]);CheckManifest("PT11-dpi",args[3]);
             Dictionary<string,object> hv=File.Exists(args[4])?Json.DeserializeObject(File.ReadAllText(args[4],Encoding.UTF8)) as Dictionary<string,object>:null;
-            Check("PT12 host check evidence",hv!=null&&IsTrue(hv,"passed")&&Int(hv,"exit_code")==0&&IsTrue(hv,"check_ok_marker")&&IsTrue(hv,"ten_steps")&&Convert.ToString(Field(hv,"actual_tested_exe_sha256")).Length==64);
+            Dictionary<string,object> standardAuditManifest=File.Exists(args[2])?Json.DeserializeObject(File.ReadAllText(args[2],Encoding.UTF8)) as Dictionary<string,object>:null;
+            string hostExeSha=Convert.ToString(Field(hv,"actual_tested_exe_sha256"));string builtStandardSha=Convert.ToString(Field(standardAuditManifest,"exe_sha256"));
+            Check("PT12 host check evidence",hv!=null&&IsTrue(hv,"passed")&&Int(hv,"exit_code")==0&&IsTrue(hv,"check_ok_marker")&&IsTrue(hv,"ten_steps")&&hostExeSha.Length==64);
+            Check("PT12 host evidence actual exe matches build-standard manifest",hostExeSha.Length==64&&string.Equals(hostExeSha,builtStandardSha,StringComparison.OrdinalIgnoreCase));
+
         }catch(Exception ex){Failures++;Log("EX "+ex.GetType().Name+": "+ex.Message);}
         finally{
             Environment.SetEnvironmentVariable("WARNERD_UNRELEASED_DLC_FILE",null);Environment.SetEnvironmentVariable("WARNERD_REQUIRE_EXTERNAL_PUBLIC_POLICY",null);Environment.SetEnvironmentVariable("WARNERD_NO_PATCH_CACHE",null);
