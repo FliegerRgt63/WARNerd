@@ -429,6 +429,146 @@ try {
  Assert-C2 ($lockFail -and [IO.Directory]::Exists($lockDir)) 'TEST' 'CLEANUP_FAILURE_PATH'
  $lockOk=$false; try { Remove-C2TestTree $lockDir; $lockOk=(-not [IO.Directory]::Exists($lockDir)) } catch { $lockOk=$false }
  Assert-C2 $lockOk 'TEST' 'CLEANUP_RETRY_OK'
+ $script:RealToolMap=[ordered]@{}
+ foreach($rn in @('custody.ps1','scan.ps1','verify.ps1','compare.ps1')){ $script:RealToolMap[$rn]=$script:ToolMap[$rn] }
+ $script:RealToolMap['tests/run.ps1']=Get-C2TestFileSha ([IO.Path]::Combine($script:ToolDir,'tests','run.ps1'))
+ function Get-C2TestRootInfo { param([string]$Path)
+  $full=[IO.Path]::GetFullPath($Path).TrimEnd('\','/'); $s=[C2Native]::Stat($full); if($null -eq $s){ throw [System.Exception]::new('ROOT_INFO') }
+  return [ordered]@{path=$full;volumeSerial=[uint64]([uint32]$s[1]);fileIndexHigh=[uint64]([uint32]$s[2]);fileIndexLow=[uint64]([uint32]$s[3])}
+ }
+ function Copy-C2TestRoots { param([object]$RootMap)
+  $o=[ordered]@{}; foreach($d in @('candidate','main','backup','private_baseline')){ $r=$RootMap[$d]; $o[$d]=[ordered]@{path=$r['path'];volumeSerial=$r['volumeSerial'];fileIndexHigh=$r['fileIndexHigh'];fileIndexLow=$r['fileIndexLow']} }; return $o
+ }
+ function Write-C2TestRealApproval { param([string]$ApprovalDir,[string]$Name,[string]$RunId,[string]$Executor='synthetic-owner',[object]$Tools,[object]$Roots,[object]$CustodyRoot,[object]$ReceiptsRoot,[string]$JunctionRel='dev/out/phase2-20261209-164746/phase1-warning-probe/assets',[string]$JunctionTarget='assets',[string]$ProgramSha,[switch]$AddForbiddenExclusions)
+  $a=[ordered]@{format='c2-real-approval-v1';contractVersion='1.1';taskId='C2R';runId=$RunId;executor=$Executor;frozenBaseline=[ordered]@{commit=('a'*40);tree=('b'*40)};tools=$Tools;roots=$Roots;custodyRoot=$CustodyRoot;receiptsRoot=$ReceiptsRoot;registeredJunction=[ordered]@{relativePath=$JunctionRel;targetRelativePath=$JunctionTarget};programRelativePath='WARNerd.exe';programSha256=$ProgramSha}
+  if($AddForbiddenExclusions){ $a['exclusions']=@('root.txt') }
+  $p=[IO.Path]::Combine($ApprovalDir,$Name); Set-C2File $p ($a | ConvertTo-Json -Depth 10 -Compress)
+  return [pscustomobject]@{ApprovalFile=$p;ApprovalSha=(Get-C2TestFileSha $p)}
+ }
+ function New-C2RealFixture { param([string]$Mode='valid')
+  $root=[IO.Path]::Combine($script:TempRoot,('rfx-' + [Guid]::NewGuid().ToString('N'))); [void][IO.Directory]::CreateDirectory($root)
+  $cand=[IO.Path]::Combine($root,'candidate'); $main=[IO.Path]::Combine($root,'main'); $backup=[IO.Path]::Combine($root,'backup'); $priv=[IO.Path]::Combine($root,'private_baseline'); $cust=[IO.Path]::Combine($root,'custody'); $rec=[IO.Path]::Combine($root,'receipts'); $appr=[IO.Path]::Combine($root,'approvals')
+  foreach($d in @($cand,$main,$backup,$priv,$cust,$rec,$appr)){ [void][IO.Directory]::CreateDirectory($d) }
+  Set-C2File ([IO.Path]::Combine($cand,'root.txt')) 'real-candidate-root'
+  Set-C2File ([IO.Path]::Combine($cand,'.git','config')) 'ignored-real'
+  Set-C2File ([IO.Path]::Combine($cand,'dev','out','runs','out.bin')) 'ignored-runs'
+  Set-C2File ([IO.Path]::Combine($cand,'dev','keep.txt')) 'kept-dev'
+  [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($cand,'emptydir'))
+  Set-C2File ([IO.Path]::Combine($main,'main.txt')) 'real-main'
+  Set-C2File ([IO.Path]::Combine($main,'.git','HEAD')) 'ignored-main'
+  $prog=[IO.Path]::Combine($main,'WARNerd.exe'); Set-C2File $prog 'C2-SYNTHETIC-WARNerd-EXE-V1'
+ $target=[IO.Path]::Combine($main,'assets'); [void][IO.Directory]::CreateDirectory($target); Set-C2File ([IO.Path]::Combine($target,'target.txt')) 'real-target'
+  Set-C2File ([IO.Path]::Combine($backup,'backup.bin')) 'real-backup'
+  Set-C2File ([IO.Path]::Combine($priv,'base.txt')) 'real-private'
+ $jRel='dev/out/phase2-20261209-164746/phase1-warning-probe/assets'; $jTgt='assets'; $jFull=[IO.Path]::Combine($main,($jRel.Replace('/','\')))
+ [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($jFull))
+ if($Mode -ceq 'drift'){ $other=[IO.Path]::Combine($main,'real','other'); [void][IO.Directory]::CreateDirectory($other); Set-C2File ([IO.Path]::Combine($other,'other.txt')) 'other'; $null=New-Item -ItemType Junction -Path $jFull -Target $other -ErrorAction Stop }
+  elseif($Mode -ceq 'unapproved'){ $ct=[IO.Path]::Combine($cand,'targetdir'); [void][IO.Directory]::CreateDirectory($ct); Set-C2File ([IO.Path]::Combine($ct,'x.txt')) 'x'; $null=New-Item -ItemType Junction -Path ([IO.Path]::Combine($cand,'bad-link')) -Target $ct -ErrorAction Stop }
+ else { $null=New-Item -ItemType Junction -Path $jFull -Target $target -ErrorAction Stop }
+  $progSha=Get-C2TestFileSha $prog
+  $roots=[ordered]@{candidate=(Get-C2TestRootInfo $cand);main=(Get-C2TestRootInfo $main);backup=(Get-C2TestRootInfo $backup);private_baseline=(Get-C2TestRootInfo $priv)}
+  $custInfo=Get-C2TestRootInfo $cust; $recInfo=Get-C2TestRootInfo $rec; $rid='R'+[Guid]::NewGuid().ToString('N').Substring(0,10)
+  $ap=Write-C2TestRealApproval -ApprovalDir $appr -Name 'approval.json' -RunId $rid -Tools $script:RealToolMap -Roots $roots -CustodyRoot $custInfo -ReceiptsRoot $recInfo -JunctionRel $jRel -JunctionTarget $jTgt -ProgramSha $progSha
+  return [pscustomobject]@{Root=$root;CandidateRoot=$cand;MainRoot=$main;BackupRoot=$backup;PrivateRoot=$priv;CustodyRoot=$cust;ReceiptsRoot=$rec;ApprovalDir=$appr;ApprovalFile=$ap.ApprovalFile;ApprovalSha=$ap.ApprovalSha;RunId=$rid;RootInfos=$roots;CustodyRootInfo=$custInfo;ReceiptsRootInfo=$recInfo;ProgramPath=$prog;ProgramSha=$progSha;JunctionRel=$jRel;JunctionTarget=$jTgt}
+ }
+ function Invoke-C2TestRealCustody { param([string]$ApprovalFile,[string]$ApprovalSha,[string]$RunId,[string]$Act,[switch]$Approve)
+  $a=[Collections.Generic.List[string]]::new(); foreach($x in @('-Real','-ApprovalFile',$ApprovalFile,'-ApprovalSha256',$ApprovalSha,'-RunId',$RunId,'-Action',$Act)){ [void]$a.Add($x) }; if($Approve){ [void]$a.Add('-ApproveDestroy') }; return Invoke-C2Child 'custody.ps1' $a.ToArray()
+ }
+ function Invoke-C2TestRealScan { param([string]$ApprovalFile,[string]$ApprovalSha,[string]$RunId,[string]$Phase)
+  return Invoke-C2Child 'scan.ps1' ([string[]]@('-Real','-ApprovalFile',$ApprovalFile,'-ApprovalSha256',$ApprovalSha,'-RunId',$RunId,'-Phase',$Phase))
+ }
+ function Invoke-C2TestRealVerify { param([string]$ApprovalFile,[string]$ApprovalSha,[string]$RunId,[string]$Phase)
+  return Invoke-C2Child 'verify.ps1' ([string[]]@('-Real','-ApprovalFile',$ApprovalFile,'-ApprovalSha256',$ApprovalSha,'-RunId',$RunId,'-Phase',$Phase))
+ }
+ function Invoke-C2TestRealCompare { param([string]$ApprovalFile,[string]$ApprovalSha,[string]$RunId,[string]$Act)
+  return Invoke-C2Child 'compare.ps1' ([string[]]@('-Real','-ApprovalFile',$ApprovalFile,'-ApprovalSha256',$ApprovalSha,'-RunId',$RunId,'-Action',$Act))
+ }
+ $rfx=New-C2RealFixture 'valid'
+ $r=Invoke-C2TestRealCustody $rfx.ApprovalFile $rfx.ApprovalSha $rfx.RunId 'init'; Assert-C2 (Test-C2Success $r) 'CUSTODY' (Get-C2ResultCode $r)
+ $rr=[IO.Path]::Combine($rfx.ReceiptsRoot,$rfx.RunId)
+ $resRA=[IO.Path]::Combine($rr,("C2R-integrity-$($rfx.RunId)-before-main-a001.json")); $resRAv=[IO.Path]::Combine($rr,("C2R-integrity-$($rfx.RunId)-before-verify-a001.json"))
+ $resRB=[IO.Path]::Combine($rr,("C2R-integrity-$($rfx.RunId)-after-main-a001.json")); $resRBv=[IO.Path]::Combine($rr,("C2R-integrity-$($rfx.RunId)-after-verify-a001.json"))
+ $preR=[IO.Path]::Combine($rr,("C2R-integrity-$($rfx.RunId)-prebind.json")); $finR=[IO.Path]::Combine($rr,("C2R-integrity-$($rfx.RunId)-final.json"))
+ $r=Invoke-C2TestRealScan $rfx.ApprovalFile $rfx.ApprovalSha $rfx.RunId 'before-main'; Assert-C2 ((Test-C2Success $r) -and [IO.File]::Exists($resRA)) 'SCAN' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealVerify $rfx.ApprovalFile $rfx.ApprovalSha $rfx.RunId 'before-verify'; Assert-C2 ((Test-C2Success $r) -and [IO.File]::Exists($resRAv)) 'VERIFY' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealCompare $rfx.ApprovalFile $rfx.ApprovalSha $rfx.RunId 'prebind'; Assert-C2 ((Test-C2Success $r) -and [IO.File]::Exists($preR)) 'COMPARE' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealScan $rfx.ApprovalFile $rfx.ApprovalSha $rfx.RunId 'after-main'; Assert-C2 ((Test-C2Success $r) -and [IO.File]::Exists($resRB)) 'SCAN' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealVerify $rfx.ApprovalFile $rfx.ApprovalSha $rfx.RunId 'after-verify'; Assert-C2 ((Test-C2Success $r) -and [IO.File]::Exists($resRBv)) 'VERIFY' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealCompare $rfx.ApprovalFile $rfx.ApprovalSha $rfx.RunId 'final'; Assert-C2 ((Test-C2Success $r) -and [IO.File]::Exists($finR)) 'COMPARE' (Get-C2ResultCode $r)
+ $rrt=[IO.File]::ReadAllText($resRA,[Text.UTF8Encoding]::new($false,$true))
+ Assert-C2 (-not $rrt.Contains($rfx.Root) -and -not $rrt.Contains('WARNerd.exe') -and -not $rrt.Contains($rfx.JunctionRel) -and -not $rrt.Contains(('"' + $rfx.JunctionTarget + '"'))) 'SCAN' 'REAL_RESULT_LEAK'
+ $rft=[IO.File]::ReadAllText($finR,[Text.UTF8Encoding]::new($false,$true))
+ Assert-C2 ((Test-C2TextHas $finR @('"retentionUntilUtc"','"retentionPolicy"')) -and -not $rft.Contains($rfx.Root)) 'COMPARE' 'REAL_RETENTION'
+ $r=Invoke-C2TestRealCustody $rfx.ApprovalFile $rfx.ApprovalSha $rfx.RunId 'destroy' -Approve
+ Assert-C2 ((Test-C2ExpectedError $r 'RECOVERY_UNSAFE' $rfx.Root) -and [IO.Directory]::Exists([IO.Path]::Combine($rfx.CustodyRoot,$rfx.RunId))) 'CUSTODY' (Get-C2ResultCode $r)
+ $ridJL='J'+[Guid]::NewGuid().ToString('N').Substring(0,10)
+ $apJL=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-other-location.json' -RunId $ridJL -Tools $script:RealToolMap -Roots $rfx.RootInfos -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel 'dev/out/phase2-20261209-164746/phase1-warning-probe/other-assets' -JunctionTarget 'assets' -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apJL.ApprovalFile $apJL.ApprovalSha $ridJL 'before-main'
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $ridJT='K'+[Guid]::NewGuid().ToString('N').Substring(0,10)
+ $apJT=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-other-target.json' -RunId $ridJT -Tools $script:RealToolMap -Roots $rfx.RootInfos -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel 'dev/out/phase2-20261209-164746/phase1-warning-probe/assets' -JunctionTarget 'other-target' -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apJT.ApprovalFile $apJT.ApprovalSha $ridJT 'before-main'
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ Assert-C2 ((-not [IO.File]::Exists([IO.Path]::Combine($rfx.ReceiptsRoot,$ridJL,("C2R-integrity-$ridJL-before-main-a001.json")))) -and (-not [IO.File]::Exists([IO.Path]::Combine($rfx.ReceiptsRoot,$ridJT,("C2R-integrity-$ridJT-before-main-a001.json"))))) 'SCAN' 'REAL_PAIR_ARTIFACT'
+ $shBaseRel='dev/out/phase2-20261209-164746/phase1-warning-probe/assets'; $shRel=$shBaseRel.Insert(1,[string][char]0x00AD)
+ $ridSH1='L'+[Guid]::NewGuid().ToString('N').Substring(0,10)
+ $apSH1=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-soft-hyphen-location.json' -RunId $ridSH1 -Tools $script:RealToolMap -Roots $rfx.RootInfos -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel $shRel -JunctionTarget 'assets' -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apSH1.ApprovalFile $apSH1.ApprovalSha $ridSH1 'before-main'
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $shBaseTgt='assets'; $shTgt=$shBaseTgt.Insert(3,[string][char]0x00AD)
+ $ridSH2='M'+[Guid]::NewGuid().ToString('N').Substring(0,10)
+ $apSH2=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-soft-hyphen-target.json' -RunId $ridSH2 -Tools $script:RealToolMap -Roots $rfx.RootInfos -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel 'dev/out/phase2-20261209-164746/phase1-warning-probe/assets' -JunctionTarget $shTgt -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apSH2.ApprovalFile $apSH2.ApprovalSha $ridSH2 'before-main'
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $r=Invoke-C2Child 'scan.ps1' ([string[]]@('-Real','-FixtureRoot',$rfx.CandidateRoot,'-BindingRelativePath','binding.json','-ApprovalFile',$rfx.ApprovalFile,'-ApprovalSha256',$rfx.ApprovalSha,'-RunId',$rfx.RunId,'-Phase','before-main'))
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $r=Invoke-C2Child 'scan.ps1' ([string[]]@('-FixtureRoot',$pos.Root,'-BindingRelativePath',$pos.BindingRel,'-ApprovalFile',$rfx.ApprovalFile,'-ApprovalSha256',$rfx.ApprovalSha,'-RunId',$rfx.RunId,'-Phase','before-main'))
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $pos.Root) 'SCAN' (Get-C2ResultCode $r)
+ $apT=[IO.Path]::Combine($rfx.ApprovalDir,'approval-tampered.json'); Set-C2File $apT ([IO.File]::ReadAllText($rfx.ApprovalFile,[Text.UTF8Encoding]::new($false,$true)) + ' ')
+ $r=Invoke-C2TestRealScan $apT $rfx.ApprovalSha $rfx.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'MANIFEST_AUTH_FAILED' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealCompare $apT $rfx.ApprovalSha $rfx.RunId 'prebind'; Assert-C2 (Test-C2ExpectedError $r 'MANIFEST_AUTH_FAILED' $rfx.Root) 'COMPARE' (Get-C2ResultCode $r)
+ $badRT=[ordered]@{}; foreach($rn in $script:RealToolMap.Keys){ $badRT[$rn]=$script:RealToolMap[$rn] }; $badRT['scan.ps1']=('f'*64)
+ $apBT=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-bad-tool.json' -RunId $rfx.RunId -Tools $badRT -Roots $rfx.RootInfos -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel $rfx.JunctionRel -JunctionTarget $rfx.JunctionTarget -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apBT.ApprovalFile $apBT.ApprovalSha $rfx.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'MANIFEST_AUTH_FAILED' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $apXE=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-extra-exclusions.json' -RunId $rfx.RunId -Tools $script:RealToolMap -Roots $rfx.RootInfos -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel $rfx.JunctionRel -JunctionTarget $rfx.JunctionTarget -ProgramSha $rfx.ProgramSha -AddForbiddenExclusions
+ $r=Invoke-C2TestRealScan $apXE.ApprovalFile $apXE.ApprovalSha $rfx.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'MANIFEST_AUTH_FAILED' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $rm=Copy-C2TestRoots $rfx.RootInfos; $rm['candidate']['path']=[IO.Path]::Combine($rfx.Root,'missing-candidate')
+ $apMR=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-missing-root.json' -RunId $rfx.RunId -Tools $script:RealToolMap -Roots $rm -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel $rfx.JunctionRel -JunctionTarget $rfx.JunctionTarget -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apMR.ApprovalFile $apMR.ApprovalSha $rfx.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $reRoots=Copy-C2TestRoots $rfx.RootInfos; $reRoots['candidate']['path']='..\candidate'
+ $apER=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-escaped-root.json' -RunId $rfx.RunId -Tools $script:RealToolMap -Roots $reRoots -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel $rfx.JunctionRel -JunctionTarget $rfx.JunctionTarget -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apER.ApprovalFile $apER.ApprovalSha $rfx.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealCustody $rfx.ApprovalFile $rfx.ApprovalSha $rfx.RunId 'status'
+ Assert-C2 (Test-C2Success $r) 'CUSTODY' (Get-C2ResultCode $r)
+ $ridInc='N'+[Guid]::NewGuid().ToString('N').Substring(0,10)
+ $inc1=Copy-C2TestRoots $rfx.RootInfos; $inc1['candidate']['path']='\synthetic\candidate'
+ $apI1=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-root-incomplete-1.json' -RunId $ridInc -Tools $script:RealToolMap -Roots $inc1 -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel $rfx.JunctionRel -JunctionTarget $rfx.JunctionTarget -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apI1.ApprovalFile $apI1.ApprovalSha $ridInc 'before-main'
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $inc2=Copy-C2TestRoots $rfx.RootInfos; $inc2['candidate']['path']='C:synthetic\candidate'
+ $apI2=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-root-incomplete-2.json' -RunId $ridInc -Tools $script:RealToolMap -Roots $inc2 -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel $rfx.JunctionRel -JunctionTarget $rfx.JunctionTarget -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apI2.ApprovalFile $apI2.ApprovalSha $ridInc 'before-main'
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealScan '\synthetic\approval.json' $rfx.ApprovalSha $ridInc 'before-main'
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealScan 'C:synthetic\approval.json' $rfx.ApprovalSha $ridInc 'before-main'
+ Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $incResult=[IO.Path]::Combine($rfx.ReceiptsRoot,$ridInc,("C2R-integrity-$ridInc-before-main-a001.json"))
+ Assert-C2 (-not [IO.File]::Exists($incResult)) 'SCAN' 'INCOMPLETE_PATH_ARTIFACT'
+ $roRoots=Copy-C2TestRoots $rfx.RootInfos; $roRoots['backup']=$roRoots['candidate']
+ $apOR=Write-C2TestRealApproval -ApprovalDir $rfx.ApprovalDir -Name 'approval-overlap-root.json' -RunId $rfx.RunId -Tools $script:RealToolMap -Roots $roRoots -CustodyRoot $rfx.CustodyRootInfo -ReceiptsRoot $rfx.ReceiptsRootInfo -JunctionRel $rfx.JunctionRel -JunctionTarget $rfx.JunctionTarget -ProgramSha $rfx.ProgramSha
+ $r=Invoke-C2TestRealScan $apOR.ApprovalFile $apOR.ApprovalSha $rfx.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfx.Root) 'SCAN' (Get-C2ResultCode $r)
+ $rfxRP=New-C2RealFixture 'valid'; $oldCand=$rfxRP.CandidateRoot + '-old'; [IO.Directory]::Move($rfxRP.CandidateRoot,$oldCand); [void][IO.Directory]::CreateDirectory($rfxRP.CandidateRoot); Set-C2File ([IO.Path]::Combine($rfxRP.CandidateRoot,'root.txt')) 'replacement'
+ $r=Invoke-C2TestRealScan $rfxRP.ApprovalFile $rfxRP.ApprovalSha $rfxRP.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'ROOT_SCOPE_MISMATCH' $rfxRP.Root) 'SCAN' (Get-C2ResultCode $r)
+ $rfxP=New-C2RealFixture 'valid'; Set-C2File $rfxP.ProgramPath 'tampered-program'
+ $r=Invoke-C2TestRealScan $rfxP.ApprovalFile $rfxP.ApprovalSha $rfxP.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'BASELINE_DRIFT' $rfxP.Root) 'SCAN' (Get-C2ResultCode $r)
+ $rfxU=New-C2RealFixture 'unapproved'
+ $r=Invoke-C2TestRealCustody $rfxU.ApprovalFile $rfxU.ApprovalSha $rfxU.RunId 'init'; Assert-C2 (Test-C2Success $r) 'CUSTODY' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealScan $rfxU.ApprovalFile $rfxU.ApprovalSha $rfxU.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'REPARSE_UNAPPROVED' $rfxU.Root) 'SCAN' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealVerify $rfxU.ApprovalFile $rfxU.ApprovalSha $rfxU.RunId 'before-verify'; Assert-C2 (Test-C2ExpectedError $r 'REPARSE_UNAPPROVED' $rfxU.Root) 'VERIFY' (Get-C2ResultCode $r)
+ $rfxD=New-C2RealFixture 'drift'
+ $r=Invoke-C2TestRealCustody $rfxD.ApprovalFile $rfxD.ApprovalSha $rfxD.RunId 'init'; Assert-C2 (Test-C2Success $r) 'CUSTODY' (Get-C2ResultCode $r)
+ $r=Invoke-C2TestRealScan $rfxD.ApprovalFile $rfxD.ApprovalSha $rfxD.RunId 'before-main'; Assert-C2 (Test-C2ExpectedError $r 'JUNCTION_DRIFT' $rfxD.Root) 'SCAN' (Get-C2ResultCode $r)
  $exitCode=0
 } catch {
  if(-not $script:LastPrinted){

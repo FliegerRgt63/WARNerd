@@ -1,8 +1,11 @@
 param(
- [Parameter(Mandatory)][string]$FixtureRoot,
- [Parameter(Mandatory)][string]$BindingRelativePath,
+ [string]$FixtureRoot='',
+ [string]$BindingRelativePath='',
  [Parameter(Mandatory)][string]$RunId,
- [Parameter(Mandatory)][ValidateSet('prebind','final')][string]$Action
+ [Parameter(Mandatory)][ValidateSet('prebind','final')][string]$Action,
+ [switch]$Real,
+ [string]$ApprovalFile='',
+ [string]$ApprovalSha256=''
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -111,9 +114,15 @@ function Read-C2ResultEnvelope {
  if((Get-C2ReqString $e 'keyGroupId') -cne $Keys.KeyGroupId){ Throw-C2 'MANIFEST_AUTH_FAILED' }
  if((Get-C2ReqString $e 'bindingSha256') -cne $Context.BindingSha256 -or (Get-C2ReqString $e 'coveragePolicySha256') -cne $Context.PolicySha256 -or (Get-C2ReqString $e 'programSha256') -cne $Context.ProgramSha256){ Throw-C2 'BASELINE_DRIFT' }
  if((Get-C2ReqString $e 'payloadSha256') -notmatch '^[0-9a-f]{64}$'){ Throw-C2 'MANIFEST_AUTH_FAILED' }
- $th=Get-C2ReqObject $e 'toolHashes'; if($th.Count -ne 2 -or -not ($th.Contains('custody.ps1') -and $th.Contains($primary))){ Throw-C2 'MANIFEST_AUTH_FAILED' }
- Assert-C2ActualToolHash $Context 'custody.ps1' (Get-C2ReqString $th 'custody.ps1')
- Assert-C2ActualToolHash $Context $primary (Get-C2ReqString $th $primary)
+ $th=Get-C2ReqObject $e 'toolHashes'
+ if(Test-C2RealContext $Context){
+  if($th.Count -ne 5 -or -not ($th.Contains('custody.ps1') -and $th.Contains('scan.ps1') -and $th.Contains('verify.ps1') -and $th.Contains('compare.ps1') -and $th.Contains('tests/run.ps1'))){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+  foreach($tn in @('custody.ps1','scan.ps1','verify.ps1','compare.ps1','tests/run.ps1')){ if((Get-C2ReqString $th $tn) -cne (Get-C2ReqString $Context.ToolHashes $tn)){ Throw-C2 'MANIFEST_AUTH_FAILED' } }
+ } else {
+  if($th.Count -ne 2 -or -not ($th.Contains('custody.ps1') -and $th.Contains($primary))){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+  Assert-C2ActualToolHash $Context 'custody.ps1' (Get-C2ReqString $th 'custody.ps1')
+  Assert-C2ActualToolHash $Context $primary (Get-C2ReqString $th $primary)
+ }
  $storedMac=ConvertFrom-C2Base64 (Get-C2ReqString $e 'envelopeMac') 32
  $calcMac=ConvertFrom-C2Base64 (Get-C2EnvelopeMac $Keys.KeyContent $e) 32
  if(-not (Test-C2BytesEqual $storedMac $calcMac)){ Throw-C2 'MANIFEST_AUTH_FAILED' }
@@ -147,10 +156,10 @@ function Get-C2PhaseAttemptInfo {
  $empty=[pscustomobject]@{Phase=$Phase;Attempts=@();Selected=$null}
  $runDir=[IO.Path]::Combine($Context.ReceiptsRoot,$RunId)
  if(-not [IO.Directory]::Exists($runDir)){ return $empty }
- Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $runDir
+ Assert-C2ContextPath $Context $runDir
  $evDir=[IO.Path]::Combine($runDir,'events')
  if(-not [IO.Directory]::Exists($evDir)){ return $empty }
- Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $evDir
+ Assert-C2ContextPath $Context $evDir
  if([IO.File]::Exists([IO.Path]::Combine($evDir,($Phase + '.terminal')))){ Throw-C2 'RECOVERY_UNSAFE' }
  $task=Get-C2ReqString $Context.Binding 'taskId'
  $evPat='^' + [regex]::Escape($Phase) + '-(a[0-9]{3,})\.events\.jsonl$'
@@ -214,9 +223,15 @@ function Get-C2FinalMac { param([byte[]]$KeyContent,[object]$R)
  foreach($n in 'format','contractVersion','runId','keyGroupId','bindingSha256','coveragePolicySha256','programSha256','executor','timestampUtc','prebindMac','payloadSha256','attemptsDigest'){ Add-C2F $f 'S' (Get-C2ReqString $R $n) }
  $ph=Get-C2ReqArray $R 'phases'; Add-C2F $f 'U' ([uint64]$ph.Length)
  foreach($x in $ph){ if($x -isnot [System.Collections.Specialized.OrderedDictionary]){ Throw-C2 'MANIFEST_AUTH_FAILED' }; Add-C2F $f 'S' (Get-C2ReqString $x 'phase'); Add-C2F $f 'S' (Get-C2ReqString $x 'attemptId'); Add-C2F $f 'S' (Get-C2ReqString $x 'envelopeMac') }
+ if($R.Contains('retentionUntilUtc')){ Add-C2F $f 'S' 'retention-v1'; Add-C2F $f 'S' (Get-C2ReqString $R 'retentionUntilUtc'); Add-C2F $f 'S' (Get-C2ReqString $R 'retentionPolicy') }
  return [Convert]::ToBase64String((Get-C2Hmac $KeyContent (ConvertTo-C2Encode $f)))
 }
 function Assert-C2FinalGate { param($Context,[string]$FixtureRoot,[string]$BindingRelativePath)
+ if(Test-C2RealContext $Context){
+  $c2=Resolve-C2RealContext -ApprovalFile $Context.ApprovalFile -ApprovalSha256 $Context.ApprovalSha256 -ToolDir $PSScriptRoot -RunId $Context.RunId
+  if($c2.BindingSha256 -cne $Context.BindingSha256 -or $c2.PolicySha256 -cne $Context.PolicySha256 -or $c2.ProgramSha256 -cne $Context.ProgramSha256 -or $c2.CustodyRoot -cne $Context.CustodyRoot -or $c2.ReceiptsRoot -cne $Context.ReceiptsRoot){ Throw-C2 'BASELINE_DRIFT' }
+  return
+ }
  $p=Get-C2ProgramHash $Context.ProgramPath; if($p -cne $Context.ProgramSha256){ Throw-C2 'BASELINE_DRIFT' }
  $c2=Read-C2Binding -FixtureRoot $FixtureRoot -BindingRelativePath $BindingRelativePath
  if($c2.BindingSha256 -cne $Context.BindingSha256 -or $c2.PolicySha256 -cne $Context.PolicySha256 -or $c2.ProgramSha256 -cne $Context.ProgramSha256){ Throw-C2 'BASELINE_DRIFT' }
@@ -281,13 +296,20 @@ function Invoke-C2CompareFinal { param($Context,[string]$RunId,$Keys)
  for($i=0;$i -lt 4;$i++){ [void]$phArr.Add([ordered]@{phase=$script:C2Phases[$i];attemptId=$infos[$i].Selected.AttemptId;envelopeMac=$results[$i].EnvelopeMac}) }
  $allDigest=Get-C2AttemptAuditDigest $RunId $infos.ToArray()
  $rec=[ordered]@{format='c2-final-receipt-v1';contractVersion=$script:C2ContractVersion;runId=$RunId;keyGroupId=$Keys.KeyGroupId;bindingSha256=$Context.BindingSha256;coveragePolicySha256=$Context.PolicySha256;programSha256=$Context.ProgramSha256;executor=(Get-C2ReqString $Context.Binding 'executor');timestampUtc=$now;prebindMac=(Get-C2ReqString $pre 'prebindMac');payloadSha256=$base.PayloadSha;attemptsDigest=$allDigest;phases=$phArr.ToArray()}
+ if(Test-C2RealContext $Context){ $rec['retentionUntilUtc']=([DateTime]::UtcNow.AddDays(7).ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ',[Globalization.CultureInfo]::InvariantCulture)); $rec['retentionPolicy']='default-7d-extend-on-dispute-review' }
  $rec['finalMac']=Get-C2FinalMac $Keys.KeyContent $rec
  Assert-C2FinalGate $Context $FixtureRoot $BindingRelativePath
  Write-C2NewFile $finPath ($rec | ConvertTo-Json -Depth 8 -Compress)
 }
 $exitCode=1
 try {
- $ctx=Read-C2Binding -FixtureRoot $FixtureRoot -BindingRelativePath $BindingRelativePath
+ if($Real){
+  if(-not [string]::IsNullOrEmpty($FixtureRoot) -or -not [string]::IsNullOrEmpty($BindingRelativePath) -or [string]::IsNullOrEmpty($ApprovalFile) -or [string]::IsNullOrEmpty($ApprovalSha256)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  $ctx=Resolve-C2RealContext -ApprovalFile $ApprovalFile -ApprovalSha256 $ApprovalSha256 -ToolDir $PSScriptRoot -RunId $RunId
+ } else {
+  if([string]::IsNullOrEmpty($FixtureRoot) -or [string]::IsNullOrEmpty($BindingRelativePath) -or -not [string]::IsNullOrEmpty($ApprovalFile) -or -not [string]::IsNullOrEmpty($ApprovalSha256)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  $ctx=Read-C2Binding -FixtureRoot $FixtureRoot -BindingRelativePath $BindingRelativePath
+ }
  Assert-C2RunId $RunId
  $custodyHash=Get-C2FileSha256Hex ([IO.Path]::Combine($PSScriptRoot,'custody.ps1'))
  $compareHash=Get-C2FileSha256Hex $PSCommandPath

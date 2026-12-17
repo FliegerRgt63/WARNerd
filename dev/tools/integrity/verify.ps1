@@ -1,9 +1,12 @@
 param(
- [Parameter(Mandatory)][string]$FixtureRoot,
- [Parameter(Mandatory)][string]$BindingRelativePath,
+ [string]$FixtureRoot='',
+ [string]$BindingRelativePath='',
  [Parameter(Mandatory)][string]$RunId,
  [Parameter(Mandatory)][ValidateSet('before-verify','after-verify')][string]$Phase,
- [string]$AttemptId=''
+ [string]$AttemptId='',
+ [switch]$Real,
+ [string]$ApprovalFile='',
+ [string]$ApprovalSha256=''
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -139,7 +142,7 @@ function Get-C2SortedObjs { param($Map)
 }
 function Get-C2DomainPayload { param($Context,[string]$Domain,[byte[]]$KeyPath,[byte[]]$KeyContent)
  $cfg=$Context.Domains[$Domain]; $root=$cfg.FullRoot; $excl=$cfg.Exclusions
- Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $root
+ Assert-C2ContextPath $Context $root
  $rst=Get-C2StatInfo $root 'ROOT_SCOPE_MISMATCH'
  if(($rst.Attr -band [uint32][IO.FileAttributes]::Directory) -eq 0 -or ($rst.Attr -band [uint32][IO.FileAttributes]::ReparsePoint) -ne 0){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
  $jx=$null; if($Domain -ceq 'main' -and $null -ne $Context.RegisteredJunction){ $jx=$Context.RegisteredJunction }
@@ -208,7 +211,13 @@ function Get-C2DomainPayload { param($Context,[string]$Domain,[byte[]]$KeyPath,[
  return $dom
 }
 try {
- $ctx=Read-C2Binding -FixtureRoot $FixtureRoot -BindingRelativePath $BindingRelativePath
+ if($Real){
+  if(-not [string]::IsNullOrEmpty($FixtureRoot) -or -not [string]::IsNullOrEmpty($BindingRelativePath) -or [string]::IsNullOrEmpty($ApprovalFile) -or [string]::IsNullOrEmpty($ApprovalSha256)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  $ctx=Resolve-C2RealContext -ApprovalFile $ApprovalFile -ApprovalSha256 $ApprovalSha256 -ToolDir $PSScriptRoot -RunId $RunId
+ } else {
+  if([string]::IsNullOrEmpty($FixtureRoot) -or [string]::IsNullOrEmpty($BindingRelativePath) -or -not [string]::IsNullOrEmpty($ApprovalFile) -or -not [string]::IsNullOrEmpty($ApprovalSha256)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  $ctx=Read-C2Binding -FixtureRoot $FixtureRoot -BindingRelativePath $BindingRelativePath
+ }
  Assert-C2RunId $RunId
  $custodyHash=Get-C2FileSha256Hex ([IO.Path]::Combine($PSScriptRoot,'custody.ps1'))
  $verifyHash=Get-C2FileSha256Hex $PSCommandPath
@@ -225,7 +234,8 @@ try {
   $prog2=Get-C2ProgramHash $ctx.ProgramPath; if($prog2 -cne $ctx.ProgramSha256){ Throw-C2 'BASELINE_DRIFT' }
   $payload=[ordered]@{format='c2-integrity-payload-v1';contractVersion=$script:C2ContractVersion;runId=$RunId;keyGroupId=$keys.KeyGroupId;bindingSha256=$ctx.BindingSha256;coveragePolicySha256=$ctx.PolicySha256;programSha256=$ctx.ProgramSha256;domains=$doms.ToArray()}
   $psha=Get-C2RefPayloadDigest $payload
-  $env=[ordered]@{format='c2-audit-envelope-v1';contractVersion=$script:C2ContractVersion;runId=$RunId;phase=$Phase;attemptId=$attempt.AttemptId;executor=(Get-C2ReqString $ctx.Binding 'executor');timestampUtc=(Get-C2UtcString);toolVersion=$script:C2ToolVersion;toolHashes=[ordered]@{'custody.ps1'=$custodyHash;'verify.ps1'=$verifyHash};keyGroupId=$keys.KeyGroupId;bindingSha256=$ctx.BindingSha256;coveragePolicySha256=$ctx.PolicySha256;programSha256=$ctx.ProgramSha256;payloadSha256=$psha}
+  $toolMap=$null; if(Test-C2RealContext $ctx){ $toolMap=$ctx.ToolHashes } else { $toolMap=[ordered]@{'custody.ps1'=$custodyHash;'verify.ps1'=$verifyHash} }
+  $env=[ordered]@{format='c2-audit-envelope-v1';contractVersion=$script:C2ContractVersion;runId=$RunId;phase=$Phase;attemptId=$attempt.AttemptId;executor=(Get-C2ReqString $ctx.Binding 'executor');timestampUtc=(Get-C2UtcString);toolVersion=$script:C2ToolVersion;toolHashes=$toolMap;keyGroupId=$keys.KeyGroupId;bindingSha256=$ctx.BindingSha256;coveragePolicySha256=$ctx.PolicySha256;programSha256=$ctx.ProgramSha256;payloadSha256=$psha}
   $env['envelopeMac']=Get-C2RefEnvelopeMac $keys.KeyContent $env
   $result=[ordered]@{integrityPayload=$payload;auditEnvelope=$env}
   $json=$result | ConvertTo-Json -Depth 12 -Compress

@@ -349,11 +349,11 @@ function Write-C2NewFile { param([string]$Path,[string]$Text)
 function Get-C2ReceiptRunDir { param($Context,[string]$RunId,[switch]$Create)
  Assert-C2RunId $RunId
  $dir=[IO.Path]::Combine($Context.ReceiptsRoot,$RunId)
- Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $dir -FinalMayNotExist
+ Assert-C2ContextPath $Context $dir -FinalMayNotExist
  if($Create){
   if([IO.File]::Exists($dir)){ Throw-C2 'RECOVERY_UNSAFE' }
   if(-not [IO.Directory]::Exists($dir)){ try { [void][IO.Directory]::CreateDirectory($dir) } catch { Throw-C2 'RECOVERY_UNSAFE' } }
-  Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $dir
+ Assert-C2ContextPath $Context $dir
   try { $at=[IO.File]::GetAttributes($dir) } catch { Throw-C2 'RECOVERY_UNSAFE' }
   if(($at -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or ($at -band [IO.FileAttributes]::Directory) -eq 0){ Throw-C2 'RECOVERY_UNSAFE' }
  }
@@ -362,11 +362,11 @@ function Get-C2ReceiptRunDir { param($Context,[string]$RunId,[switch]$Create)
 function Get-C2EventsDir { param($Context,[string]$RunId,[switch]$Create)
  $runDir=Get-C2ReceiptRunDir $Context $RunId -Create:$Create
  $ev=[IO.Path]::Combine($runDir,'events')
- Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $ev -FinalMayNotExist
+ Assert-C2ContextPath $Context $ev -FinalMayNotExist
  if($Create){
   if([IO.File]::Exists($ev)){ Throw-C2 'RECOVERY_UNSAFE' }
   if(-not [IO.Directory]::Exists($ev)){ try { [void][IO.Directory]::CreateDirectory($ev) } catch { Throw-C2 'RECOVERY_UNSAFE' } }
-  Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $ev
+ Assert-C2ContextPath $Context $ev
   try { $at=[IO.File]::GetAttributes($ev) } catch { Throw-C2 'RECOVERY_UNSAFE' }
   if(($at -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or ($at -band [IO.FileAttributes]::Directory) -eq 0){ Throw-C2 'RECOVERY_UNSAFE' }
  }
@@ -434,7 +434,7 @@ function Get-C2KeyCustodyRecord { param($Context,[string]$RunId)
  Assert-C2RunId $RunId
  $dir=[IO.Path]::Combine($Context.CustodyRoot,$RunId)
  if(-not [IO.Directory]::Exists($dir)){ Throw-C2 'KEY_UNAVAILABLE' }
- Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $dir
+ Assert-C2ContextPath $Context $dir
  $rec=$null
  try { $rec=Read-C2JsonFileStrict ([IO.Path]::Combine($dir,'custody.json')) } catch { Throw-C2 'KEY_UNAVAILABLE' }
  if($rec -isnot [System.Collections.Specialized.OrderedDictionary] -or $rec.Count -ne 4 -or -not ($rec.Contains('keyGroupId') -and $rec.Contains('lifecycle') -and $rec.Contains('authorizedSubject') -and $rec.Contains('wrappers'))){ Throw-C2 'KEY_UNAVAILABLE' }
@@ -447,7 +447,7 @@ function Get-C2KeyCustodyRecord { param($Context,[string]$RunId)
  if(-not ($wm.ContainsKey('path-key.dpapi') -and $wm.ContainsKey('content-key.dpapi'))){ Throw-C2 'KEY_UNAVAILABLE' }
  $texts=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
  foreach($n in 'path-key.dpapi','content-key.dpapi'){
-  $p=[IO.Path]::Combine($dir,$n); Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $p
+  $p=[IO.Path]::Combine($dir,$n); Assert-C2ContextPath $Context $p
   if(-not [IO.File]::Exists($p)){ Throw-C2 'KEY_UNAVAILABLE' }
   try { $raw=[IO.File]::ReadAllBytes($p) } catch { Throw-C2 'KEY_UNAVAILABLE' }
   if($raw.Length -gt 65536){ Throw-C2 'KEY_UNAVAILABLE' }
@@ -465,9 +465,9 @@ function New-C2KeyCustody { param($Context,[string]$RunId)
  Assert-C2RunId $RunId
  $dir=[IO.Path]::Combine($Context.CustodyRoot,$RunId)
  if([IO.Directory]::Exists($dir) -or [IO.File]::Exists($dir)){ Throw-C2 'RECOVERY_UNSAFE' }
- Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $dir -FinalMayNotExist
+ Assert-C2ContextPath $Context $dir -FinalMayNotExist
  try { [void][IO.Directory]::CreateDirectory($dir) } catch { Throw-C2 'KEY_UNAVAILABLE' }
- Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $dir
+ Assert-C2ContextPath $Context $dir
  $kp=New-Object byte[] 32; $kc=New-Object byte[] 32; $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
  try {
   $rng.GetBytes($kp); $rng.GetBytes($kc)
@@ -537,13 +537,165 @@ function Write-C2Error { param([string]$Code,[string]$Domain='',[string]$Phase='
  if($null -ne $Stats){ $o['stats']=$Stats }
  [Console]::Error.WriteLine(($o | ConvertTo-Json -Depth 4 -Compress))
 }
+function Test-C2RealContext { param($Context)
+ if($null -eq $Context){ return $false }
+ if($Context.PSObject.Properties.Name -contains 'Mode' -and [string]$Context.Mode -ceq 'real'){ return $true }
+ return $false
+}
+function Assert-C2ContextPath { param($Context,[string]$Path,[switch]$FinalMayNotExist)
+ if(-not (Test-C2RealContext $Context)){ Assert-C2UnderFixtureNoReparse $Context.FixtureRoot $Path -FinalMayNotExist:$FinalMayNotExist; return }
+ $full=[IO.Path]::GetFullPath($Path).TrimEnd('\','/')
+ foreach($dn in $script:C2Domains){
+  if([string]::Equals($full,$Context.Domains[$dn].FullRoot,[StringComparison]::OrdinalIgnoreCase)){
+   Assert-C2NoReparseAncestors $full
+   $st=[C2Native]::Stat($full); if($null -eq $st){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+   $at=[uint32]$st[0]; if((($at -band [uint32][IO.FileAttributes]::Directory) -eq 0) -or (($at -band [uint32][IO.FileAttributes]::ReparsePoint) -ne 0)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+   $id=$Context.RootIdentities[$dn]; if(([uint32]$st[1] -ne [uint32]$id.Vol) -or ([uint32]$st[2] -ne [uint32]$id.IdxHi) -or ([uint32]$st[3] -ne [uint32]$id.IdxLo)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+   return
+  }
+ }
+ $base=$null; $bid=$null
+ if(Test-C2PathInside $Context.CustodyRoot $full){ $base=$Context.CustodyRoot; $bid=$Context.CustodyRootIdentity } elseif(Test-C2PathInside $Context.ReceiptsRoot $full){ $base=$Context.ReceiptsRoot; $bid=$Context.ReceiptsRootIdentity } else { Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ $bs=[C2Native]::Stat($base); if($null -eq $bs){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ if(([uint32]$bs[1] -ne [uint32]$bid.Vol) -or ([uint32]$bs[2] -ne [uint32]$bid.IdxHi) -or ([uint32]$bs[3] -ne [uint32]$bid.IdxLo)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ Assert-C2UnderFixtureNoReparse $base $full -FinalMayNotExist:$FinalMayNotExist
+}
+function Get-C2RealPathInfo { param($Obj)
+ if($Obj -isnot [System.Collections.Specialized.OrderedDictionary] -or $Obj.Count -ne 4 -or -not ($Obj.Contains('path') -and $Obj.Contains('volumeSerial') -and $Obj.Contains('fileIndexHigh') -and $Obj.Contains('fileIndexLow'))){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ $p=Get-C2ReqString $Obj 'path'
+ if([string]::IsNullOrEmpty($p) -or -not [IO.Path]::IsPathFullyQualified($p) -or $p.StartsWith('\\') -or $p.StartsWith('//') -or $p -notmatch '^[A-Za-z]:[\\/]'){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ try { $full=[IO.Path]::GetFullPath($p).TrimEnd('\','/') } catch { Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ if($full.Length -le 3){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ $v=Get-C2ReqUInt $Obj 'volumeSerial'; $ih=Get-C2ReqUInt $Obj 'fileIndexHigh'; $il=Get-C2ReqUInt $Obj 'fileIndexLow'
+ if($v -gt 4294967295 -or $ih -gt 4294967295 -or $il -gt 4294967295){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ return [pscustomobject]@{Path=$full;Vol=[uint32]$v;IdxHi=[uint32]$ih;IdxLo=[uint32]$il}
+}
+function Get-C2RealFileHash { param([string]$FullPath)
+ $pre=[C2Native]::Stat($FullPath); if($null -eq $pre){ Throw-C2 'BASELINE_DRIFT' }
+ if((([uint32]$pre[0] -band [uint32][IO.FileAttributes]::Directory) -ne 0) -or (([uint32]$pre[0] -band [uint32][IO.FileAttributes]::ReparsePoint) -ne 0) -or ([uint32]$pre[4] -lt 1)){ Throw-C2 'BASELINE_DRIFT' }
+ $preSig=('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}' -f $pre[0],$pre[1],$pre[2],$pre[3],$pre[4],$pre[5],$pre[6],$pre[7],$pre[8])
+ $len0=([uint64]$pre[5] * 4294967296) + [uint64]$pre[6]
+ $fs=$null; $sha=[Security.Cryptography.SHA256]::Create(); $hash=$null
+ try {
+  try { $fs=[IO.File]::Open($FullPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)) } catch { Throw-C2 'BASELINE_DRIFT' }
+  if([uint64]$fs.Length -ne $len0){ Throw-C2 'FILE_CHANGED_DURING_SCAN' }
+  try { $hash=$sha.ComputeHash($fs) } catch { Throw-C2 'BASELINE_DRIFT' }
+  if([uint64]$fs.Position -ne $len0 -or [uint64]$fs.Length -ne $len0){ Throw-C2 'FILE_CHANGED_DURING_SCAN' }
+  $fs.Dispose(); $fs=$null
+  $post=[C2Native]::Stat($FullPath); if($null -eq $post){ Throw-C2 'BASELINE_DRIFT' }
+  $postSig=('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}' -f $post[0],$post[1],$post[2],$post[3],$post[4],$post[5],$post[6],$post[7],$post[8])
+  if($preSig -cne $postSig){ Throw-C2 'FILE_CHANGED_DURING_SCAN' }
+  return [Convert]::ToHexString($hash).ToLowerInvariant()
+ } finally { if($sha){$sha.Dispose()}; if($fs){$fs.Dispose()}; if($null -ne $hash){ [Array]::Clear($hash,0,$hash.Length) } }
+}
+function Read-C2RealApproval { param([string]$ApprovalFile,[string]$ApprovalSha256,[string]$ToolDir)
+ if([string]::IsNullOrEmpty($ApprovalFile) -or [string]::IsNullOrEmpty($ApprovalSha256) -or [string]::IsNullOrEmpty($ToolDir)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ if($ApprovalSha256 -notmatch '^[0-9a-f]{64}$'){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ if([string]::IsNullOrEmpty($ApprovalFile) -or -not [IO.Path]::IsPathFullyQualified($ApprovalFile) -or $ApprovalFile.StartsWith('\\') -or $ApprovalFile.StartsWith('//') -or $ApprovalFile -notmatch '^[A-Za-z]:[\\/]'){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ try { $ap=[IO.Path]::GetFullPath($ApprovalFile).TrimEnd('\','/') } catch { Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ Assert-C2NoReparseAncestors $ap
+ if(-not [IO.File]::Exists($ap)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ try { $raw=[IO.File]::ReadAllBytes($ap) } catch { Throw-C2 'MANIFEST_AUTH_FAILED' }
+ if($raw.Length -gt 1048576){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ $sha=Get-C2Sha256Hex $raw; if($sha -cne $ApprovalSha256){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ try { $txt=ConvertFrom-C2Utf8Bytes $raw } catch { Throw-C2 'MANIFEST_AUTH_FAILED' }
+ $a=ConvertFrom-C2Json $txt
+ if($a -isnot [System.Collections.Specialized.OrderedDictionary] -or $a.Count -ne 13){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ foreach($k in @('format','contractVersion','taskId','runId','executor','frozenBaseline','tools','roots','custodyRoot','receiptsRoot','registeredJunction','programRelativePath','programSha256')){ if(-not $a.Contains($k)){ Throw-C2 'MANIFEST_AUTH_FAILED' } }
+ if((Get-C2ReqString $a 'format') -cne 'c2-real-approval-v1' -or (Get-C2ReqString $a 'contractVersion') -cne $script:C2ContractVersion){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ foreach($n in @('taskId','runId','executor')){ if(-not (Test-C2Token (Get-C2ReqString $a $n))){ Throw-C2 'MANIFEST_AUTH_FAILED' } }
+ $fb=Get-C2ReqObject $a 'frozenBaseline'; if($fb.Count -ne 2 -or -not ($fb.Contains('commit') -and $fb.Contains('tree'))){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ foreach($fn in @('commit','tree')){ $fv=Get-C2ReqString $fb $fn; if($fv -notmatch '^[0-9a-f]{7,64}$'){ Throw-C2 'MANIFEST_AUTH_FAILED' } }
+ $tools=Get-C2ReqObject $a 'tools'; if($tools.Count -ne 5){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ foreach($tn in @('custody.ps1','scan.ps1','verify.ps1','compare.ps1','tests/run.ps1')){
+  if(-not $tools.Contains($tn)){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+  $th=Get-C2ReqString $tools $tn; if($th -notmatch '^[0-9a-f]{64}$'){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+  $tp=if($tn -ceq 'tests/run.ps1'){ [IO.Path]::Combine($ToolDir,'tests','run.ps1') } else { [IO.Path]::Combine($ToolDir,$tn) }
+  if(-not [IO.File]::Exists($tp)){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+  if((Get-C2FileSha256Hex $tp) -cne $th){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ }
+ $roots=Get-C2ReqObject $a 'roots'; if($roots.Count -ne 4 -or -not ($roots.Contains('candidate') -and $roots.Contains('main') -and $roots.Contains('backup') -and $roots.Contains('private_baseline'))){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ foreach($dn in $script:C2Domains){ [void](Get-C2RealPathInfo (Get-C2ReqObject $roots $dn)) }
+ [void](Get-C2RealPathInfo (Get-C2ReqObject $a 'custodyRoot'))
+ [void](Get-C2RealPathInfo (Get-C2ReqObject $a 'receiptsRoot'))
+ $j=Get-C2ReqObject $a 'registeredJunction'; if($j.Count -ne 2 -or -not ($j.Contains('relativePath') -and $j.Contains('targetRelativePath'))){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ $jr=Get-C2ReqString $j 'relativePath'; $jt=Get-C2ReqString $j 'targetRelativePath'
+ if(-not (Test-C2RelPath $jr) -or -not (Test-C2RelPath $jt)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ if($jr -ceq $jt -or $jt.StartsWith($jr + '/',[StringComparison]::Ordinal) -or $jr.StartsWith($jt + '/',[StringComparison]::Ordinal)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ if((-not [string]::Equals($jr,'dev/out/phase2-20261209-164746/phase1-warning-probe/assets',[StringComparison]::Ordinal)) -or (-not [string]::Equals($jt,'assets',[StringComparison]::Ordinal))){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ if((Get-C2ReqString $a 'programRelativePath') -cne 'WARNerd.exe'){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ if((Get-C2ReqString $a 'programSha256') -notmatch '^[0-9a-f]{64}$'){ Throw-C2 'BASELINE_DRIFT' }
+ return [pscustomobject]@{Approval=$a;ApprovalFile=$ap;ApprovalSha256=$sha;Tools=$tools}
+}
+function Resolve-C2RealContext { param([string]$ApprovalFile,[string]$ApprovalSha256,[string]$ToolDir,[string]$RunId)
+ $ra=Read-C2RealApproval -ApprovalFile $ApprovalFile -ApprovalSha256 $ApprovalSha256 -ToolDir $ToolDir
+ $a=$ra.Approval
+ if((Get-C2ReqString $a 'runId') -cne $RunId){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ $domMap=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+ $rootIds=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+ $allPaths=[Collections.Generic.List[object]]::new(); $allIdKeys=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+ $roots=Get-C2ReqObject $a 'roots'
+ foreach($dn in $script:C2Domains){
+  $ri=Get-C2RealPathInfo (Get-C2ReqObject $roots $dn); $full=$ri.Path
+  Assert-C2NoReparseAncestors $full
+  $st=[C2Native]::Stat($full); if($null -eq $st){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  $at=[uint32]$st[0]; if((($at -band [uint32][IO.FileAttributes]::Directory) -eq 0) -or (($at -band [uint32][IO.FileAttributes]::ReparsePoint) -ne 0)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  if(([uint32]$st[1] -ne [uint32]$ri.Vol) -or ([uint32]$st[2] -ne [uint32]$ri.IdxHi) -or ([uint32]$st[3] -ne [uint32]$ri.IdxLo)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  if(-not $allIdKeys.Add(('{0}:{1}:{2}' -f [uint32]$st[1],[uint32]$st[2],[uint32]$st[3]))){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  [void]$allPaths.Add([pscustomobject]@{Name=$dn;Path=$full})
+  $ex=@(); if($dn -ceq 'candidate'){ $ex=@('.git','dev/out/runs') } elseif($dn -ceq 'main'){ $ex=@('.git') }
+  $domMap.Add($dn,[pscustomobject]@{Domain=$dn;FullRoot=$full;Exclusions=[string[]]$ex}); $rootIds.Add($dn,[pscustomobject]@{Vol=$ri.Vol;IdxHi=$ri.IdxHi;IdxLo=$ri.IdxLo})
+ }
+ $ci=Get-C2RealPathInfo (Get-C2ReqObject $a 'custodyRoot'); $rici=Get-C2RealPathInfo (Get-C2ReqObject $a 'receiptsRoot')
+ foreach($pair in @(@('custody',$ci),@('receipts',$rici))){
+  $nm=$pair[0]; $it=$pair[1]; $full=$it.Path
+  Assert-C2NoReparseAncestors $full
+  $st=[C2Native]::Stat($full); if($null -eq $st){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  $at=[uint32]$st[0]; if((($at -band [uint32][IO.FileAttributes]::Directory) -eq 0) -or (($at -band [uint32][IO.FileAttributes]::ReparsePoint) -ne 0)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  if(([uint32]$st[1] -ne [uint32]$it.Vol) -or ([uint32]$st[2] -ne [uint32]$it.IdxHi) -or ([uint32]$st[3] -ne [uint32]$it.IdxLo)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  if(-not $allIdKeys.Add(('{0}:{1}:{2}' -f [uint32]$st[1],[uint32]$st[2],[uint32]$st[3]))){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  [void]$allPaths.Add([pscustomobject]@{Name=$nm;Path=$full})
+ }
+ for($i=0;$i -lt $allPaths.Count;$i++){ for($j=$i+1;$j -lt $allPaths.Count;$j++){ if((Test-C2PathInside $allPaths[$i].Path $allPaths[$j].Path) -or (Test-C2PathInside $allPaths[$j].Path $allPaths[$i].Path)){ Throw-C2 'ROOT_SCOPE_MISMATCH' } } }
+ foreach($ap in $allPaths){ if(Test-C2PathInside $ap.Path $ra.ApprovalFile){ Throw-C2 'ROOT_SCOPE_MISMATCH' } }
+ $mainRoot=$domMap['main'].FullRoot
+ $j=Get-C2ReqObject $a 'registeredJunction'; $jr=Get-C2ReqString $j 'relativePath'; $jt=Get-C2ReqString $j 'targetRelativePath'
+ $tFull=Resolve-C2UnderRoot $mainRoot $jt; if(-not (Test-C2PathInside $mainRoot $tFull)){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+ $jx=[pscustomobject]@{RelativePath=$jr;TargetRelativePath=$jt;TargetFull=$tFull}
+ $progRel=Get-C2ReqString $a 'programRelativePath'; if($progRel -cne 'WARNerd.exe'){ Throw-C2 'MANIFEST_AUTH_FAILED' }
+ $prog=Resolve-C2UnderRoot $mainRoot $progRel
+ Assert-C2UnderFixtureNoReparse $mainRoot $prog -FinalMayNotExist
+ if(-not [IO.File]::Exists($prog)){ Throw-C2 'BASELINE_DRIFT' }
+ $progSha=Get-C2ReqString $a 'programSha256'; if((Get-C2RealFileHash $prog) -cne $progSha){ Throw-C2 'BASELINE_DRIFT' }
+ $pf=[Collections.Generic.List[object]]::new(); Add-C2F $pf 'S' 'real-coverage-policy-v1'; Add-C2F $pf 'S' $script:C2ContractVersion
+ $fb=Get-C2ReqObject $a 'frozenBaseline'; Add-C2F $pf 'S' (Get-C2ReqString $fb 'commit'); Add-C2F $pf 'S' (Get-C2ReqString $fb 'tree')
+ foreach($dn in $script:C2Domains){ $cfg=$domMap[$dn]; Add-C2F $pf 'S' $dn; Add-C2F $pf 'S' $cfg.FullRoot; $exs=[string[]]$cfg.Exclusions; [Array]::Sort($exs,[StringComparer]::Ordinal); Add-C2F $pf 'U' ([uint64]$exs.Length); foreach($ex in $exs){ Add-C2F $pf 'S' $ex } }
+ Add-C2F $pf 'S' $jr; Add-C2F $pf 'S' $jt; Add-C2F $pf 'S' $progRel; Add-C2F $pf 'S' $progSha
+ $policySha=Get-C2Sha256Hex (ConvertTo-C2Encode $pf)
+ $bindingObj=[ordered]@{contractVersion=$script:C2ContractVersion;taskId=(Get-C2ReqString $a 'taskId');executor=(Get-C2ReqString $a 'executor');programSha256=$progSha;tools=$ra.Tools}
+ return [pscustomobject]@{Mode='real';RunId=$RunId;Approval=$a;ApprovalFile=$ra.ApprovalFile;ApprovalSha256=$ra.ApprovalSha256;Binding=$bindingObj;BindingSha256=$ra.ApprovalSha256;PolicySha256=$policySha;Domains=$domMap;RegisteredJunction=$jx;CustodyRoot=$ci.Path;ReceiptsRoot=$rici.Path;ProgramPath=$prog;ProgramSha256=$progSha;ToolHashes=$ra.Tools;RootIdentities=$rootIds;CustodyRootIdentity=[pscustomobject]@{Vol=$ci.Vol;IdxHi=$ci.IdxHi;IdxLo=$ci.IdxLo};ReceiptsRootIdentity=[pscustomobject]@{Vol=$rici.Vol;IdxHi=$rici.IdxHi;IdxLo=$rici.IdxLo};FrozenBaseline=$fb}
+}
 function Invoke-C2CustodyCli { param([object[]]$Arguments)
  $opt=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal); $i=0
  while($i -lt $Arguments.Count){
   $a=[string]$Arguments[$i]
-  if($a.StartsWith('-')){ $n=$a.Substring(1); if($n -ceq 'ApproveDestroy'){ $opt[$n]=$true; $i++ } else { if($i+1 -ge $Arguments.Count){ Throw-C2 'ROOT_SCOPE_MISMATCH' }; $opt[$n]=[string]$Arguments[$i+1]; $i+=2 } } else { Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  if($a.StartsWith('-')){ $n=$a.Substring(1); if($n -ceq 'ApproveDestroy' -or $n -ceq 'Real'){ $opt[$n]=$true; $i++ } else { if($i+1 -ge $Arguments.Count){ Throw-C2 'ROOT_SCOPE_MISMATCH' }; $opt[$n]=[string]$Arguments[$i+1]; $i+=2 } } else { Throw-C2 'ROOT_SCOPE_MISMATCH' }
  }
- foreach($req in 'FixtureRoot','BindingRelativePath','Action','RunId'){ if(-not $opt.ContainsKey($req)){ Throw-C2 'ROOT_SCOPE_MISMATCH' } }
+ $isReal=$opt.ContainsKey('Real') -and $opt['Real']
+ if($isReal){
+  foreach($req in @('ApprovalFile','ApprovalSha256','Action','RunId')){ if(-not $opt.ContainsKey($req)){ Throw-C2 'ROOT_SCOPE_MISMATCH' } }
+  if($opt.ContainsKey('FixtureRoot') -or $opt.ContainsKey('BindingRelativePath')){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  $toolDir=[IO.Path]::GetDirectoryName($PSCommandPath)
+  $ctx=Resolve-C2RealContext -ApprovalFile $opt['ApprovalFile'] -ApprovalSha256 $opt['ApprovalSha256'] -ToolDir $toolDir -RunId $opt['RunId']
+  $act=$opt['Action']
+  if($act -ceq 'init'){ New-C2KeyCustody $ctx $opt['RunId'] }
+  elseif($act -ceq 'status'){ [void](Get-C2KeyCustodyRecord $ctx $opt['RunId']) }
+  elseif($act -ceq 'destroy'){ Throw-C2 'RECOVERY_UNSAFE' }
+  else { Throw-C2 'ROOT_SCOPE_MISMATCH' }
+  return
+ }
+ foreach($req in @('FixtureRoot','BindingRelativePath','Action','RunId')){ if(-not $opt.ContainsKey($req)){ Throw-C2 'ROOT_SCOPE_MISMATCH' } }
+ if($opt.ContainsKey('ApprovalFile') -or $opt.ContainsKey('ApprovalSha256')){ Throw-C2 'ROOT_SCOPE_MISMATCH' }
  $ctx=Read-C2Binding $opt['FixtureRoot'] $opt['BindingRelativePath']
  $ch=Get-C2FileSha256Hex $PSCommandPath
  Assert-C2ToolApproved $ctx 'custody.ps1' $ch
