@@ -42,6 +42,11 @@ class Breakpoints {
     static void Attach(string page){
         Wait(500);
         for(int j=0;j<900;j++){
+            if(page=="patch"&&!f.PatchReadyForShot()&&!f.PatchRunningForShot()){
+                string status="patch FAILED status="+f.PatchStatusForShot();
+                Note(status);
+                throw new InvalidOperationException(status);
+            }
             var web=(Control)program.GetMethod("FindBrowser",hidden).Invoke(null,new object[]{f.CurrentPageForTest});
             if(web!=null){
                 core=web.GetType().GetProperty("CoreWebView2").GetValue(web,null);
@@ -55,7 +60,7 @@ class Breakpoints {
             }
             Wait(100);
         }
-        throw new TimeoutException(page);
+        throw new TimeoutException(page=="patch"?page+" status="+f.PatchStatusForShot():page);
     }
     static void OnFailure(object sender,Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedEventArgs e){
         Note("FAIL WebView2 "+e.ProcessFailedKind+" "+e.Reason+" exit="+e.ExitCode); failures++;
@@ -142,25 +147,138 @@ class Breakpoints {
             document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));q('#btnOld').click();
             [...document.querySelectorAll('#pickerOld [data-pick-id]')].find(x=>x.dataset.pickId===old).click();return ok");
         Verify(pick=="true","patch stale export "+pick);
-        Eval("document.querySelector('[data-view=unit]').click()");
-        Wait(400);
-        for(int i=0;i<36;i++){
-            Eval("let m=document.getElementById('mainScroll');m.scrollTop+=Math.max(m.clientHeight-20,80)");
-            Wait(45);
-        }
-        Wait(350);
-        string id=Eval(@"let m=document.getElementById('mainScroll'),r=m.getBoundingClientRect();
-            if(m.scrollTop<1000)return '';
-            for(const x of m.querySelectorAll('[data-open-unit]')){
-              let b=x.getBoundingClientRect(),y=b.y+b.height/2,z=document.elementFromPoint(b.x+b.width/2,y);
-              if(y>r.top&&y<r.bottom&&x.contains(z)){const uid=x.dataset.openUnit;z.click();return uid}
-            }return ''").Trim('"');
-        Note("patch requested="+id);
-        for(int i=0;i<120&&f.CurrentPageForTest!=f.UnitPageForTest;i++)Wait(100);
-        Wait(400);
-        Verify(id.Length>3&&f.CurrentPageForTest==f.UnitPageForTest&&f.UnitPageForTest.DebugState().Contains("selected="+id+" "),"patch scroll to detail");
+        if(pick!="true" || Eval(@"const s=window.__R10__.getState();
+            return !s.stale && s.phase==='ready' && !!s.loadedOld && !!s.loadedNew &&
+                s.oldVer===s.loadedOld && s.newVer===s.loadedNew;")!="true")
+            throw new InvalidOperationException("patch default report not restored");
+        Note("D02 default report restored after stale export check");
+        BindScrollReport();
+        ProbeDeepLink();
         f.SetVersion("20261209v1_Stable",false);
     }
+
+    // Only the deep-link fixture is pinned. The export probe above uses the default pair.
+    const string ScrollPair = "const oldId='20260827v1_stable', newId='20261209v1_Stable';";
+    const string ScrollIdentity = ScrollPair + @"
+        const s=window.__R10__.getState();
+        const bound=s.phase==='ready' && !s.stale && s.lang==='en' &&
+            s.oldVer===oldId && s.newVer===newId && s.loadedOld===oldId && s.loadedNew===newId;";
+
+    static void BindScrollReport(){
+        string started=Eval(ScrollPair+@"
+            function choose(side,id){
+                const button=document.getElementById('btn'+side);
+                if(!button || button.disabled)return false;
+                button.click();
+                const items=document.querySelectorAll('#picker'+side+' [data-pick-id]');
+                const item=Array.from(items).find(x=>x.dataset.pickId===id);
+                if(!item || item.disabled)return false;
+                item.scrollIntoView({block:'nearest'});
+                item.click();
+                return document.getElementById('val'+side).textContent===id;
+            }
+            if(!choose('Old',oldId)||!choose('New',newId))return false;
+            const gen=document.getElementById('btnGenerate');
+            if(!gen || gen.disabled)return false;
+            gen.click();
+            return window.__R10__.getState().phase==='loading';");
+        if(started!="true")throw new InvalidOperationException("D02 stable pair unavailable or generation not started");
+        var timer=Stopwatch.StartNew();
+        while(timer.ElapsedMilliseconds<90000){
+            string result=Eval(ScrollIdentity+@"
+                if(s.phase==='loading')return 'WAIT';
+                if(!bound)return 'MISMATCH';
+                return s.loadedOld+' -> '+s.loadedNew;").Trim('"');
+            if(result=="MISMATCH" || result=="null")throw new InvalidOperationException("D02 loaded report mismatch");
+            if(result!="WAIT" && f.PatchReadyForShot()){
+                Note("D02 loaded="+result);
+                if(Eval(@"const tab=document.querySelector('[data-view=unit]');
+                    tab.click();return tab.classList.contains('on');")!="true")
+                    throw new InvalidOperationException("D02 unit view unavailable");
+                return;
+            }
+            Wait(100);
+        }
+        throw new TimeoutException("D02 stable report");
+    }
+
+    // Re-enter WebView between steps so scroll, animation frames and ResizeObserver can run.
+    // Only act on the third identical layout sample. Check the live offset before clicking.
+    static void ProbeDeepLink(){
+        const string sample=ScrollIdentity+@"
+            const m=document.getElementById('mainScroll');
+            const count=document.getElementById('cntUnit').textContent.trim();
+            const view=window.__PATCH_APP__.getState();
+            if(!bound || view.synthetic!==false || view.view!=='unit' || view.unitScrollerTotal!==Number(count)
+               || !m || !m.querySelector('#virtViewport') || !/^[1-9]\d*$/.test(count)
+               || innerWidth!==946 || innerHeight!==394 || m.clientHeight<=0)return 'INVALID';
+            const top=m.scrollTop, h=m.clientHeight, content=m.scrollHeight, max=content-h;
+            const links=m.querySelectorAll('[data-open-unit]');
+            const key=[count,h,content,top,links.length].join(',');
+            const reply=(status,id='')=>[status,key,max,id].join('|');
+            if(key!==previous)return reply('WAIT');
+            if(top>=1000 && max>=1000){
+                const r=m.getBoundingClientRect();
+                for(const link of links){
+                    const b=link.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2;
+                    if(b.width<=0 || b.height<=0 || x<=r.left || x>=r.right || y<=r.top || y>=r.bottom)continue;
+                    const hit=document.elementFromPoint(x,y);
+                    if(!hit || !link.contains(hit))continue;
+                    const id=link.dataset.openUnit;
+                    if(!id || !id.startsWith('Unit_') || id.length<=5)return reply('INVALID');
+                    hit.click();
+                    return reply('CLICK',id);
+                }
+            }
+            if(top>=max-0.5)return reply(top<1000?'SHORT':'MISS');
+            m.scrollTop=Math.min(max,top+Math.max(h-20,80));
+            return reply('STEP');";
+        var timer=Stopwatch.StartNew();
+        string previous="", last="";
+        int steps=0;
+        while(steps<240 && timer.ElapsedMilliseconds<60000){
+            string[] p=Eval("const previous='"+previous+"';"+sample).Trim('"').Split('|');
+            if(p.Length!=4 || !System.Text.RegularExpressions.Regex.IsMatch(p[1],@"^\d+,\d+,\d+,\d+(\.\d+)?,\d+$"))
+                throw new InvalidOperationException("D02 invalid report, geometry or count");
+            if(p[0]=="WAIT"){
+                previous=last==p[1]?p[1]:"";
+                last=p[1];
+                Wait(45);
+                continue;
+            }
+            string[] values=p[1].Split(',');
+            string metrics=" units="+values[0]+" clientHeight="+values[1]+" scrollHeight="+values[2]+
+                " maxScroll="+p[2]+" scrollTop="+values[3]+" steps="+steps;
+            if(steps==0 || p[0]!="STEP")Note("D02 "+p[0]+metrics);
+            if(p[0]=="STEP"){
+                previous=last="";
+                steps++;
+                Wait(45);
+                continue;
+            }
+            string id=p[3];
+            bool clicked=p[0]=="CLICK" && id.StartsWith("Unit_",StringComparison.Ordinal) && id.Length>5 &&
+                double.Parse(values[3],System.Globalization.CultureInfo.InvariantCulture)>=1000 && int.Parse(p[2])>=1000;
+            if(!clicked)throw new InvalidOperationException("D02 deep scroll or visible hit failed");
+            // Preserve the existing verify-edges marker without recording a unit identifier.
+            Note("patch requested="+id.Substring(0,5)+"[redacted]");
+            bool detail=false,selected=false;
+            int confirmed=0;
+            for(int i=0;i<120;i++){
+                detail=f.UnitPageForTest!=null && f.CurrentPageForTest==f.UnitPageForTest;
+                selected=detail && f.UnitPageForTest.DebugState().Contains("selected="+id+" ");
+                confirmed=selected?confirmed+1:0;
+                if(confirmed==3)break;
+                Wait(100);
+            }
+            selected=confirmed==3;
+            Note("D02 click="+clicked+" detail="+detail+" selected="+selected);
+            Verify(clicked && detail && selected,"patch scroll to detail");
+            return;
+        }
+        throw new TimeoutException("D02 scroll did not settle or step limit reached");
+    }
+
     static void DeckActions(){
         Resize(946,394);
         Eval("document.getElementById('hNewDeck').click(); document.querySelector('[data-pick-div]').click();document.getElementById('mConfirm').click()");
@@ -185,11 +303,22 @@ class Breakpoints {
         using(f=new AppForm()){
             program.GetMethod("ShowHeadless",hidden).Invoke(null,new object[]{f});
             f.MinimumSize=Size.Empty; f.SetVersion("20261209v1_Stable",false);
+#if D02_TARGETED
+            // Isolated developer build only. No runtime option can reduce the full suite.
+            f.SetLanguageForTest(true);
+            f.SetPaletteForShot(false);
+            f.ShowSection(2);
+            Wait(600);
+            f.GeneratePatchForShot();
+            Attach("patch");
+            PatchActions();
+#else
             f.ShowSection(0);Wait(450);f.UnitPageForTest.DebugSelectUnit("Unit_M1A1_Abrams_US");
             Attach("unit");Matrix("unit",new[]{980,820,640});
             f.ShowCompare("Unit_M1A1_Abrams_US");Attach("compare");Matrix("compare",new[]{1160,980,780});
             f.ShowSection(2);Wait(600);f.GeneratePatchForShot();Attach("patch");Matrix("patch",new[]{1180,980,960});PatchActions();
             f.ShowSection(1);Attach("deck");Matrix("deck",new[]{1020,780});DeckActions();
+#endif
             f.Close();
         }
     }

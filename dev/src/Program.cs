@@ -834,7 +834,7 @@ static partial class Program
                         }
                         else if (action == "first")
                         {
-                            p.SetContext("20260825v1_VIP", "Unit_BM21_Grad_DDR");
+                            p.SetContext("20260825v1_stable", "Unit_BM21_Grad_DDR");
                             Pump(800);
                             Log(logPath, "first " + p.DebugState() + " web=" + p.WebStateForShot());
                         }

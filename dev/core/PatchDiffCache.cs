@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 /// </summary>
 public static class PatchDiffCache
 {
-    public const string CacheSchema = "patch-cache-v5";
+    public const string CacheSchema = "patch-cache-v6";
     [ThreadStatic] public static string LastError;
     public static bool Enabled { get { return Environment.GetEnvironmentVariable("WARNERD_NO_PATCH_CACHE") != "1"; } }
 
@@ -28,6 +28,10 @@ public static class PatchDiffCache
         public string oldFingerprint;
         public string newFingerprint;
         public bool devMode;
+        public string policyVersion;
+        public string publicPolicyJsonSha256;
+        public string publicPolicyZhSha256;
+        public string publicPolicyEnSha256;
         public List<PatchNotesCore.UnitChange> unitChanges = new List<PatchNotesCore.UnitChange>();
         public Dictionary<string, List<PatchNotesCore.UnitChange>> divChanges = new Dictionary<string, List<PatchNotesCore.UnitChange>>();
         public Dictionary<string, Dictionary<string, List<PatchNotesCore.Chg>>> divCostChanges = new Dictionary<string, Dictionary<string, List<PatchNotesCore.Chg>>>();
@@ -100,10 +104,6 @@ public static class PatchDiffCache
         }
         catch { sb.Append("shared:missing;"); }
         string app = AppDomain.CurrentDomain.BaseDirectory;
-        foreach (string rel in new[] { "unreleased-dlc.txt", "division-en-names.csv", "division-names.csv" }) {
-            string resolved = PatchNotesCore.ResolveExternalFile(rel);
-            AppendFile(sb, "ext:" + rel, string.IsNullOrEmpty(resolved) ? Path.Combine(app, rel) : resolved);
-        }
         foreach (string rel in new[] { "../ExampleAssets/Localisation/UNITS.csv", "../../ExampleAssets/Localisation/UNITS.csv" })
             AppendFile(sb, rel, Path.Combine(app, rel));
         AppendFile(sb, "snapshot", Path.Combine(app, "cache", (version ?? Path.GetFileName(full)) + ".json"));
@@ -158,6 +158,10 @@ public static class PatchDiffCache
         LastError = null;
         PatchNotesCore.EnsureVisibilityPolicyReady(devMode);
         if (!Enabled) { error = "cache disabled"; return false; }
+        string policyVersion = PatchNotesCore.PolicyContractVersion;
+        string policyJson = PublicVisibilityPolicy.JsonSha256;
+        string policyZh = PublicVisibilityPolicy.ZhSha256;
+        string policyEn = PublicVisibilityPolicy.EnSha256;
         string path = null;
         try
         {
@@ -180,6 +184,10 @@ public static class PatchDiffCache
                     throw new InvalidDataException("missing cache field " + field.Name);
             CacheDoc doc = ser.ConvertToType<CacheDoc>(fields);
             if (doc == null || doc.schema != CacheSchema || doc.devMode != devMode ||
+                !string.Equals(doc.policyVersion, policyVersion, StringComparison.Ordinal) ||
+                !string.Equals(doc.publicPolicyJsonSha256, policyJson, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(doc.publicPolicyZhSha256, policyZh, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(doc.publicPolicyEnSha256, policyEn, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(doc.oldVersion, oldVersion, StringComparison.Ordinal) ||
                 !string.Equals(doc.newVersion, newVersion, StringComparison.Ordinal) ||
                 !string.Equals(doc.engine, EngineFingerprint(), StringComparison.OrdinalIgnoreCase) ||
@@ -233,6 +241,7 @@ public static class PatchDiffCache
         bool devMode, PatchNotesCore.NoteResult result, string expectedOld = null, string expectedNew = null)
     {
         LastError = null;
+        PatchNotesCore.EnsureVisibilityPolicyReady(devMode);
         if (!Enabled) { LastError = "cache disabled"; return false; }
         if (result == null) { LastError = "结果为空"; return false; }
         try
@@ -250,6 +259,10 @@ public static class PatchDiffCache
             doc.oldFingerprint = ofp;
             doc.newFingerprint = nfp;
             doc.devMode = devMode;
+            doc.policyVersion = PatchNotesCore.PolicyContractVersion;
+            doc.publicPolicyJsonSha256 = PublicVisibilityPolicy.JsonSha256;
+            doc.publicPolicyZhSha256 = PublicVisibilityPolicy.ZhSha256;
+            doc.publicPolicyEnSha256 = PublicVisibilityPolicy.EnSha256;
             JavaScriptSerializer ser = new JavaScriptSerializer();
             ser.MaxJsonLength = 128 * 1024 * 1024;
             string payload = ser.Serialize(doc);

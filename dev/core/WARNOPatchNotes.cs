@@ -1,4 +1,4 @@
-﻿// WARNO 补丁说明核心（C# 移植自 patch-notes.js）
+// WARNO 补丁说明核心（C# 移植自 patch-notes.js）
 // 对比两个版本文件夹的单位/武器数据，生成双视角（师级/单项）HTML
 using System;
 using System.Collections.Generic;
@@ -6,8 +6,177 @@ using System.Globalization;
 using System.Linq;                 // [UIB]
 using System.IO;
 using System.IO.Compression;       // [UIB] base.zip 数据源
+using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+
+/// <summary>Validated released-only visibility policy shared by the desktop EXE and public audit.</summary>
+public static class PublicVisibilityPolicy
+{
+    public const string SchemaVersion = "public-visibility-policy-v1";
+    const string JsonResource = "public.released.divisions.json";
+    const string ZhResource = "public.division.names.csv";
+    const string EnResource = "public.division.en.names.csv";
+    const string JsonFile = "released-divisions.json";
+    const string ZhFile = "division-names.csv";
+    const string EnFile = "division-en-names.csv";
+    static readonly object Gate = new object();
+    static State _state;
+    static string _lastError;
+    sealed class State {
+        public string Mode, JsonSha256, ZhSha256, EnSha256;
+        public string[] DlcDefs;
+        public Dictionary<string,string> DivDlc;
+        public Dictionary<string,string> ZhNames, EnNames;
+        public string Fingerprint {
+            get { return SchemaVersion + "|json=" + JsonSha256 + "|zh=" + ZhSha256 + "|en=" + EnSha256; }
+        }
+    }
+    public static string LastError { get { return _lastError; } }
+    public static void ResetForTest() { lock (Gate) { _state = null; _lastError = null; } }
+    static State GetState() {
+        lock (Gate) {
+            if (_state != null) return _state;
+            _lastError = null;
+            try { _state = Load(); return _state; }
+            catch (Exception ex) { _lastError = ex.Message; throw new InvalidOperationException(_lastError, ex); }
+        }
+    }
+    public static string ActiveMode { get { return GetState().Mode; } }
+    public static string Fingerprint { get { return GetState().Fingerprint; } }
+    public static string PolicyVersion { get { return SchemaVersion; } }
+    public static string JsonSha256 { get { return GetState().JsonSha256; } }
+    public static string ZhSha256 { get { return GetState().ZhSha256; } }
+    public static string EnSha256 { get { return GetState().EnSha256; } }
+    public static string[] DlcDefs() { return (string[])GetState().DlcDefs.Clone(); }
+    public static Dictionary<string,string> DivDlc() { return new Dictionary<string,string>(GetState().DivDlc, StringComparer.Ordinal); }
+    public static Dictionary<string,string> ZhNames() { return new Dictionary<string,string>(GetState().ZhNames, StringComparer.Ordinal); }
+    public static Dictionary<string,string> EnNames() { return new Dictionary<string,string>(GetState().EnNames, StringComparer.Ordinal); }
+    static Exception Fail(string message) { throw new InvalidOperationException("公开可见性策略校验失败：" + message); }
+    static byte[] ReadBounded(Stream stream, int limit, string label) {
+        if (stream == null) Fail("缺少 " + label);
+        using (var ms = new MemoryStream()) {
+            byte[] buf = new byte[8192]; int n;
+            while ((n = stream.Read(buf, 0, buf.Length)) > 0) {
+                if (ms.Length + n > limit) Fail("文件超限 " + label);
+                ms.Write(buf, 0, n);
+            }
+            return ms.ToArray();
+        }
+    }
+    static string Hex(byte[] bytes) {
+        using (var sha = SHA256.Create()) {
+            byte[] h = sha.ComputeHash(bytes);
+            var sb = new StringBuilder(h.Length * 2);
+            foreach (byte b in h) sb.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+            return sb.ToString();
+        }
+    }
+    static string StrictUtf8(byte[] bytes, string label) {
+        if (bytes == null || bytes.Length == 0) Fail("空文件 " + label);
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) Fail("禁止 BOM " + label);
+        try { return new UTF8Encoding(false, true).GetString(bytes); }
+        catch (Exception ex) { Fail("UTF-8 解码失败 " + label + ": " + ex.GetType().Name); return null; }
+    }
+    static string RequireString(Dictionary<string,object> d, string key, string context) {
+        object v;
+        if (d == null || !d.TryGetValue(key, out v) || !(v is string) || string.IsNullOrWhiteSpace((string)v)) throw Fail(context + " 缺有效字段 " + key);
+        return ((string)v).Trim();
+    }
+    static int RequireCount(Dictionary<string,object> d, string key) {
+        object v;
+        if (d == null || !d.TryGetValue(key, out v) || v == null) throw Fail("缺计数字段 " + key);
+        try { return Convert.ToInt32(v, CultureInfo.InvariantCulture); } catch { Fail("计数非整数 " + key); return 0; }
+    }
+    static object[] RequireArray(Dictionary<string,object> d, string key) {
+        object v;
+        if (d == null || !d.TryGetValue(key, out v)) throw Fail("缺数组字段 " + key);
+        object[] arr = v as object[];
+        if (arr == null) Fail("字段非数组 " + key);
+        return arr;
+    }
+    static Dictionary<string,string> ParseNames(string text, HashSet<string> whitelist, bool requireAll, string label) {
+        string[] lines = text.Split(new char[] { '\n' }, StringSplitOptions.None);
+        int end = lines.Length; if (end > 0 && lines[end - 1].Length == 0) end--;
+        string header = requireAll ? "internal,zh" : "internal,english";
+        if (end < 1 || lines[0] != header) Fail(label + " 表头必须为 " + header);
+        var map = new Dictionary<string,string>(StringComparer.Ordinal);
+        for (int i = 1; i < end; i++) {
+            string line = lines[i]; string[] p = line.Split(',');
+            if (p.Length != 2 || p[0].Length == 0 || p[1].Length == 0) Fail(label + " 第 " + (i + 1) + " 行格式错误");
+            string key = p[0], val = p[1];
+            if (!Regex.IsMatch(key, "^[A-Za-z0-9_]+$")) Fail(label + " 第 " + (i + 1) + " 行 ID 非法");
+            if (!whitelist.Contains(key)) Fail(label + " 第 " + (i + 1) + " 行键不在 79 已发布白名单");
+            if (map.ContainsKey(key)) Fail(label + " 重复键");
+            if (val.IndexOf('\r') >= 0 || val.IndexOf('\t') >= 0) Fail(label + " 名称含控制字符");
+            map[key] = val;
+        }
+        if (requireAll && map.Count != whitelist.Count) Fail(label + " 必须完整覆盖 79 个已发布师团");
+        return map;
+    }
+    static State Load() {
+        Assembly asm = typeof(PublicVisibilityPolicy).Assembly;
+        byte[] jb = ReadBounded(asm.GetManifestResourceStream(JsonResource), 16 * 1024 * 1024, JsonResource);
+        byte[] zb = ReadBounded(asm.GetManifestResourceStream(ZhResource), 4 * 1024 * 1024, ZhResource);
+        byte[] eb = ReadBounded(asm.GetManifestResourceStream(EnResource), 4 * 1024 * 1024, EnResource);
+        string jt = StrictUtf8(jb, JsonFile), zt = StrictUtf8(zb, ZhFile), et = StrictUtf8(eb, EnFile);
+        if (jt.IndexOf('\r') >= 0 || zt.IndexOf('\r') >= 0 || et.IndexOf('\r') >= 0) Fail("公开策略必须使用 LF 换行");
+        Dictionary<string,object> root;
+        try {
+            var ser = new System.Web.Script.Serialization.JavaScriptSerializer(); ser.MaxJsonLength = 16 * 1024 * 1024;
+            root = ser.DeserializeObject(jt) as Dictionary<string,object>;
+        } catch (Exception ex) { Fail("JSON 解析失败 " + ex.GetType().Name); root = null; }
+        if (root == null || root.Count != 6) Fail("JSON 顶层字段集必须恰为 6 项");
+        foreach (string k in new string[] { "schemaVersion", "policyVersion", "releasedDlcCount", "releasedDivisionCount", "releasedDlcs", "releasedDivisions" }) { if (!root.ContainsKey(k)) Fail("JSON 缺字段 " + k); }
+        if (RequireString(root, "schemaVersion", "JSON") != SchemaVersion || RequireString(root, "policyVersion", "JSON") != SchemaVersion) Fail("schemaVersion/policyVersion 不匹配");
+        int dc = RequireCount(root, "releasedDlcCount"), vc = RequireCount(root, "releasedDivisionCount");
+        if (dc != 16 || vc != 79) Fail("已发布 DLC/师团数量必须为 16/79");
+        object[] dlcs = RequireArray(root, "releasedDlcs"), divs = RequireArray(root, "releasedDivisions");
+        if (dlcs.Length != dc || divs.Length != vc) Fail("计数与数组长度不一致");
+        var dlcIds = new HashSet<string>(StringComparer.Ordinal);
+        var defs = new List<string>();
+        foreach (object o in dlcs) {
+            var d = o as Dictionary<string,object>; if (d == null || d.Count != 3) Fail("DLC 条目 schema 错误");
+            string id = RequireString(d, "id", "DLC"), zh = RequireString(d, "zh", "DLC"), en = RequireString(d, "en", "DLC");
+            if (!Regex.IsMatch(id, "^[a-z0-9][a-z0-9-]*$") || !dlcIds.Add(id)) Fail("DLC ID 重复或非法");
+            defs.Add(id + "|" + zh + "|" + en + "|1");
+        }
+        var map = new Dictionary<string,string>(StringComparer.Ordinal);
+        foreach (object o in divs) {
+            var d = o as Dictionary<string,object>; if (d == null || d.Count != 2) Fail("师团条目 schema 错误");
+            string id = RequireString(d, "id", "师团"), dlc = RequireString(d, "dlc", "师团");
+            if (!Regex.IsMatch(id, "^[A-Za-z0-9_]+$") || map.ContainsKey(id) || !dlcIds.Contains(dlc)) Fail("师团 ID 重复/非法或引用未知 DLC");
+            map[id] = dlc;
+        }
+        var whitelist = new HashSet<string>(map.Keys, StringComparer.Ordinal);
+        var zhMap = ParseNames(zt, whitelist, true, ZhFile);
+        var enMap = ParseNames(et, whitelist, false, EnFile);
+        var st = new State { JsonSha256 = Hex(jb), ZhSha256 = Hex(zb), EnSha256 = Hex(eb), DlcDefs = defs.ToArray(), DivDlc = map, ZhNames = zhMap, EnNames = enMap };
+        string exeDir = "";
+        try { exeDir = Path.GetDirectoryName(asm.Location); } catch { }
+        if (string.IsNullOrEmpty(exeDir)) exeDir = AppDomain.CurrentDomain.BaseDirectory;
+        string extDir = Path.Combine(exeDir, "data", "public");
+        bool strict = Environment.GetEnvironmentVariable("WARNERD_REQUIRE_EXTERNAL_PUBLIC_POLICY") == "1";
+        if (strict || Directory.Exists(extDir)) {
+            if (!Directory.Exists(extDir)) Fail("严格模式缺少外置目录 data/public");
+            VerifyExternal(Path.Combine(extDir, JsonFile), st.JsonSha256, JsonFile);
+            VerifyExternal(Path.Combine(extDir, ZhFile), st.ZhSha256, ZhFile);
+            VerifyExternal(Path.Combine(extDir, EnFile), st.EnSha256, EnFile);
+            st.Mode = strict ? "external-strict" : "external-colocated";
+        } else st.Mode = "embedded-offline";
+        return st;
+    }
+    static void VerifyExternal(string path, string expected, string label) {
+        if (!File.Exists(path)) Fail("外置策略缺失 " + label);
+        try {
+            byte[] b;
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) b = ReadBounded(fs, 16 * 1024 * 1024, label);
+            if (!string.Equals(Hex(b), expected, StringComparison.OrdinalIgnoreCase)) Fail("外置策略 SHA-256 与嵌入资源不一致 " + label);
+        } catch (InvalidOperationException) { throw; }
+        catch (Exception ex) { Fail("外置策略读取失败 " + label + ": " + ex.GetType().Name); }
+    }
+}
 
 public static partial class PatchNotesCore {
 
@@ -1779,76 +1948,8 @@ public static partial class PatchNotesCore {
     }
     // ===== DLC 归属表：师团 → DLC =====
     // Released=false = 未发布 DLC（正式版 HTML 不显示该选项，仅开发者模式 test-build- 显示）
-    static readonly string[] DLC_DEFS = {
-        "vanilla|本体|Vanilla|1", "eap|抢鲜体验包|Early Access Pack|1",
-        "nemesis1|宿敌#1 - 空中突击|Nemesis #1 - Air Assault|1",
-        "nemesis2|宿敌#2 - 阿尔比翁高原|Nemesis #2 - Plateau d'Albion|1",
-        "northag|北方集团军群|NORTHAG|1", "nemesis3|宿敌#3 - 国土阵线|Nemesis #3 - Home Front|1",
-        "rp11|增援包#11 - 低地雄狮|RP #11 Low Countries' Lions|1",
-        "southag|南方集团军群|SOUTHAG|1", "nemesis4|宿敌#4 - 首都防卫|Nemesis #4 - Capital Defense|1",
-        "nemesis5|宿敌#5 - 南翼阵线|Nemesis #5 - Southern Flank|1",
-        "nemesis6|宿敌#6 - 马格德堡反击|Nemesis #6 - The Magdeburg Counterstrike|1",
-        "landjut|日德兰司令部|LANDJUT|1", "nemesis7|宿敌#7 - 紧急状态|Nemesis #7 - State of Emergency|1",
-        "nemesis8|宿敌#8 - 学徒出阵|Nemesis #8 - School Out!|1",
-        "tropicstorm|热带风暴|Tropic Storm|1",
-        "nemesis9|宿敌#9 - 哈瓦那日出|Nemesis #9 - Havana Sunrise|1",
-    };
-    static readonly Dictionary<string, string> DIV_DLC = new Dictionary<string, string> {
-        // 本体 Vanilla（北约）
-        { "US_3rd_Arm_multi", "vanilla" }, { "US_82nd_Airborne_multi", "vanilla" }, { "US_8th_Inf_multi", "vanilla" },
-        { "US_11ACR_multi", "vanilla" },
-        { "UK_1st_Armoured_multi", "vanilla" }, { "UK_2nd_Infantry_multi", "vanilla" },
-        { "FR_11e_Para_multi", "vanilla" }, { "FR_5e_Blindee_multi", "vanilla" },
-        { "RFA_2_PzGrenadier_multi", "vanilla" }, { "RFA_5_Panzer_multi", "vanilla" }, { "RFA_TerrKo_Sud_multi", "vanilla" },
-        // 本体 Vanilla（华约）
-        { "SOV_79_Gds_Tank_multi", "vanilla" }, { "SOV_39_Gds_Rifle_multi", "vanilla" }, { "SOV_119IndTkBrig_multi", "vanilla" },
-        { "SOV_35_AirAslt_Brig_multi", "vanilla" },
-        { "RDA_4_MSD_multi", "vanilla" }, { "RDA_7_Panzer_multi", "vanilla" }, { "RDA_KdA_Bezirk_Erfurt_multi", "vanilla" },
-        // 抢鲜体验包 Early Access Pack
-        { "NATO_Garnison_Berlin_multi", "eap" }, { "US_24th_Inf_multi", "eap" }, { "US_35th_Inf_multi", "eap" },
-        { "SOV_6IndMSBrig_multi", "eap" }, { "WP_Unternehmen_Zentrum_multi", "eap" }, { "SOV_27_Gds_Rifle_multi", "eap" },
-        { "RDA_Rugen_Gruppierung", "eap" },
-        // 宿敌#1 - 空中突击
-        { "US_101st_Airmobile_multi", "nemesis1" }, { "SOV_56_AirAslt_Brig_multi", "nemesis1" },
-        // 宿敌#2 - 阿尔比翁高原
-        { "FR_152e_Infanterie_multi", "nemesis2" }, { "SOV_76_VDV_multi", "nemesis2" },
-        // 北方集团军群 NORTHAG
-        { "US_9th_Mot_multi", "northag" }, { "UK_4th_Armoured_multi", "northag" }, { "UK_5th_Airborne_Brigade_multi", "northag" },
-        { "NL_4e_Divisie_multi", "northag" }, { "BEL_16e_Mecanisee_multi", "northag" },
-        { "SOV_25_Tank_multi", "northag" }, { "RDA_9_Panzer_multi", "northag" }, { "POL_20_Pancerna_multi", "northag" },
-        { "POL_4_Zmechanizowana_multi", "northag" }, { "POL_Korpus_Desantowy_multi", "northag" },
-        // 宿敌#3 - 国土阵线
-        { "US_6th_Light_multi", "nemesis3" }, { "SOV_157_Rifle_multi", "nemesis3" },
-        // 增援包#11 - 低地雄狮
-        { "NL_CLKA_multi", "rp11" }, { "BEL_Division_Mobilisation_multi", "rp11" },
-        // 南方集团军群 SOUTHAG
-        { "FR_6e_Blindee_Legere_multi", "southag" }, { "FR_Division_du_Rhin_multi", "southag" }, { "RFA_1_Luftlande_multi", "southag" },
-        { "ESP_Division_Brunete_multi", "southag" }, { "CAN_1st_Canadian_multi", "southag" },
-        { "SOV_31_Tank_multi", "southag" }, { "SOV_17_Gds_Tank_multi", "southag" }, { "TCH_1_Tank_multi", "southag" },
-        { "TCH_19_MSD_multi", "southag" }, { "TCH_303_Tank_multi", "southag" },
-        // 宿敌#4 - 首都防卫
-        { "UK_London_HDR_multi", "nemesis4" }, { "SOV_2_Gds_Rifle_multi", "nemesis4" },
-        // 宿敌#5 - 南翼阵线
-        { "ESP_Division_Guzman_multi", "nemesis5" }, { "TCH_2_MSD_multi", "nemesis5" },
-        // 宿敌#6 - 马格德堡反击
-        { "US_1st_Cavalry_multi", "nemesis6" }, { "SOV_1_Gds_Rifle_multi", "nemesis6" },
-        // 日德兰司令部 LANDJUT
-        { "US_2nd_Marine_multi", "landjut" }, { "RFA_6_PzGrenadier_multi", "landjut" },
-        { "DK_Jyske_multi", "landjut" }, { "DK_Ostre_Landkommando_multi", "landjut" },
-        { "SOV_94_Gds_Rifle_multi", "landjut" }, { "SOV_336_Naval_Brigade_multi", "landjut" },
-        { "POL_15_Zmechanizowana_multi", "landjut" }, { "RDA_20_MSD_multi", "landjut" },
-        // 宿敌#7 - 紧急状态
-        { "FR_ZdD_Paris_multi", "nemesis7" }, { "SOV_DON_100_multi", "nemesis7" },
-        // 宿敌#8 - 学徒出阵
-        { "RFA_VTK_42_multi", "nemesis8" }, { "SOV_71_Tank_multi", "nemesis8" },
-        // 热带风暴 Tropic Storm
-        { "BRZ_3a_Divisao_multi", "tropicstorm" }, { "CUB_1a_Division_Tankes_multi", "tropicstorm" },
-        { "US_4th_Marine_multi", "tropicstorm" }, { "US_7th_Light_multi", "tropicstorm" },
-        { "VEN_1a_Division_multi", "tropicstorm" }, { "VEN_4a_Division_multi", "tropicstorm" },
-        // 宿敌#9 - 哈瓦那日出
-        { "US_26th_Inf_multi", "nemesis9" }, { "CUB_MTT_multi", "nemesis9" },
-        // 未发布 DLC 的师团归属不写在这里（见 LoadUnreleased / unreleased-dlc.txt）
-    };
+    static readonly string[] DLC_DEFS = PublicVisibilityPolicy.DlcDefs();
+    static readonly Dictionary<string, string> DIV_DLC = PublicVisibilityPolicy.DivDlc();
     // ---- 未发布 DLC：不写进代码，改读外部清单（见 unreleased-dlc.txt）----
     // 目的：公开分发的包里既不带清单也不含任何字样，避免未发布 DLC 的名称/师团归属被 strings 挖出；
     // 同时正式模式据此把这些师团整体隐藏（见 Compare 里的 hiddenDivs）。
@@ -1857,18 +1958,10 @@ public static partial class PatchNotesCore {
     //   div|<师团键>|<dlc id>
     public static readonly List<string> UNRELEASED_DLC = new List<string>();          // "id|zh|en|0"
     public static readonly List<KeyValuePair<string, string>> UNRELEASED_DIV = new List<KeyValuePair<string, string>>();
-    static readonly HashSet<string> RELEASED_DIV_WHITELIST = BuildReleasedDivisionWhitelist();
+    static readonly HashSet<string> RELEASED_DIV_WHITELIST = new HashSet<string>(PublicVisibilityPolicy.DivDlc().Keys, StringComparer.Ordinal);
     static bool _unreleasedLoaded;
     static string _policyError;
     static readonly Dictionary<string,string> replacedDlc = new Dictionary<string,string>();
-
-    static HashSet<string> BuildReleasedDivisionWhitelist() {
-        var set = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var kv in DIV_DLC) {
-            if (!string.IsNullOrEmpty(kv.Key) && IsReleasedDlc(kv.Value)) set.Add(kv.Key);
-        }
-        return set;
-    }
 
     public static bool IsReleasedDivision(string divId) {
         return !string.IsNullOrEmpty(divId) && RELEASED_DIV_WHITELIST.Contains(divId);
@@ -1876,11 +1969,35 @@ public static partial class PatchNotesCore {
 
     public static int ReleasedDivisionCount { get { return RELEASED_DIV_WHITELIST.Count; } }
     public static string LastPolicyError { get { return _policyError; } }
+    public static string ActivePrivatePolicyPath { get; private set; }
+    public static string ActivePublicPolicyMode { get { return PublicVisibilityPolicy.ActiveMode; } }
+    public static string ActivePublicPolicyFingerprint { get { return PublicVisibilityPolicy.Fingerprint; } }
+    public const string PolicyContractVersion = PublicVisibilityPolicy.SchemaVersion;
 
     public static string PolicyFingerprint(bool devMode) {
+        string pub = PublicVisibilityPolicy.Fingerprint;
         var list = new List<string>(RELEASED_DIV_WHITELIST);
         list.Sort(StringComparer.Ordinal);
-        return "policy-v4|" + (devMode ? "dev" : "rel") + "|wl=" + list.Count + "|" + string.Join(",", list.ToArray());
+        if (devMode) {
+            if (!_unreleasedLoaded) LoadUnreleased();
+            if (!string.IsNullOrEmpty(_policyError)) throw new InvalidOperationException(_policyError);
+        }
+        // Only a one-way digest of normalized effective overrides enters the cache key; raw entries never do.
+        string overlay = "none";
+        if (devMode && !string.IsNullOrEmpty(ActivePrivatePolicyPath)) {
+            var normalized = new List<string>();
+            foreach (string d in UNRELEASED_DLC) normalized.Add("dlc|" + d);
+            foreach (var kv in UNRELEASED_DIV) normalized.Add("div|" + kv.Key + "|" + kv.Value);
+            normalized.Sort(StringComparer.Ordinal);
+            byte[] payload = Encoding.UTF8.GetBytes(string.Join("\n", normalized.ToArray()));
+            using (var sha = SHA256.Create()) {
+                byte[] digest = sha.ComputeHash(payload);
+                StringBuilder hex = new StringBuilder(digest.Length * 2);
+                foreach (byte b in digest) hex.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+                overlay = hex.ToString();
+            }
+        }
+        return "policy-v6|" + pub + "|" + (devMode ? "dev" : "rel") + "|wl=" + list.Count + "|" + string.Join(",", list.ToArray()) + "|private=" + overlay;
     }
 
     public static void EnsureVisibilityPolicyReady(bool devMode) {
@@ -1888,13 +2005,16 @@ public static partial class PatchNotesCore {
             _policyError = "隔离策略校验失败（已触发策略不可用保护，停止生成、缓存复用与导出）。";
             throw new InvalidOperationException(_policyError);
         }
-        LoadUnreleased();
-        if (!string.IsNullOrEmpty(_policyError)) {
-            throw new InvalidOperationException(_policyError);
+        try { string ignored = PublicVisibilityPolicy.Fingerprint; }
+        catch (Exception ex) {
+            _policyError = ex.Message;
+            throw new InvalidOperationException(_policyError, ex);
         }
+        LoadUnreleased();
+        if (!string.IsNullOrEmpty(_policyError)) throw new InvalidOperationException(_policyError);
         if (!devMode) {
-            if (RELEASED_DIV_WHITELIST == null || RELEASED_DIV_WHITELIST.Count == 0) {
-                _policyError = "隔离策略不可用：公开师团白名单为空，已停止输出。";
+            if (RELEASED_DIV_WHITELIST.Count != 79) {
+                _policyError = "隔离策略完整性校验失败：已发布师团白名单数量漂移。";
                 throw new InvalidOperationException(_policyError);
             }
             foreach (var d in RELEASED_DIV_WHITELIST) {
@@ -1907,8 +2027,9 @@ public static partial class PatchNotesCore {
         }
     }
 
-    public static void ReloadUnreleasedConfig() { ResetUnreleasedForTest(); LoadUnreleased(); }
-    /// <summary>Test hook: reload the external unreleased list without restarting the process.</summary>
+    public static void ReloadUnreleasedConfig() { PublicVisibilityPolicy.ResetForTest(); ResetUnreleasedForTest(); LoadUnreleased(); }
+    public static void ReloadPublicPolicyForTest() { PublicVisibilityPolicy.ResetForTest(); ResetUnreleasedForTest(); }
+    /// <summary>Test hook: clear explicit private overrides without restarting the process.</summary>
     public static void ResetUnreleasedForTest() {
         foreach (var kv in UNRELEASED_DIV) DIV_DLC.Remove(kv.Key);
         UNRELEASED_DLC.Clear();
@@ -1917,25 +2038,7 @@ public static partial class PatchNotesCore {
         UNRELEASED_DIV.Clear();
         _policyError = null;
         _unreleasedLoaded = false;
-    }
-
-    public static string ResolveExternalFile(string fileName) {
-        if (string.IsNullOrEmpty(fileName)) return null;
-        try {
-            var exeDir = Path.GetDirectoryName(typeof(PatchNotesCore).Assembly.Location);
-            if (!string.IsNullOrEmpty(exeDir)) {
-                var direct = Path.Combine(exeDir, fileName);
-                if (File.Exists(direct)) return direct;
-                var cur = new DirectoryInfo(exeDir);
-                for (int i = 0; cur != null && i < 5; i++, cur = cur.Parent) {
-                    var inCur = Path.Combine(cur.FullName, fileName);
-                    if (File.Exists(inCur)) return inCur;
-                    var inLegacy = Path.Combine(cur.FullName, "VersionDiffTool", fileName);
-                    if (File.Exists(inLegacy)) return inLegacy;
-                }
-            }
-        } catch { }
-        return null;
+        ActivePrivatePolicyPath = null;
     }
 
     static bool IsReleasedDlc(string dlcId) {
@@ -1976,41 +2079,69 @@ public static partial class PatchNotesCore {
         if (_unreleasedLoaded) return;
         _unreleasedLoaded = true;
         _policyError = null;
+        ActivePrivatePolicyPath = null;
+        try { string ignored = PublicVisibilityPolicy.Fingerprint; }
+        catch (Exception ex) { _policyError = ex.Message; return; }
+        string configured = Environment.GetEnvironmentVariable("WARNERD_UNRELEASED_DLC_FILE");
+        if (string.IsNullOrEmpty(configured)) return; // Explicit opt-in only; no implicit search.
         string f = null;
         try {
-            f = ResolveExternalFile("unreleased-dlc.txt");
-            if (string.IsNullOrEmpty(f) || !File.Exists(f)) return;
-            int lineNo = 0;
-            foreach (var raw in File.ReadAllLines(f, Encoding.UTF8)) {
-                lineNo++;
-                var line = raw.Trim().TrimStart('\uFEFF');
+            f = Path.GetFullPath(configured);
+            if (!File.Exists(f)) {
+                _policyError = "隔离策略文件不存在（显式 WARNERD_UNRELEASED_DLC_FILE 无效），已停止输出。";
+                return;
+            }
+            ActivePrivatePolicyPath = f;
+            byte[] bytes;
+            using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+                if (fs.Length > 16 * 1024 * 1024) { _policyError = "隔离策略文件超限，已停止输出。"; return; }
+                using (var ms = new MemoryStream()) { fs.CopyTo(ms); bytes = ms.ToArray(); }
+            }
+            string text;
+            try { text = new UTF8Encoding(false, true).GetString(bytes); }
+            catch (Exception ex) { _policyError = "隔离策略文件解码失败（" + ex.GetType().Name + "），已停止输出。"; return; }
+            if (text.Length > 0 && text[0] == '\uFEFF') text = text.Substring(1);
+            string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            var newDlcs = new List<string>();
+            var newDivs = new List<KeyValuePair<string,string>>();
+            var dlcIds = new HashSet<string>(StringComparer.Ordinal);
+            var divIds = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < lines.Length; i++) {
+                int lineNo = i + 1;
+                string line = lines[i].Trim();
                 if (line.Length == 0 || line.StartsWith("#")) continue;
-                var p = line.Split('|');
+                string[] p = line.Split('|');
                 if (p[0] == "dlc") {
-                    if (p.Length < 4 || string.IsNullOrEmpty(p[1])) {
-                        _policyError = "隔离策略文件格式错误（" + f + ":" + lineNo + "），已停止输出。";
-                        return;
+                    if (p.Length != 4 || string.IsNullOrEmpty(p[1]) || string.IsNullOrEmpty(p[2]) || string.IsNullOrEmpty(p[3])) {
+                        _policyError = "隔离策略文件格式错误（第" + lineNo + "行），已停止输出。"; return;
                     }
-                    if (IsReleasedDlc(p[1])) continue;
-                    UNRELEASED_DLC.Add(p[1] + "|" + p[2] + "|" + p[3] + "|0");
-                }
-                else if (p[0] == "div") {
-                    if (p.Length < 3 || string.IsNullOrEmpty(p[1]) || string.IsNullOrEmpty(p[2])) {
-                        _policyError = "隔离策略文件格式错误（" + f + ":" + lineNo + "），已停止输出。";
-                        return;
+                    if (IsReleasedDlc(p[1])) { _policyError = "隔离策略白名单冲突：私有 DLC 与已发布 DLC 重名（第" + lineNo + "行）。"; return; }
+                    if (!dlcIds.Add(p[1])) { _policyError = "隔离策略文件重复 DLC（第" + lineNo + "行）。"; return; }
+                    newDlcs.Add(p[1] + "|" + p[2] + "|" + p[3] + "|0");
+                } else if (p[0] == "div") {
+                    if (p.Length != 3 || string.IsNullOrEmpty(p[1]) || string.IsNullOrEmpty(p[2])) {
+                        _policyError = "隔离策略文件格式错误（第" + lineNo + "行），已停止输出。"; return;
                     }
-                    if (IsReleasedDlc(p[2])) continue;
-                    string original; if (!replacedDlc.ContainsKey(p[1]) && DIV_DLC.TryGetValue(p[1], out original)) replacedDlc[p[1]] = original;
-                    UNRELEASED_DIV.Add(new KeyValuePair<string, string>(p[1], p[2]));
-                    DIV_DLC[p[1]] = p[2];
-                }
-                else {
-                    _policyError = "隔离策略文件包含无法识别的条目（" + f + ":" + lineNo + "），已停止输出。";
-                    return;
+                    if (IsReleasedDivision(p[1])) { _policyError = "隔离策略白名单冲突：私有师团已在公开 79 白名单（第" + lineNo + "行）。"; return; }
+                    if (IsReleasedDlc(p[2])) { _policyError = "隔离策略白名单冲突：私有师团绑定已发布 DLC（第" + lineNo + "行）。"; return; }
+                    if (!divIds.Add(p[1])) { _policyError = "隔离策略文件重复师团（第" + lineNo + "行）。"; return; }
+                    newDivs.Add(new KeyValuePair<string,string>(p[1], p[2]));
+                } else {
+                    _policyError = "隔离策略文件包含无法识别的条目（第" + lineNo + "行），已停止输出。"; return;
                 }
             }
+            foreach (var kv in newDivs) {
+                if (!dlcIds.Contains(kv.Value)) { _policyError = "隔离策略文件引用未声明的私有 DLC，已停止输出。"; return; }
+            }
+            foreach (string d in newDlcs) UNRELEASED_DLC.Add(d);
+            foreach (var kv in newDivs) {
+                UNRELEASED_DIV.Add(kv);
+                string original;
+                if (!replacedDlc.ContainsKey(kv.Key) && DIV_DLC.TryGetValue(kv.Key, out original)) replacedDlc[kv.Key] = original;
+                DIV_DLC[kv.Key] = kv.Value;
+            }
         } catch (Exception ex) {
-            _policyError = "隔离策略文件读取失败（" + (f ?? "unreleased-dlc.txt") + "）：" + ex.Message;
+            _policyError = "隔离策略文件读取失败（" + ex.GetType().Name + "），已停止输出。";
         }
     }
     static string DlcOptionsHtml(bool devMode) {
@@ -2208,131 +2339,18 @@ public static partial class PatchNotesCore {
         return sb.ToString();
     }
 
-    static readonly string[] DIV_NAMES_BUILTIN = {
-        "BEL_16e_Mecanisee_multi|比利时第16装甲师",
-        "BEL_Division_Mobilisation_multi|比利时动员师",
-        "CAN_1st_Canadian_multi|加拿大第1师",
-        "DK_Jyske_multi|丹麦日德兰师",
-        "DK_Ostre_Landkommando_multi|丹麦东部地区司令部",
-        "ESP_Division_Brunete_multi|西班牙第1“布鲁内特”装甲师",
-        "ESP_Division_Guzman_multi|西班牙第2“善人古兹曼”摩托化步兵师",
-        "FR_11e_Para_multi|法国第11伞兵师",
-        "FR_152e_Infanterie_multi|法国第152步兵师",
-        "FR_5e_Blindee_multi|法国第5装甲师",
-        "FR_6e_Blindee_Legere_multi|法国第6轻装甲师",
-        "FR_Division_du_Rhin_multi|法国莱茵师",
-        "FR_ZdD_Paris_multi|法国巴黎防卫区",
-        "NATO_Garnison_Berlin_multi|北约柏林司令部",
-        "NL_4e_Divisie_multi|荷兰第4师",
-        "NL_CLKA_multi|荷兰军级后方地带司令部",
-        "POL_15_Zmechanizowana_multi|波兰第15机械化步兵师",
-        "POL_20_Pancerna_multi|波兰第20装甲师",
-        "POL_4_Zmechanizowana_multi|波兰4机械化步兵师",
-        "POL_Korpus_Desantowy_multi|波兰两栖登陆军",
-        "RDA_20_MSD_multi|东德第20摩托化步兵师",
-        "RDA_4_MSD_multi|东德第4摩托化步兵师",
-        "RDA_7_Panzer_multi|东德第7装甲师",
-        "RDA_9_Panzer_multi|东德第9装甲师",
-        "RDA_KdA_Bezirk_Erfurt_multi|东德埃尔福特大区工人阶级战斗队",
-        "RFA_1_Luftlande_multi|西德第1空降师",
-        "RFA_2_PzGrenadier_multi|西德第2装甲掷弹兵师",
-        "RFA_5_Panzer_multi|西德第5装甲师",
-        "RFA_6_PzGrenadier_multi|西德第6装甲掷弹兵师",
-        "RFA_TerrKo_Sud_multi|西德南方国土司令部",
-        "RFA_VTK_42_multi|西德第42预备役部队司令部",
-        "SOV_1_Gds_Rifle_multi|苏联近卫第1摩托化步兵师",
-        "SOV_119IndTkBrig_multi|苏联独立第119坦克团",
-        "SOV_157_Rifle_multi|苏联第157摩托化步兵师",
-        "SOV_17_Gds_Tank_multi|苏联近卫第17坦克师",
-        "SOV_2_Gds_Rifle_multi|苏联近卫第2摩托化步兵师",
-        "SOV_25_Tank_multi|苏联第25坦克师",
-        "SOV_27_Gds_Rifle_multi|苏联近卫第27摩托化步兵师",
-        "SOV_31_Tank_multi|苏联第31坦克师",
-        "SOV_336_Naval_Brigade_multi|苏联独立第336海军步兵旅",
-        "SOV_35_AirAslt_Brig_multi|苏联独立近卫第35空中突击旅",
-        "SOV_39_Gds_Rifle_multi|苏联近卫第39摩托化步兵师",
-        "SOV_56_AirAslt_Brig_multi|苏联独立近卫第56空中突击旅",
-        "SOV_6IndMSBrig_multi|苏联独立近卫第6摩托化步兵旅",
-        "SOV_71_Tank_multi|苏联第71坦克师",
-        "SOV_76_VDV_multi|苏联近卫第76空降师",
-        "SOV_79_Gds_Tank_multi|苏联近卫第79坦克师",
-        "SOV_94_Gds_Rifle_multi|苏联近卫第94摩托化步兵师",
-        "SOV_DON_100_multi|苏联第100特别行动师",
-        "TCH_1_Tank_multi|捷克第1坦克师",
-        "TCH_19_MSD_multi|捷克第19摩托化步兵师",
-        "TCH_2_MSD_multi|捷克第2摩托化步兵师",
-        "TCH_303_Tank_multi|捷克第303坦克师",
-        "UK_1st_Armoured_multi|英国第1装甲师",
-        "UK_2nd_Infantry_multi|英国第2步兵师",
-        "UK_4th_Armoured_multi|英国第4装甲师",
-        "UK_5th_Airborne_Brigade_multi|北约多国联合空降师",
-        "UK_London_HDR_multi|英国伦敦卫戍区",
-        "US_101st_Airmobile_multi|美国第101空中突击师",
-        "US_11ACR_multi|美国第11装甲骑兵团",
-        "US_1st_Cavalry_multi|美国第1骑兵师",
-        "US_24th_Inf_multi|美国第24机械化步兵师",
-        "US_2nd_Marine_multi|美国第2海军陆战师",
-        "US_35th_Inf_multi|美国第35机械化步兵师",
-        "US_3rd_Arm_multi|美国第3装甲师",
-        "US_6th_Light_multi|美国第6轻步兵师",
-        "US_82nd_Airborne_multi|美国第82空降师",
-        "US_8th_Inf_multi|美国第8机械化步兵师",
-        "US_9th_Mot_multi|美国第9摩托化步兵师",
-        "WP_Unternehmen_Zentrum_multi|东德柏林集群",
-        "RDA_Rugen_Gruppierung|东德吕根集群",
-        "BRZ_3a_Divisao_multi|巴西第3陆军师",
-        "CUB_1a_Division_Tankes_multi|古巴第1坦克师",
-        "US_4th_Marine_multi|美国第4海军陆战师",
-        "US_7th_Light_multi|美国第7轻步兵师",
-        "VEN_1a_Division_multi|委内瑞拉第1步兵师",
-        "VEN_4a_Division_multi|委内瑞拉第4步兵师",
-        "US_26th_Inf_multi|美国第26步兵师",
-        "CUB_MTT_multi|古巴领土部队民兵",
-    };
+    // 公开中文名称表由 PublicVisibilityPolicy 从 data/public/division-names.csv 嵌入资源加载。
 
-    static readonly string[] DIV_EN_BUILTIN = {
-        "US_26th_Inf_multi|26TH INFANTRY DIVISION",
-        "CUB_MTT_multi|M. T. T.",
-    };
+    // 公开英文覆盖表由 PublicVisibilityPolicy 从 data/public/division-en-names.csv 嵌入资源加载。
 
     // 师团英文名外部覆盖表（division-en-names.csv：internal,english）。
     // 用途：UNITS.csv 里某些师团的 DivisionName 文本缺失（新/未发布 DLC 常见）或是占位/他国名。
     // 这里给出的英文名优先于 token → UNITS.csv 的查表结果。
-    static Dictionary<string, string> LoadDivEnOverrides() {
-        var map = new Dictionary<string, string>();
-        foreach (var s in DIV_EN_BUILTIN) {
-            var p = s.Split('|');
-            if (p.Length >= 2) map[p[0].Trim()] = p[1].Trim();
-        }
-        var f = ResolveExternalFile("division-en-names.csv");
-        if (string.IsNullOrEmpty(f) || !File.Exists(f)) return map;
-        foreach (var raw in File.ReadAllLines(f, Encoding.UTF8)) {
-            var line = raw.Trim().TrimStart('\uFEFF');
-            if (line.Length == 0 || line.StartsWith("internal,") || line.StartsWith("#")) continue;
-            var parts = line.Split(',');
-            if (parts.Length < 2) continue;
-            var k = parts[0].Trim();
-            var v = string.Join(",", parts, 1, parts.Length - 1).Trim();
-            if (k.Length > 0 && v.Length > 0) map[k] = v;
-        }
-        return map;
+    public static Dictionary<string, string> LoadDivEnOverrides() {
+        return PublicVisibilityPolicy.EnNames();
     }
     static Dictionary<string, string> LoadDivNames() {
-        var map = new Dictionary<string, string>();
-        foreach (var s in DIV_NAMES_BUILTIN) {
-            var p = s.Split('|');
-            if (p.Length >= 2) map[p[0].Trim()] = p[1].Trim();
-        }
-        var f = ResolveExternalFile("division-names.csv");
-        if (!string.IsNullOrEmpty(f) && File.Exists(f)) {
-            foreach (var raw in File.ReadAllLines(f, Encoding.UTF8)) {
-                var line = raw.Trim().TrimStart('\uFEFF');
-                if (line.Length == 0 || line.StartsWith("internal,")) continue;
-                var parts = line.Split(',');
-                if (parts.Length >= 2 && parts[0].Trim().Length > 0 && parts[1].Trim().Length > 0) map[parts[0].Trim()] = parts[1].Trim();
-            }
-        }
-        return map;
+        return PublicVisibilityPolicy.ZhNames();
     }
 
     // ================= TLDR 省流版聚合（与 patch-notes.js 逻辑一致）=================

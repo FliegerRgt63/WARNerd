@@ -7,8 +7,8 @@ if not exist "%CSC%" (
   exit /b 1
 )
 
-if not exist "..\UnitInspekteurDerWARNOboo\endfield-theme.cs" (
-  echo missing dependency: ..\UnitInspekteurDerWARNOboo\endfield-theme.cs
+if not exist "dev\src\EndfieldTheme.cs" (
+  echo missing dependency: dev\src\EndfieldTheme.cs
   exit /b 1
 )
 for %%F in (infantry tank plane helicopter towed_artillery self_propelled_artillery rocket_artillery truck building apc) do (
@@ -56,6 +56,9 @@ for %%F in (Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.WinForms.dll 
   /resource:dev\dependencies\WebView2-1.0.2535.41\Microsoft.Web.WebView2.WinForms.dll,WebView2.WinForms.dll ^
   /resource:dev\dependencies\WebView2-1.0.2535.41\WebView2Loader-x64.dll,WebView2.Loader.x64.dll ^
   /resource:dev\dependencies\WebView2-1.0.2535.41\WebView2Loader-x86.dll,WebView2.Loader.x86.dll ^
+  /resource:data\public\released-divisions.json,public.released.divisions.json ^
+  /resource:data\public\division-names.csv,public.division.names.csv ^
+  /resource:data\public\division-en-names.csv,public.division.en.names.csv ^
   /resource:assets\unit-thumbnails\infantry.png,thumbnail.infantry.png ^
   /resource:assets\unit-thumbnails\tank.png,thumbnail.tank.png ^
   /resource:assets\splash-logo.png,splash.logo.png ^
@@ -77,7 +80,7 @@ for %%F in (Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.WinForms.dll 
   dev\src\DivisionCatalog.cs dev\src\DivisionPickerForm.cs dev\src\DeckStore.cs ^
   dev\src\DeckModels.cs dev\src\DeckService.cs dev\src\DeckCodec.cs dev\src\DeckCodeDialog.cs dev\src\OptionPicker.cs dev\src\PopupHost.cs dev\src\SnapshotService.cs dev\src\SnapshotStore.cs dev\src\UnitCompareForm.cs dev\src\UnitDetailPanel.cs dev\src\UnitDetailWebPanel.cs dev\src\UnitCompareWebPanel.cs dev\src\UnitDeckWebPanel.cs dev\src\UnitThumbnail.cs dev\src\UnitPortraits.cs dev\src\EmbeddedWebView.cs dev\src\PatchReport.cs ^
   dev\core\WARNOPatchNotes.cs dev\core\PatchNotesTldr.cs dev\core\PatchDiffJson.cs dev\core\PatchDiffCache.cs dev\core\CacheIO.cs dev\core\SnapshotIO.cs ^
-  ..\UnitInspekteurDerWARNOboo\endfield-theme.cs
+  dev\src\EndfieldTheme.cs
 set BUILD_RC=%ERRORLEVEL%
 echo exit=%BUILD_RC%
 exit /b %BUILD_RC%

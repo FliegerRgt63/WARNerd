@@ -45,6 +45,8 @@ public static class DivisionCatalog
     public static List<DivisionItem> LoadForSnapshot(string snapshotName)
     {
         LastError = null;
+        try { PatchNotesCore.EnsureVisibilityPolicyReady(false); }
+        catch (Exception ex) { LastError = ex.Message; VersionDir = null; SourceLabel = "数据源：公开策略不可用"; return new List<DivisionItem>(); }
         string ver = SnapshotStore.ResolveVersionDir(snapshotName);
         if (string.IsNullOrEmpty(ver))
         {
@@ -108,6 +110,9 @@ public static class DivisionCatalog
 
                 Match cfg = Regex.Match(body, @"CfgName\s*=\s*'([^']+)'");
                 string id = cfg.Success ? cfg.Groups[1].Value : m.Groups[1].Value;
+
+                // Picker/catalog is a public projection: private divisions never leak into it.
+                if (!PatchNotesCore.IsReleasedDivision(id)) continue;
 
                 Match tok = Regex.Match(body, @"DivisionName\s*=\s*'([^']+)'");
                 string token = tok.Success ? tok.Groups[1].Value : null;
