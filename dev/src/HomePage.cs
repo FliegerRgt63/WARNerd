@@ -259,7 +259,7 @@ public class HomeChapterRow : Control
     }
 }
 
-/// <summary>BRIEFING 全屏主页的文字链（版本管理/系统设置）。</summary>
+/// <summary>BRIEFING 全屏主页的文字链（版本管理/系统设置/退出）。</summary>
 public class HomeLink : Control
 {
     public string Title = "";
@@ -319,7 +319,7 @@ public class HomePage : Page
     readonly Tile[] tiles = new Tile[4];
     readonly HomeChapterRow[] rows = new HomeChapterRow[4];
     readonly Endfield.ChipButton btnHomeCN, btnHomeEN;
-    readonly HomeLink homeVersions, homeSettings;
+    readonly HomeLink homeVersions, homeSettings, homeExit;
     int activeEntry;
     public static readonly string[] Titles = { "单位详情", "师团组卡", "版本改动", "其他" };
     public static readonly string[] TitlesEn = { "UNIT COMPENDIUM", "DECK BUILDER", "PATCH DIFFS", "FIELD MANUAL" };
@@ -392,6 +392,11 @@ public class HomePage : Page
         homeSettings.Activate += delegate { app.ToggleSettings(); };
         Controls.Add(homeSettings);
 
+        homeExit = new HomeLink();
+        homeExit.Title = "退出";
+        homeExit.Activate += delegate { Form owner = FindForm(); if (owner != null) owner.Close(); else app.Close(); };
+        Controls.Add(homeExit);
+
         ApplyLabels();
         ApplyLayout();
     }
@@ -451,6 +456,7 @@ public class HomePage : Page
         {
             homeVersions.Title = en ? "SNAPSHOTS" : "版本管理";
             homeSettings.Title = en ? "SETTINGS" : "系统设置";
+            homeExit.Title = en ? "Exit" : "退出";
         }
     }
 
@@ -469,6 +475,7 @@ public class HomePage : Page
             btnHomeEN.Visible = brief;
             homeVersions.Visible = brief;
             homeSettings.Visible = brief;
+            homeExit.Visible = true;
         }
         LayoutEntries();
     }
@@ -514,6 +521,8 @@ public class HomePage : Page
         btnHomeEN.Bounds = BriefingLanguageBounds(ClientSize.Width, true, HomeDpi);
         homeVersions.Bounds = BriefingLinkBounds(rr[3], false, HomeDpi);
         homeSettings.Bounds = BriefingLinkBounds(rr[3], true, HomeDpi);
+        homeExit.Bounds = HomeUiMode.Layout == HomeLayout.Briefing
+            ? BriefingExitBounds(rr[3], HomeDpi) : HardcoreExitBounds(ClientSize, HomeDpi);
     }
 
     public static Rectangle[] ComputeTileRects(Size size, int dpi = 96)
@@ -535,7 +544,7 @@ public class HomePage : Page
         int rowH = H(44,dpi), gap = H(6,dpi);
         int total = rowH * 4 + gap * 3;
         int x = Math.Max(H(BriefingInset,dpi), size.Width - rowW - H(BriefingInset,dpi));
-        int linkSpace = H(BriefingLinkGap + BriefingLinkPitch + BriefingLinkHeight,dpi);
+        int linkSpace = H(BriefingLinkGap + 2 * BriefingLinkPitch + BriefingLinkHeight,dpi);
         int y = Math.Max(H(54,dpi), size.Height - H(BriefingMainBottomInset,dpi) - linkSpace - total);
         Rectangle[] rects = new Rectangle[4];
         for (int i = 0; i < 4; i++) rects[i] = new Rectangle(x, y + i * (rowH + gap), rowW, rowH);
@@ -551,6 +560,18 @@ public class HomePage : Page
     {
         int y = lastRow.Bottom + H(BriefingLinkGap + (settings ? BriefingLinkPitch : 0),dpi);
         return new Rectangle(lastRow.X, y, lastRow.Width, H(BriefingLinkHeight,dpi));
+    }
+
+    static Rectangle BriefingExitBounds(Rectangle lastRow, int dpi = 96)
+    {
+        int y = lastRow.Bottom + H(BriefingLinkGap + 2 * BriefingLinkPitch, dpi);
+        return new Rectangle(lastRow.X, y, lastRow.Width, H(BriefingLinkHeight, dpi));
+    }
+
+    static Rectangle HardcoreExitBounds(Size size, int dpi = 96)
+    {
+        int w = H(160, dpi), h = H(BriefingLinkHeight, dpi);
+        return new Rectangle(Math.Max(0, size.Width - H(BriefingInset, dpi) - w), H(22, dpi), w, h);
     }
 
     public Image TileImage(int index) { return tiles == null || index < 0 || index >= tiles.Length ? null : tiles[index].BgImage; }
@@ -614,7 +635,17 @@ public class HomePage : Page
                 Tile.PaintCard(g, cards[i], (AppState.DetailEnglish ? TitlesEn : Titles)[i],
                     (AppState.DetailEnglish ? SubsEn : Subs)[i], i, ti, false, true, false);
             }
+            DrawHardcoreExitStatic(g, r);
         }
+    }
+
+    static void DrawHardcoreExitStatic(Graphics g, Rectangle r)
+    {
+        bool en = AppState.DetailEnglish;
+        Rectangle exit = HardcoreExitBounds(r.Size);
+        ShadowText(g, en ? "Exit" : "退出", en ? HomeUiFonts.BriefLink : HomeUiFonts.BriefLinkCjk,
+            exit, Endfield.Txt,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 
     public static void DrawHardcoreChrome(Graphics g, Rectangle r, int dpi = 96)
@@ -640,7 +671,7 @@ public class HomePage : Page
 
         Rectangle[] rowRects = ComputeBriefingRowRects(r.Size,dpi);
         Rectangle lastRow = rowRects[3];
-        int summaryBottom = BriefingLinkBounds(lastRow, true,dpi).Bottom;
+        int summaryBottom = BriefingExitBounds(lastRow, dpi).Bottom;
         int summaryY = summaryBottom - H(58,dpi);
         DrawBriefingBrand(g, x, summaryY - H(16,dpi));
 
@@ -742,6 +773,11 @@ public class HomePage : Page
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         ShadowText(g, en ? "SETTINGS" : "系统设置", en ? HomeUiFonts.BriefLink : HomeUiFonts.BriefLinkCjk,
             settings, Endfield.Txt,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        Rectangle exit = BriefingExitBounds(rr[3]);
+        exit.Width -= 4;
+        ShadowText(g, en ? "Exit" : "退出", en ? HomeUiFonts.BriefLink : HomeUiFonts.BriefLinkCjk,
+            exit, Endfield.Txt,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 

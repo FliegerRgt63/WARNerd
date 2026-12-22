@@ -690,6 +690,7 @@ public class UnitPage : Page
     struct UnitCols
     {
         public int NameX, NameW, CountryX, CountryW, FactoryX, FactoryW, PriceX, PriceW;
+        public int BadgeX, BadgeY, BadgeW, BadgeH;
     }
 
     UnitCols Columns(Rectangle row)
@@ -699,7 +700,11 @@ public class UnitPage : Page
         c.NameX = row.X + pad;
         c.PriceW = priceW;
         c.PriceX = row.Right - pad - priceW;
-        c.NameW = Math.Max(80, c.PriceX - 8 - c.NameX);
+        c.BadgeW = U(32);
+        c.BadgeH = U(17);
+        c.BadgeX = c.PriceX - U(9) - c.BadgeW;
+        c.BadgeY = row.Y + U(7);
+        c.NameW = Math.Max(U(48), c.BadgeX - U(8) - c.NameX);
         c.CountryX = c.NameX;
         c.CountryW = Math.Max(40, c.PriceX - 8 - c.CountryX);
         c.FactoryX = c.CountryX;
@@ -764,6 +769,7 @@ public class UnitPage : Page
         Color sub = on ? Endfield.Txt : Endfield.Txt2;
         string name = u.Display(bundle == null ? null : bundle.Tokens);
         Wf.T(g, name, Endfield.FBold, fg, new Rectangle(c.NameX, row.Y + U(5), c.NameW, U(21)), CellFlags(false));
+        UnitRoleBadge.Draw(g, u, new Rectangle(c.BadgeX, c.BadgeY, c.BadgeW, c.BadgeH), fg);
         Wf.T(g, "CP", Endfield.FTiny, Endfield.Txt2, new Rectangle(c.PriceX, row.Y + U(5), c.PriceW, U(15)), CellFlags(true));
         string meta = CountryLabel(u.Country) + " · " + FactoryLabel(u.Factory);
         Wf.T(g, meta, Endfield.FSmall, sub, new Rectangle(c.CountryX, row.Y + U(27), c.CountryW, U(18)), CellFlags(false));
@@ -3468,6 +3474,7 @@ public class PatchPage : Page
         if (core == null || string.IsNullOrEmpty(html)) return;
         string lang = AppState.DetailEnglish ? "en" : "zh";
         string head = "{\"type\":\"report\",\"lang\":\"" + lang + "\",\"cyan\":" + (Endfield.Wuling ? "true" : "false") +
+            ",\"round\":" + (Endfield.Radius > 0 ? "true" : "false") +
             ",\"oldVer\":\"" + JsonEscape(reportOld) + "\",\"newVer\":\"" + JsonEscape(reportNew) + "\"" +
             ",\"elapsedMs\":" + reportElapsedMs.ToString(System.Globalization.CultureInfo.InvariantCulture) +
             ",\"cacheHit\":" + (reportCacheHit ? "true" : "false") + ",\"doc\":" + html + "}";
@@ -3492,6 +3499,7 @@ public class PatchPage : Page
         d["type"] = "versions"; d["versions"] = list; d["oldVer"] = defaultOld; d["newVer"] = defaultNew;
         if (forceSelect) d["forceSelect"] = true;
         d["lang"] = AppState.DetailEnglish ? "en" : "zh"; d["cyan"] = Endfield.Wuling;
+        d["round"] = Endfield.Radius > 0;
         Post(d);
     }
 
@@ -3500,6 +3508,7 @@ public class PatchPage : Page
         if (core == null) return;
         Dictionary<string, object> d = new Dictionary<string, object>();
         d["type"] = "appearance"; d["lang"] = AppState.DetailEnglish ? "en" : "zh"; d["cyan"] = Endfield.Wuling;
+        d["round"] = Endfield.Radius > 0;
         Post(d);
     }
 

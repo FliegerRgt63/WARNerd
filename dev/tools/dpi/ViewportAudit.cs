@@ -48,7 +48,7 @@ static partial class Program
                         foreach(Control other in home.Controls)
                             if(other!=child&&other.Visible&&r.IntersectsWith(other.Bounds)){errors++;Log(log,tag+" overlap "+r);}
                     }
-                    if(count!=(layout==HomeLayout.Briefing?8:4))errors++;
+                    if(count!=(layout==HomeLayout.Briefing?9:5))errors++;
                     Log(log,tag+" size="+home.ClientSize+" controls="+count);
                     Shot(f,Path.Combine(Application.StartupPath,"shots",tag+".png"));
                 }

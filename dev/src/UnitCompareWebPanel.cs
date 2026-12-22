@@ -29,6 +29,7 @@ public class UnitCompareWebPanel : Panel
     int initAttempts, recoveryAttempts;
     System.Windows.Forms.Timer retryTimer;
     string pendingInitJson, pendingCatalogAJson, pendingCatalogBJson;
+    Dictionary<string, object> lastInitPayload;
     Dictionary<string, object> lastComparePayload;
     bool hasState;
     int lastVetA, lastVetB, lastWeaponA, lastWeaponB;
@@ -282,6 +283,7 @@ public class UnitCompareWebPanel : Panel
         m["verB"] = verB ?? "";
         m["theme"] = theme;
         m["lang"] = lang;
+        m["round"] = Endfield.Radius > 0;
         m["vetSync"] = vetSync;
         // P2：可选真实快照时间戳（unix 秒），前端 getVersionRoles 优先消费；缺失时前端自动兜底。
         Dictionary<string, object> times = new Dictionary<string, object>();
@@ -300,6 +302,7 @@ public class UnitCompareWebPanel : Panel
             }
         }
         if (times.Count > 0) m["versionTimes"] = times;
+        lastInitPayload = m;
         pendingInitJson = json.Serialize(m);
         SendNow(m);
     }
@@ -339,6 +342,7 @@ public class UnitCompareWebPanel : Panel
         m["status"] = status ?? "";
         m["theme"] = theme;
         m["lang"] = lang;
+        m["round"] = Endfield.Radius > 0;
         m["vetSync"] = vetSync;
         m["preserveSelection"] = preserveSelection;
         if (preserveSelection && !vetA.HasValue && !vetB.HasValue && hasState)
@@ -369,14 +373,17 @@ public class UnitCompareWebPanel : Panel
     public void SetTheme(bool wuling)
     {
         theme = wuling ? "cyan" : "yellow";
+        if (lastInitPayload != null) { lastInitPayload["theme"] = theme; lastInitPayload["round"] = Endfield.Radius > 0; pendingInitJson = json.Serialize(lastInitPayload); }
         if (lastComparePayload != null) lastComparePayload["theme"] = theme;
-        Dictionary<string, object> m = Message("setTheme"); m["theme"] = theme;
+        if (lastComparePayload != null) lastComparePayload["round"] = Endfield.Radius > 0;
+        Dictionary<string, object> m = Message("setTheme"); m["theme"] = theme; m["round"] = Endfield.Radius > 0;
         SendNow(m);
     }
 
     public void SetLang(bool en)
     {
         lang = en ? "en" : "zh";
+        if (lastInitPayload != null) { lastInitPayload["lang"] = lang; pendingInitJson = json.Serialize(lastInitPayload); }
         if (lastComparePayload != null) lastComparePayload["lang"] = lang;
         Dictionary<string, object> m = Message("setLang"); m["lang"] = lang;
         SendNow(m);
@@ -392,6 +399,7 @@ public class UnitCompareWebPanel : Panel
         pendingInitJson = null;
         pendingCatalogAJson = null;
         pendingCatalogBJson = null;
+        lastInitPayload = null;
         lastComparePayload = null;
         hasState = false;
         Dictionary<string, object> m = Message("clear"); m["status"] = status ?? "";

@@ -23,6 +23,12 @@ for %%F in (tunguska-left-reference ks19-left-reference) do (
     exit /b 1
   )
 )
+for %%F in (cmd reco1 reco2 reco3) do (
+  if not exist "assets\role-icons\%%F.png" (
+    echo missing dependency: assets\role-icons\%%F.png
+    exit /b 1
+  )
+)
 for %%F in (assets\fonts\warnerd-fonts.css assets\fonts\space-grotesk-latin-700-normal.woff2 assets\fonts\plex-sc\IBMPlexSansSC-Regular-000.woff2) do (
   if not exist "%%F" (
     echo missing dependency: %%F
@@ -76,7 +82,7 @@ for %%F in (Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.WinForms.dll 
   /resource:dev\compare-handoff\unit-compare-view.html,unit.compare.view.html ^
   /resource:dev\patch-notes-handoff\studio.html,patch.studio.html ^
   /resource:dev\deck-handoff\deck-builder-view.html,deck.builder.view.html ^
-  dev\src\Program.cs dev\src\StartupSplash.cs dev\src\Ui.cs dev\src\HomePage.cs dev\src\HomeBackground.cs dev\src\VersionPage.cs dev\src\SectionPages.cs ^
+  dev\src\Program.cs dev\src\StartupSplash.cs dev\src\Ui.cs dev\src\UnitRoleClassifier.cs dev\src\HomePage.cs dev\src\HomeBackground.cs dev\src\VersionPage.cs dev\src\SectionPages.cs ^
   dev\src\DivisionCatalog.cs dev\src\DivisionPickerForm.cs dev\src\DeckStore.cs ^
   dev\src\DeckModels.cs dev\src\DeckService.cs dev\src\DeckCodec.cs dev\src\DeckCodeDialog.cs dev\src\OptionPicker.cs dev\src\PopupHost.cs dev\src\SnapshotService.cs dev\src\SnapshotStore.cs dev\src\UnitCompareForm.cs dev\src\UnitDetailPanel.cs dev\src\UnitDetailWebPanel.cs dev\src\UnitCompareWebPanel.cs dev\src\UnitDeckWebPanel.cs dev\src\UnitThumbnail.cs dev\src\UnitPortraits.cs dev\src\EmbeddedWebView.cs dev\src\PatchReport.cs ^
   dev\core\WARNOPatchNotes.cs dev\core\PatchNotesTldr.cs dev\core\PatchDiffJson.cs dev\core\PatchDiffCache.cs dev\core\CacheIO.cs dev\core\SnapshotIO.cs ^

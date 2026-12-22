@@ -110,12 +110,15 @@ public class UnitDetailWebPanel : Panel
     public void SetTheme(bool wuling)
     {
         theme = wuling ? "cyan" : "yellow";
-        SendNow(Message("setTheme", "theme", theme));
+        // A ready-page refresh may have cached the old theme inside pendingUnitJson.
+        if (!IsReady && !string.IsNullOrEmpty(pendingUnitJson)) pendingUnitJson = null;
+        SendNow(ThemeMessage());
     }
 
     public void SetLang(bool en)
     {
         lang = en ? "en" : "zh";
+        if (!IsReady && !string.IsNullOrEmpty(pendingUnitJson)) pendingUnitJson = null;
         SendNow(Message("setLang", "lang", lang));
     }
 
@@ -130,6 +133,7 @@ public class UnitDetailWebPanel : Panel
         m["payload"] = dto;
         m["theme"] = theme;
         m["lang"] = lang;
+        m["round"] = Endfield.Radius > 0;
         m["preserveSelection"] = preserveSelection;
         pendingUnitJson = json.Serialize(m);
         LastUnitJson = pendingUnitJson;
@@ -318,6 +322,7 @@ public class UnitDetailWebPanel : Panel
                     m["payload"] = currentUnitDto;
                     m["theme"] = theme;
                     m["lang"] = lang;
+                    m["round"] = Endfield.Radius > 0;
                     m["preserveSelection"] = true;
                     string id = Convert.ToString(currentUnitDto.ContainsKey("id") ? currentUnitDto["id"] : null);
                     if (string.Equals(id, LastUnitId, StringComparison.Ordinal))
@@ -410,7 +415,7 @@ public class UnitDetailWebPanel : Panel
         }
         else
         {
-            SendNow(Message("setTheme", "theme", theme));
+            SendNow(ThemeMessage());
             SendNow(Message("setLang", "lang", lang));
         }
         if (!string.IsNullOrEmpty(pendingDivisionsJson))
@@ -444,6 +449,14 @@ public class UnitDetailWebPanel : Panel
     {
         Dictionary<string, object> m = Message(type);
         m[key] = value;
+        return m;
+    }
+
+    Dictionary<string, object> ThemeMessage()
+    {
+        Dictionary<string, object> m = Message("setTheme");
+        m["theme"] = theme;
+        m["round"] = Endfield.Radius > 0;
         return m;
     }
 
@@ -510,6 +523,7 @@ public static class UnitDetailDtoBuilder
         d["co"] = u.Coalition;
         d["country"] = u.Country;
         d["factory"] = u.Factory;
+        UnitRoleClassifier.Attach(d, u);
         d["price"] = N(u.Price);
         d["hp"] = N(u.Hp);
         d["speed"] = N(u.Speed);

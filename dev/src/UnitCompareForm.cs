@@ -369,6 +369,7 @@ public class UnitComparePage : Page
             d["co"] = u.Coalition;
             d["country"] = u.Country;
             d["factory"] = u.Factory;
+            UnitRoleClassifier.Attach(d, u);
             double price;
             d["price"] = double.TryParse(u.Price, System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out price) ? (object)price : null;

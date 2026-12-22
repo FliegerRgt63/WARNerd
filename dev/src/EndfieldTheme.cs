@@ -7,6 +7,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
@@ -197,6 +198,13 @@ public static class Endfield {
     public static readonly Font FL1T   = MakeFont("IBM Plex Sans SC", 9.5f, FontStyle.Regular, "Microsoft YaHei UI");
     public static readonly Font FTinyL = MakeFont("IBM Plex Sans SC", 9f, FontStyle.Bold, "Microsoft YaHei UI");   // 分组标题（大）
     public static readonly Font FMonoS = MakeFont("IBM Plex Mono", 8.25f, FontStyle.Regular, "Consolas");
+    // 原生顶栏与网页 Archivo / IBM Plex Sans SC 风格统一：拉丁标签用近似的几何无衬线，中文用 Plex 粗体。
+    public static readonly Font FTopLatin = MakeFont("Space Grotesk", 8.25f, FontStyle.Bold, "Segoe UI");
+    public static readonly Font FTopLatinRegular = MakeFont("Space Grotesk", 8.25f, FontStyle.Regular, "Segoe UI");
+    public static readonly Font FTopCjk = MakeFont("IBM Plex Sans SC", 8.25f, FontStyle.Bold, "Microsoft YaHei UI");
+    public static readonly Font FTopCjkRegular = MakeFont("IBM Plex Sans SC", 8.25f, FontStyle.Regular, "Microsoft YaHei UI");
+    public static readonly Font FTopMeta = MakeFont("IBM Plex Mono", 8.25f, FontStyle.Bold, "Consolas");
+    public static readonly Font FTopIcon = MakeFont("Segoe UI Symbol", 10.5f, FontStyle.Regular, "Segoe UI");
     /// <summary>顶栏 WARNerd 品牌字（Space Grotesk Bold）。</summary>
     public static readonly Font FBrand = MakeFont("Space Grotesk", 13.5f, FontStyle.Bold, "Microsoft YaHei UI");
 
@@ -374,14 +382,39 @@ public static class Endfield {
             b.FlatAppearance.MouseDownBackColor = BgLayer2;
         }
     }
+    static readonly ConditionalWeakTable<Control, object> RoundResizeHooks = new ConditionalWeakTable<Control, object>();
+    static readonly object RoundHookMarker = new object();
+
     /// <summary>给系统控件套圆角裁剪（TextBox/ComboBox 等不支持圆角，用 Region 近似）</summary>
     public static void RoundControl(Control c) {
         if (c == null) return;
         try {
-            if (Radius <= 0) { c.Region = null; return; }
-            using (var path = RoundPath(new Rectangle(0, 0, c.Width, c.Height), Radius))
-                c.Region = new Region(path);
+            if (Radius <= 0) {
+                if (c.Region != null) {
+                    Region old = c.Region;
+                    c.Region = null;
+                    old.Dispose();
+                }
+                return;
+            }
+            if (c.Width <= 0 || c.Height <= 0) return;
+            using (var path = RoundPath(new Rectangle(0, 0, c.Width, c.Height), Radius)) {
+                Region next = new Region(path);
+                Region old = c.Region;
+                c.Region = next;
+                if (old != null) old.Dispose();
+            }
+            object marker;
+            if (!RoundResizeHooks.TryGetValue(c, out marker)) {
+                RoundResizeHooks.Add(c, RoundHookMarker);
+                c.Resize += RoundControlOnResize;
+            }
         } catch { }
+    }
+
+    static void RoundControlOnResize(object sender, EventArgs e) {
+        Control c = sender as Control;
+        if (c != null && !c.IsDisposed) RoundControl(c);
     }
 
     /// <summary>筛选 chip：未选中=线框；选中=强调底 + 墨字</summary>

@@ -90,12 +90,17 @@ public class UnitDeckWebPanel : Panel
     public void SetTheme(bool wuling)
     {
         theme = wuling ? "cyan" : "yellow";
-        SendNow(Message("setTheme", "theme", theme));
+        // Drop a pre-ready init snapshot so page-ready rebuilds it with the current theme/round.
+        if (!IsReady) pendingInitJson = null;
+        Dictionary<string, object> m = Message("setTheme", "theme", theme);
+        m["round"] = Endfield.Radius > 0;
+        SendNow(m);
     }
 
     public void SetLang(bool en)
     {
         lang = en ? "en" : "zh";
+        if (!IsReady) pendingInitJson = null;
         SendNow(Message("setLang", "lang", lang));
     }
 
@@ -148,6 +153,7 @@ public class UnitDeckWebPanel : Panel
         Dictionary<string, object> m = Message("setInit");
         m["theme"] = theme;
         m["lang"] = lang;
+        m["round"] = Endfield.Radius > 0;
         m["version"] = AppState.CurrentVersion ?? "";
         m["sourceLabel"] = DivisionCatalog.SourceLabel ?? "";
         m["resetCache"] = resetCache;
@@ -444,6 +450,7 @@ public class UnitDeckWebPanel : Panel
             d["maxRngG"] = 0; d["maxRngH"] = 0; d["maxRngA"] = 0;
             d["era"] = false; d["aps"] = false; d["aaRadar"] = false; d["sead"] = false;
             d["ecm"] = 0; d["supply"] = 0; d["specs"] = new List<string>(); d["w"] = new List<string>();
+            d["isCmd"] = false; d["recoTier"] = 0;
             string fallbackIcon = DeckUnitIcons.ResolveFileName(id);
             d["cardImgUrl"] = string.IsNullOrEmpty(fallbackIcon) ? null : DeckIconHost + Uri.EscapeDataString(fallbackIcon);
             return d;
@@ -489,6 +496,7 @@ public class UnitDeckWebPanel : Panel
         d["ecm"] = (int)Math.Round(Math.Abs(ecm) * 100.0);
         d["supply"] = (int)Dub(ui.SupplyCapacity);
         d["specs"] = ui.Specialties == null ? new List<string>() : new List<string>(ui.Specialties);
+        UnitRoleClassifier.Attach(d, ui);
         d["w"] = wnames;
         string deckIcon = DeckUnitIcons.ResolveFileName(ui.Id);
         if (string.IsNullOrEmpty(deckIcon)) deckIcon = DeckUnitIcons.ResolveFileName(id);

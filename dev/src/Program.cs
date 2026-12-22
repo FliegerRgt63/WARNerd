@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -2818,6 +2818,7 @@ public partial class AppForm : Form
         topbar.Controls.Add(lblCrumb);
 
         btnBack = MakeTopButton("← 主页", 76);
+        btnBack.Font = Endfield.FTopCjk;
         btnBack.Click += delegate {
 #if DPI_CANDIDATE
             if (current == preferences) { RequestSettingsBack(); return; }
@@ -2826,9 +2827,11 @@ public partial class AppForm : Form
         };
 
         btnVersions = MakeTopButton("版本管理", 92);
+        btnVersions.Font = Endfield.FTopCjk;
         btnVersions.Click += delegate { ShowVersions(); };
 
         btnGear = MakeTopButton("⚙", 30);
+        btnGear.Font = Endfield.FTopIcon;
         btnGear.Click += delegate { ToggleSettings(); };
 
         topTip = new ToolTip();
@@ -2848,7 +2851,7 @@ public partial class AppForm : Form
         btnCN = new Endfield.ChipButton();
         btnCN.Text = "CN";
         btnCN.Bounds = new Rectangle(0, 0, 40, 30);
-        btnCN.Font = Endfield.FSmall;
+        btnCN.Font = Endfield.FTopLatin;
         btnCN.Click += delegate { SetLanguagePublic(false); };
         btnCN.SetOn(true);
         topbar.Controls.Add(btnCN);
@@ -2856,14 +2859,14 @@ public partial class AppForm : Form
         btnEN = new Endfield.ChipButton();
         btnEN.Text = "EN";
         btnEN.Bounds = new Rectangle(0, 0, 40, 30);
-        btnEN.Font = Endfield.FSmall;
+        btnEN.Font = Endfield.FTopLatin;
         btnEN.Click += delegate { SetLanguagePublic(true); };
         topbar.Controls.Add(btnEN);
 
         chipVersion = new Endfield.ChipButton();
         chipVersion.Height = 30;
         chipVersion.Text = "未选择版本";
-        chipVersion.Font = Endfield.FMonoS;
+        chipVersion.Font = Endfield.FTopCjk;
         chipVersion.Click += delegate { ShowVersions(); };
         topbar.Controls.Add(chipVersion);
     }
@@ -3021,8 +3024,11 @@ public partial class AppForm : Form
         btnCN.SetOn(!en);
         btnEN.SetOn(en);
         lblTag.Text = en ? "Over the Frontier, Into the Front" : "跨越边境 直至前线";
-        if (btnBack != null) btnBack.Text = en ? "← HOME" : "← 主页";
-        if (btnVersions != null) btnVersions.Text = en ? "VERSIONS" : "版本管理";
+        if (btnBack != null) { btnBack.Text = en ? "← HOME" : "← 主页"; btnBack.Font = en ? Endfield.FTopLatin : Endfield.FTopCjk; }
+        if (btnVersions != null) { btnVersions.Text = en ? "VERSIONS" : "版本管理"; btnVersions.Font = en ? Endfield.FTopLatin : Endfield.FTopCjk; }
+        if (lblTag != null) lblTag.Font = en ? Endfield.FTopLatinRegular : Endfield.FTopCjkRegular;
+        if (lblCrumb != null) lblCrumb.Font = en ? Endfield.FTopLatinRegular : Endfield.FTopCjkRegular;
+        if (chipVersion != null) chipVersion.Font = en ? Endfield.FTopLatin : Endfield.FTopCjk;
         if (current == versions) lblCrumb.Text = en ? " / VERSIONS" : " / 版本管理";
         Page upPage = FindPage(typeof(UnitPage));
         if (current == upPage) lblCrumb.Text = en ? " / UNIT DETAILS" : " / 单位详情";
@@ -3083,6 +3089,15 @@ public partial class AppForm : Form
         if (setSquare != null) { setSquare.SetOn(Endfield.Radius <= 0); setRound.SetOn(Endfield.Radius > 0); }
         RestyleButtons(host);
         RestyleButtons(this);
+        bool topEn = AppState.DetailEnglish;
+        if (btnBack != null) btnBack.Font = topEn ? Endfield.FTopLatin : Endfield.FTopCjk;
+        if (btnVersions != null) btnVersions.Font = topEn ? Endfield.FTopLatin : Endfield.FTopCjk;
+        if (btnGear != null) btnGear.Font = Endfield.FTopIcon;
+        if (btnCN != null) btnCN.Font = Endfield.FTopLatin;
+        if (btnEN != null) btnEN.Font = Endfield.FTopLatin;
+        if (chipVersion != null) chipVersion.Font = topEn ? Endfield.FTopLatin : Endfield.FTopCjk;
+        if (lblTag != null) lblTag.Font = topEn ? Endfield.FTopLatinRegular : Endfield.FTopCjkRegular;
+        if (lblCrumb != null) lblCrumb.Font = topEn ? Endfield.FTopLatinRegular : Endfield.FTopCjkRegular;
         Invalidate(true);
     }
 
@@ -3092,8 +3107,12 @@ public partial class AppForm : Form
         foreach (Control c in parent.Controls)
         {
             Button b = c as Button;
-            if (b != null && !(b is Endfield.ChipButton))
-                Endfield.StyleButton(b, b.Tag != null && b.Tag.ToString() == "primary");
+            if (b != null)
+            {
+                if (!(b is Endfield.ChipButton))
+                    Endfield.StyleButton(b, b.Tag != null && b.Tag.ToString() == "primary");
+                Endfield.RoundControl(b);
+            }
             if (c.HasChildren) RestyleButtons(c);
         }
     }
@@ -3502,6 +3521,7 @@ public partial class AppForm : Form
                 chipVersion.Text = AppState.DetailEnglish
                     ? "VERSION: " + AppState.CurrentVersion + " · " + n + " SNAPSHOTS"
                     : "当前版本：" + AppState.CurrentVersion + " · " + n + " 份";
+            chipVersion.Font = AppState.DetailEnglish ? Endfield.FTopLatin : Endfield.FTopCjk;
         }
     }
 
@@ -3533,4 +3553,3 @@ public partial class AppForm : Form
         Endfield.DrawBackdrop(e.Graphics, ClientSize.Width, ClientSize.Height, Point.Empty);
     }
 }
-
