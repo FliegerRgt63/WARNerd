@@ -9,8 +9,48 @@ using System.Windows.Forms;
 static class ThemePreference
 {
     static string PathName { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WARNerd", "palette.txt"); } }
-    public static void Load() { try { Endfield.SetPalette(File.Exists(PathName) && File.ReadAllText(PathName).Trim() == "wuling"); } catch { Endfield.SetPalette(false); } }
-    public static void Save() { try { Directory.CreateDirectory(Path.GetDirectoryName(PathName)); File.WriteAllText(PathName, Endfield.Wuling ? "wuling" : "valley"); } catch { } }
+    static string RoundPathName { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WARNerd", "round.txt"); } }
+    public static void Load()
+    {
+        bool wuling = false;
+        try { wuling = File.Exists(PathName) && File.ReadAllText(PathName).Trim() == "wuling"; }
+        catch { wuling = false; }
+        Endfield.SetPalette(wuling);
+        bool round = false;
+        try
+        {
+            if (File.Exists(RoundPathName))
+            {
+                string r = (File.ReadAllText(RoundPathName).Trim() ?? "").ToLowerInvariant();
+                round = r == "round" || r == "1" || r == "true";
+            }
+        }
+        catch { round = false; }
+        Endfield.SetRound(round);
+    }
+    public static void Save()
+    {
+        try
+        {
+            string dir = Path.GetDirectoryName(PathName);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            WriteAtomic(PathName, Endfield.Wuling ? "wuling" : "valley");
+            WriteAtomic(RoundPathName, Endfield.Radius > 0 ? "round" : "square");
+        }
+        catch { }
+    }
+    static void WriteAtomic(string path, string text)
+    {
+        string tmp = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllText(tmp, text, new System.Text.UTF8Encoding(false));
+            if (File.Exists(path)) File.Replace(tmp, path, null);
+            else File.Move(tmp, path);
+            tmp = null;
+        }
+        finally { if (tmp != null) { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } } }
+    }
 }
 
 sealed class StartupSplash : Form

@@ -102,6 +102,34 @@ static partial class Program
                 Log(logPath, "delete=" + ok + " fileGone=" + gone + " sourceGone=" + sourceGone +
                     " missingRefused=" + missingRefused + " error=" + (SnapshotStore.LastError ?? "-"));
                 if (!ok || !gone || !sourceGone || !missingRefused) fail++;
+
+                // PREVIEW3-01：快照同级的 .deckdata.zip 随删除同步清理；中途失败回滚时原 deckdata 必须保留。
+                string deckText = "PK-PREVIEW3-DECKDATA-TEST";
+                File.WriteAllText(Path.Combine(temp, "bar.json"), "{\"name\":\"bar\"}", new UTF8Encoding(false));
+                File.WriteAllText(Path.Combine(temp, "bar.deckdata.zip"), deckText, new UTF8Encoding(false));
+                SnapshotStore.SaveSource("bar", "dir", null, Path.Combine(temp, "bar-src"));
+                bool barOk = SnapshotStore.Delete("bar");
+                bool barGone = !File.Exists(Path.Combine(temp, "bar.json")) && !File.Exists(Path.Combine(temp, "bar.deckdata.zip")) &&
+                    !SnapshotStore.LoadSources().ContainsKey("bar");
+                Log(logPath, "deckdelete=" + barOk + " jsonAndDeckGone=" + barGone + " sourceGone=" + !SnapshotStore.LoadSources().ContainsKey("bar") +
+                    " error=" + (SnapshotStore.LastError ?? "-"));
+                if (!barOk || !barGone) fail++;
+
+                File.WriteAllText(Path.Combine(temp, "baz.json"), "{\"name\":\"baz\"}", new UTF8Encoding(false));
+                File.WriteAllText(Path.Combine(temp, "baz.deckdata.zip"), deckText, new UTF8Encoding(false));
+                SnapshotStore.SaveSource("baz", "dir", null, Path.Combine(temp, "baz-src"));
+                File.WriteAllText(Path.Combine(temp, "_sources.json"), "{broken", new UTF8Encoding(false));
+                bool bazRefused = !SnapshotStore.Delete("baz");
+                bool bazKept = File.Exists(Path.Combine(temp, "baz.json")) && File.Exists(Path.Combine(temp, "baz.deckdata.zip")) &&
+                    File.ReadAllText(Path.Combine(temp, "baz.deckdata.zip")) == deckText &&
+                    File.ReadAllText(Path.Combine(temp, "baz.json")) == "{\"name\":\"baz\"}";
+                Log(logPath, "rollbackRefused=" + bazRefused + " jsonAndDeckKept=" + bazKept + " error=" + (SnapshotStore.LastError ?? "-"));
+                if (!bazRefused || !bazKept) fail++;
+                File.WriteAllText(Path.Combine(temp, "_sources.json"), "{}", new UTF8Encoding(false));
+                bool bazOk = SnapshotStore.Delete("baz");
+                bool bazGone = !File.Exists(Path.Combine(temp, "baz.json")) && !File.Exists(Path.Combine(temp, "baz.deckdata.zip"));
+                Log(logPath, "rollbackThenDelete=" + bazOk + " jsonAndDeckGone=" + bazGone + " error=" + (SnapshotStore.LastError ?? "-"));
+                if (!bazOk || !bazGone) fail++;
             }
             catch (Exception ex) { Log(logPath, "EX " + ex.GetType().Name + ": " + ex.Message); fail++; }
             finally
@@ -111,6 +139,80 @@ static partial class Program
             }
             Log(logPath, "failed=" + fail);
             Environment.ExitCode = fail == 0 ? 0 : 1;
+            return;
+        }
+        if (args.Length > 2 && args[1] == "/prefset")
+        {
+            string logPath = Path.Combine(Application.StartupPath, "prefset-log.txt");
+            try
+            {
+                ThemePreference.Load();
+                bool round = string.Equals(args[2], "round", StringComparison.OrdinalIgnoreCase);
+                using (AppForm f = new AppForm())
+                {
+                    ShowHeadless(f);
+                    Pump(350);
+                    f.Preview3ApplyLegacyRound(round);
+                    Pump(200);
+                    Log(logPath, "requested=" + (round ? "round" : "square") + " wuling=" + Endfield.Wuling + " state=" + f.Preview3ChromeStateForTest());
+                }
+            }
+            catch (Exception ex) { Log(logPath, "EX " + ex); Environment.ExitCode = 1; return; }
+            return;
+        }
+        if (args.Length > 1 && args[1] == "/prefcheck")
+        {
+            string logPath = Path.Combine(Application.StartupPath, "prefcheck-log.txt");
+            try
+            {
+                ThemePreference.Load();
+                using (AppForm f = new AppForm())
+                {
+                    ShowHeadless(f);
+                    Pump(350);
+                    Log(logPath, "startup wuling=" + Endfield.Wuling + " state=" + f.Preview3ChromeStateForTest());
+                    f.ShowSection(1);
+                    for (int i = 0; i < 240 && !f.DeckPageForTest.WebReadyForShot && !f.DeckPageForTest.WebDeckFallbackForTest; i++) Pump(100);
+                    Log(logPath, "deckReady=" + f.DeckPageForTest.WebReadyForShot + " fallback=" + f.DeckPageForTest.WebDeckFallbackForTest + " web=" + f.DeckPageForTest.WebStateForShot());
+                    if (f.DeckPageForTest.WebReadyForShot)
+                    {
+                        Task<string> probe = f.DeckPageForTest.WebEvaluateForShot("JSON.stringify({wuling:document.body.classList.contains('theme-wuling'),round:document.body.classList.contains('theme-round'),state:window.__warnerdDeck.getState()})");
+                        for (int i = 0; i < 80 && !probe.IsCompleted; i++) Pump(100);
+                        Log(logPath, "webprobe=" + (probe.IsCompleted && !probe.IsFaulted ? probe.Result : "timeout"));
+                    }
+                }
+            }
+            catch (Exception ex) { Log(logPath, "EX " + ex); Environment.ExitCode = 1; return; }
+            return;
+        }
+        if (args.Length > 2 && args[1] == "/preview3shot")
+        {
+            string logPath = Path.Combine(Application.StartupPath, "preview3shot-log.txt");
+            try
+            {
+                string theme = args.Length > 2 ? args[2] : "yellow";
+                string round = args.Length > 3 ? args[3] : "round";
+                string layout = args.Length > 4 ? args[4] : "briefing";
+                string lang = args.Length > 5 ? args[5] : "zh";
+                string bg = args.Length > 6 ? args[6] : "";
+                int overlay = 0; int.TryParse(args.Length > 7 ? args[7] : "0", out overlay);
+                string outPath = args.Length > 8 ? args[8] : Path.Combine(Application.StartupPath, "preview3-shot.png");
+                using (AppForm f = new AppForm())
+                {
+                    ShowHeadless(f);
+                    Pump(400);
+                    if (!string.IsNullOrEmpty(bg)) HomeBackgroundStore.SetTransient(bg, overlay);
+                    f.Preview3ApplyThemeForTest(theme == "cyan", round != "square", layout == "hardcore");
+                    f.ClientSize = new Size(1280, 800);
+                    f.SetLanguageForTest(lang == "en");
+                    f.ShowHome();
+                    Pump(500);
+                    Shot(f, outPath);
+                    Log(logPath, "theme=" + theme + " round=" + round + " layout=" + layout + " lang=" + lang + " bg=" + bg + " overlay=" + overlay + " out=" + outPath + " state=" + f.Preview3ChromeStateForTest());
+                    f.Close();
+                }
+            }
+            catch (Exception ex) { Log(logPath, "EX " + ex); Environment.ExitCode = 1; }
             return;
         }
         if (args.Length > 1 && args[1] == "/homebgsettings")
@@ -1989,7 +2091,8 @@ static partial class Program
                 SnapshotImportResult r = args[1] == "/importdir"
                     ? SnapshotStore.ImportDir(args[2])
                     : SnapshotStore.ImportZip(args[2], args.Length > 3 ? args[3] : null);
-                Log(logPath, "name=" + r.Name + " units=" + r.Units + " path=" + r.Path + " err=" + (r.Error == null ? "-" : r.Error));
+                Log(logPath, "name=" + r.Name + " units=" + r.Units + " path=" + r.Path + " err=" + (r.Error == null ? "-" : r.Error) +
+                    " deckdata=" + (r.DeckDataStatus ?? "-") + " deckentries=" + r.DeckDataEntries);
             }
             catch (Exception ex)
             {
@@ -2023,7 +2126,8 @@ static partial class Program
             Environment.ExitCode = 1;
             try
             {
-                if (string.IsNullOrEmpty(AppState.CurrentVersion)) AppState.CurrentVersion = "20261023_1";
+                if (args.Length > 3) AppState.CurrentVersion = args[3];
+                else if (string.IsNullOrEmpty(AppState.CurrentVersion)) AppState.CurrentVersion = "20261023_1";
                 List<DivisionItem> divs = DivisionCatalog.Load();
                 if (!DeckCodec.Ensure(DivisionCatalog.VersionDir)) { Log(logPath, "codec " + DeckCodec.LastError); return; }
                 string fixture = args.Length > 2 ? args[2] : "FhJlhoxNBGgAABqAAEHIAASEIfcF5h949mH4guQNFSTh+AXsH3UC4TVSUB+ETaAAhjoACGOgAEJ4AARC4ABCMgAER+AARH4ABMlgAGLGAARhIABSSAAAKOH4kkQfiNJAAEYwAAguCRdBpgAFDuAAUO4AAGuh+AoGAARqIjWLwmQwgA==";
@@ -2078,7 +2182,8 @@ static partial class Program
             Environment.ExitCode = 1;
             try
             {
-                if (string.IsNullOrEmpty(AppState.CurrentVersion)) AppState.CurrentVersion = "20261023_1";
+                if (args.Length > 2) AppState.CurrentVersion = args[2];
+                else if (string.IsNullOrEmpty(AppState.CurrentVersion)) AppState.CurrentVersion = "20261023_1";
                 if (string.IsNullOrEmpty(DivisionCatalog.VersionDir)) DivisionCatalog.Load();
                 if (!DeckCodec.Ensure(DivisionCatalog.VersionDir)) { Log(logPath, "load FAIL " + DeckCodec.LastError); return; }
                 string fixture = "FhJlhoxNBGgAABqAAEHIAASEIfcF5h949mH4guQNFSTh+AXsH3UC4TVSUB+ETaAAhjoACGOgAEJ4AARC4ABCMgAER+AARH4ABMlgAGLGAARhIABSSAAAKOH4kkQfiNJAAEYwAAguCRdBpgAFDuAAUO4AAGuh+AoGAARqIjWLwmQwgA==";
@@ -2197,7 +2302,8 @@ static partial class Program
             string logPath = Path.Combine(Application.StartupPath, "deckdata-log.txt");
             try
             {
-                if (string.IsNullOrEmpty(AppState.CurrentVersion)) AppState.CurrentVersion = "20261023_1";
+                if (args.Length > 3) AppState.CurrentVersion = args[3];
+                else if (string.IsNullOrEmpty(AppState.CurrentVersion)) AppState.CurrentVersion = "20261023_1";
                 List<DivisionItem> divs = DivisionCatalog.Load();
                 DivisionItem d = null;
                 string want = args.Length > 2 ? args[2] : "BEL_16e_Mecanisee_multi";
@@ -2717,7 +2823,7 @@ public partial class AppForm : Form
     Label lblBrand, lblCrumb, lblTag, lblStatus, lblRight;
     Endfield.ChipButton chipVersion, btnCN, btnEN;
     Endfield.ChipButton setYellow, setCyan, setSquare, setRound, setBriefing, setHardcore;
-    Button btnBack, btnVersions, btnGear, btnToggleSidebar;
+    Endfield.RoundButton btnBack, btnVersions, btnGear, btnToggleSidebar;
     ToolTip topTip;
     Panel settings;
     HomePage home;
@@ -2773,6 +2879,7 @@ public partial class AppForm : Form
         else { chipVersion.Text = "未选择版本"; LayoutChrome(); }
 
         ShowHome();
+        ApplyTheme();
         Toast("WARNerd：快照库 / 单位详情 / 组卡 / 版本改动已接入。");
     }
 
@@ -2838,7 +2945,7 @@ public partial class AppForm : Form
         btnToggleSidebar = MakeTopButton("", 30);
         btnToggleSidebar.Tag = "«";
         btnToggleSidebar.Visible = false;
-        btnToggleSidebar.Paint += PaintSidebarToggleIcon;
+        btnToggleSidebar.OverlayPaint += PaintSidebarToggleIcon;
         btnToggleSidebar.Click += delegate
         {
             UnitPage up = FindPage(typeof(UnitPage)) as UnitPage;
@@ -2871,9 +2978,9 @@ public partial class AppForm : Form
         topbar.Controls.Add(chipVersion);
     }
 
-    Button MakeTopButton(string text, int w)
+    Endfield.RoundButton MakeTopButton(string text, int w)
     {
-        var b = new Button();
+        var b = new Endfield.RoundButton();
         b.Text = text;
         b.Width = w;
         b.Height = 30;
@@ -2937,11 +3044,12 @@ public partial class AppForm : Form
 
         Label l2 = SettingLabel("圆角", 16, 52);
         settings.Controls.Add(l2);
-        var c3 = SettingChip("直角", 74, 48, delegate { Endfield.SetRound(false); ApplyTheme(); });
-        var c4 = SettingChip("圆角", 156, 48, delegate { Endfield.SetRound(true); ApplyTheme(); });
+        var c3 = SettingChip("直角", 74, 48, delegate { Endfield.SetRound(false); ThemePreference.Save(); ApplyTheme(); });
+        var c4 = SettingChip("圆角", 156, 48, delegate { Endfield.SetRound(true); ThemePreference.Save(); ApplyTheme(); });
         setSquare = c3; setRound = c4;
         settings.Controls.Add(c3); settings.Controls.Add(c4);
-        c3.SetOn(true);
+        c3.SetOn(Endfield.Radius <= 0);
+        c4.SetOn(Endfield.Radius > 0);
 
         Label l3 = SettingLabel("首页", 16, 92);
         settings.Controls.Add(l3);
@@ -3063,6 +3171,53 @@ public partial class AppForm : Form
         SetLang(en);
     }
 
+    /// <summary>PREVIEW3-01 截图/专项自测用：一次性切换配色、圆角、主页布局并完成全量应用。</summary>
+    public void Preview3ApplyThemeForTest(bool wuling, bool round, bool hardcore)
+    {
+        Endfield.SetPalette(wuling);
+        Endfield.SetRound(round);
+        HomeUiMode.SetLayout(hardcore ? HomeLayout.Hardcore : HomeLayout.Briefing);
+        if (home != null) home.SetLayout();
+        ApplyHomeChrome();
+        ApplyTheme();
+        LayoutChrome();
+        Invalidate(true);
+    }
+
+    public bool Preview3LegacyPanelVisibleForTest { get { return settings != null && settings.Visible; } }
+
+    /// <summary>PREVIEW3-01 持久化自测：标准版走旧设置面板真实点击；DPI 版正常路径为 WebView2 设置页，这里直接写盘并全量应用。</summary>
+    public void Preview3ApplyLegacyRound(bool round)
+    {
+#if DPI_CANDIDATE
+        Endfield.SetRound(round);
+        ThemePreference.Save();
+        ApplyTheme();
+#else
+        if (settings != null && !settings.Visible) OpenSettings();
+        if (settings != null && settings.Visible)
+        {
+            Endfield.ChipButton target = round ? setRound : setSquare;
+            if (target != null) target.PerformClick();
+        }
+        else { Endfield.SetRound(round); ThemePreference.Save(); ApplyTheme(); }
+#endif
+    }
+
+    public string Preview3ChromeStateForTest()
+    {
+        StringBuilder sb = new StringBuilder();
+        Button[] top = new Button[] { btnBack, btnVersions, btnGear, btnToggleSidebar, btnCN, btnEN, chipVersion };
+        foreach (Button b in top)
+            sb.Append(b == null ? "null" : (b.GetType().Name + (b.Region == null ? ":noRegion" : ":REGION!"))).Append(' ');
+        sb.Append("radius=").Append(Endfield.Radius);
+        sb.Append(" legacySquareOn=").Append(setSquare != null && setSquare.On);
+        sb.Append(" legacyRoundOn=").Append(setRound != null && setRound.On);
+        sb.Append(" panelVisible=").Append(settings != null && settings.Visible);
+        sb.Append(" chipOn=").Append((btnCN != null && btnCN.On) + "/" + (btnEN != null && btnEN.On));
+        return sb.ToString();
+    }
+
     public void SetPaletteForShot(bool wuling)
     {
         Endfield.SetPalette(wuling);
@@ -3076,6 +3231,10 @@ public partial class AppForm : Form
         Endfield.StyleButton(btnVersions, false);
         Endfield.StyleButton(btnGear, false);
         Endfield.StyleButton(btnToggleSidebar, false);
+        btnBack.Invalidate();
+        btnVersions.Invalidate();
+        btnGear.Invalidate();
+        btnToggleSidebar.Invalidate();
         chipVersion.Apply();
         btnCN.Apply();
         btnEN.Apply();
@@ -3109,9 +3268,22 @@ public partial class AppForm : Form
             Button b = c as Button;
             if (b != null)
             {
-                if (!(b is Endfield.ChipButton))
+                bool selfPainted = b is Endfield.ChipButton || b is Endfield.RoundButton;
+                if (selfPainted)
+                {
+                    // 自绘圆角按钮不用 Region 硬裁剪：若历史状态残留 Region 则清除后重绘。
+                    if (b.Region != null)
+                    {
+                        Region old = b.Region;
+                        try { b.Region = null; old.Dispose(); } catch { }
+                    }
+                    b.Invalidate();
+                }
+                else
+                {
                     Endfield.StyleButton(b, b.Tag != null && b.Tag.ToString() == "primary");
-                Endfield.RoundControl(b);
+                    Endfield.RoundControl(b);
+                }
             }
             if (c.HasChildren) RestyleButtons(c);
         }

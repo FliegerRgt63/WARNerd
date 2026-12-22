@@ -307,6 +307,120 @@ public class HomeLink : Control
     }
 }
 
+/// <summary>BRIEFING 右上角语言切换：透明自绘半透明暗磨砂按钮，随 Accent / Radius 全局同步；不使用实心强调色块。</summary>
+public class HomeLangButton : Control
+{
+    public bool On;
+    public event EventHandler Activate;
+    bool hot, down;
+
+    public HomeLangButton()
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable |
+                 ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
+        Cursor = Cursors.Hand;
+        TabStop = true;
+        AccessibleRole = AccessibleRole.PushButton;
+    }
+
+    public void SetOn(bool on) { if (On == on) return; On = on; Invalidate(); }
+    public void Apply() { Invalidate(); }
+
+    protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hot = false; down = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left) { Focus(); down = true; Invalidate(); }
+        base.OnMouseDown(e);
+    }
+    protected override void OnMouseUp(MouseEventArgs e) { if (down) { down = false; Invalidate(); } base.OnMouseUp(e); }
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (e.Button == MouseButtons.Left && Activate != null) Activate(this, EventArgs.Empty);
+    }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)
+        {
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            if (Activate != null) Activate(this, EventArgs.Empty);
+        }
+    }
+    protected override void OnEnter(EventArgs e) { Invalidate(); base.OnEnter(e); }
+    protected override void OnLeave(EventArgs e) { hot = false; down = false; Invalidate(); base.OnLeave(e); }
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        PaintLanguageButton(e.Graphics, ClientRectangle, Text, On, hot && Enabled, Focused && Enabled, Font, down && Enabled, !Enabled);
+    }
+
+    /// <summary>绘制语言按钮；控制自身透明底，仅叠加半透明磨砂与描边，完整透出主页背景。</summary>
+    public static void PaintLanguageButton(Graphics g, Rectangle bounds, string text, bool active, bool hot, bool focus, Font font, bool pressed = false, bool disabled = false)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        GraphicsState state = g.Save();
+        try
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            // 未激活：极轻半透明暗磨砂（alpha 48）；悬停：轻提亮磨砂（BgLayer2，alpha 68）+ 微透强调色边线 + 亮字。
+            // 激活：去掉实心色块，暗磨砂（alpha 76）+ 极淡 Accent 玻璃层（alpha 22/28）+ 强调色文字 + 1px 强调色闭合描边。
+            int baseAlpha = active ? 76 : (hot ? 68 : 48);
+            Color baseFill = active ? Endfield.BgBase : (hot ? Endfield.BgLayer2 : Endfield.BgBase);
+            Color border = active ? Color.FromArgb(hot ? 255 : 228, Endfield.Accent)
+                         : hot ? Color.FromArgb(150, Endfield.Accent)
+                         : Color.FromArgb(72, Endfield.Txt);
+            Color textColor = disabled ? Color.FromArgb(120, 124, 120)
+                            : active ? Endfield.Accent
+                            : hot ? Endfield.Txt
+                            : Color.FromArgb(222, 225, 219);
+            int glassAlpha = hot ? 28 : 22;
+            int fillAlpha = pressed ? Math.Min(255, baseAlpha + 18) : baseAlpha;
+            RectangleF r = new RectangleF(bounds.X + 0.5f, bounds.Y + 0.5f, bounds.Width - 1f, bounds.Height - 1f);
+            if (Endfield.Radius > 0)
+            {
+                float rad = Math.Min((float)Endfield.Radius, Math.Min(r.Width, r.Height) / 2f);
+                using (GraphicsPath path = Endfield.RoundPathF(r, rad))
+                {
+                    using (SolidBrush b = new SolidBrush(Color.FromArgb(fillAlpha, baseFill))) g.FillPath(b, path);
+                    if (active)
+                        using (SolidBrush glass = new SolidBrush(Color.FromArgb(glassAlpha, Endfield.Accent))) g.FillPath(glass, path);
+                    using (Pen p = new Pen(border, 1f)) { p.LineJoin = LineJoin.Round; g.DrawPath(p, path); }
+                    if (focus)
+                    {
+                        RectangleF fr = new RectangleF(bounds.X + 3f, bounds.Y + 3f, bounds.Width - 6f, bounds.Height - 6f);
+                        using (GraphicsPath fp = Endfield.RoundPathF(fr, Math.Max(1f, rad - 2.5f)))
+                        using (Pen pen = new Pen(Color.FromArgb(235, active ? Endfield.Txt : Endfield.Accent), 1f))
+                        { pen.DashStyle = DashStyle.Dot; g.DrawPath(pen, fp); }
+                    }
+                }
+            }
+            else
+            {
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(fillAlpha, baseFill))) g.FillRectangle(b, bounds);
+                if (active)
+                    using (SolidBrush glass = new SolidBrush(Color.FromArgb(glassAlpha, Endfield.Accent))) g.FillRectangle(glass, bounds);
+                g.SmoothingMode = SmoothingMode.None;
+                g.PixelOffsetMode = PixelOffsetMode.None;
+                using (Pen p = new Pen(border, 1f)) g.DrawRectangle(p, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+                if (focus)
+                    using (Pen pen = new Pen(Color.FromArgb(235, active ? Endfield.Txt : Endfield.Accent), 1f))
+                    { pen.DashStyle = DashStyle.Dot; g.DrawRectangle(pen, bounds.X + 3, bounds.Y + 3, bounds.Width - 7, bounds.Height - 7); }
+            }
+            if (!string.IsNullOrEmpty(text))
+                HomePage.ShadowText(g, text, font ?? Endfield.FSmall,
+                    new Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height), textColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        }
+        finally { g.Restore(state); }
+    }
+}
+
 public class HomePage : Page
 {
     const int BriefingInset = 48;
@@ -318,7 +432,7 @@ public class HomePage : Page
     readonly AppForm app;
     readonly Tile[] tiles = new Tile[4];
     readonly HomeChapterRow[] rows = new HomeChapterRow[4];
-    readonly Endfield.ChipButton btnHomeCN, btnHomeEN;
+    readonly HomeLangButton btnHomeCN, btnHomeEN;
     readonly HomeLink homeVersions, homeSettings, homeExit;
     int activeEntry;
     public static readonly string[] Titles = { "单位详情", "师团组卡", "版本改动", "其他" };
@@ -370,16 +484,16 @@ public class HomePage : Page
             Controls.Add(row);
         }
 
-        btnHomeCN = new Endfield.ChipButton();
+        btnHomeCN = new HomeLangButton();
         btnHomeCN.Text = "CN";
         btnHomeCN.Font = Endfield.FSmall;
-        btnHomeCN.Click += delegate { app.SetLanguagePublic(false); };
+        btnHomeCN.Activate += delegate { app.SetLanguagePublic(false); };
         Controls.Add(btnHomeCN);
 
-        btnHomeEN = new Endfield.ChipButton();
+        btnHomeEN = new HomeLangButton();
         btnHomeEN.Text = "EN";
         btnHomeEN.Font = Endfield.FSmall;
-        btnHomeEN.Click += delegate { app.SetLanguagePublic(true); };
+        btnHomeEN.Activate += delegate { app.SetLanguagePublic(true); };
         Controls.Add(btnHomeEN);
 
         homeVersions = new HomeLink();
@@ -765,14 +879,8 @@ public class HomePage : Page
         bool en = AppState.DetailEnglish;
         Rectangle cn = BriefingLanguageBounds(r.Width, false);
         Rectangle e = BriefingLanguageBounds(r.Width, true);
-        using (SolidBrush b = new SolidBrush(en ? Endfield.BgLayer1 : Endfield.Accent)) g.FillRectangle(b, cn);
-        using (SolidBrush b = new SolidBrush(en ? Endfield.Accent : Endfield.BgLayer1)) g.FillRectangle(b, e);
-        Endfield.StrokeRect(g, cn, en ? Endfield.Line1 : Endfield.Accent);
-        Endfield.StrokeRect(g, e, en ? Endfield.Accent : Endfield.Line1);
-        TextRenderer.DrawText(g, "CN", Endfield.FSmall, cn, en ? Endfield.Txt : Endfield.Ink,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-        TextRenderer.DrawText(g, "EN", Endfield.FSmall, e, en ? Endfield.Ink : Endfield.Txt,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        HomeLangButton.PaintLanguageButton(g, cn, "CN", !en, false, false, Endfield.FSmall);
+        HomeLangButton.PaintLanguageButton(g, e, "EN", en, false, false, Endfield.FSmall);
 
         Rectangle[] rr = ComputeBriefingRowRects(r.Size);
         Rectangle versions = BriefingLinkBounds(rr[3], false);

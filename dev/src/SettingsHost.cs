@@ -347,7 +347,7 @@ public partial class AppForm
             }
             else
             {
-                if(!Endfield.Wuling||!AppState.DetailEnglish||HomeUiMode.Layout!=HomeLayout.Hardcore)
+                if(!Endfield.Wuling||Endfield.Radius<=0||!AppState.DetailEnglish||HomeUiMode.Layout!=HomeLayout.Hardcore)
                     throw new Exception("Appearance not restored");
                 if(phase=="exit" && (Bounds!=screen.Bounds||FormBorderStyle!=FormBorderStyle.None))
                     throw new Exception("Fullscreen not restored");
@@ -364,7 +364,7 @@ public partial class AppForm
             WaitForSettings(()=>legacySettings || (preferences!=null && preferences.Ready),20000);
             if(legacySettings)throw new Exception("Fallback");
             if(phase=="enter")
-                RunSettingsScript("$('theme').children[1].click();$('layout').children[1].click();$('mode').children[1].click();$('save').click()");
+                RunSettingsScript("$('theme').children[1].click();$('corners').children[1].click();$('layout').children[1].click();$('mode').children[1].click();$('save').click()");
             else
                 RunSettingsScript("$('mode').children[0].click();$('size').value='1120x720';$('size').dispatchEvent(new Event('change'));$('save').click()");
             WaitForSettings(()=>displayTrial!=null,4000);
@@ -373,7 +373,7 @@ public partial class AppForm
             WaitForSettings(()=>displayTrial==null,4000);
             WaitForSettings(()=>RunSettingsScript("!edits().length && !trial")=="true",4000);
             var state=codec.Deserialize<WindowSnapshot>(File.ReadAllText(DisplayPath));
-            if(state.full!=(phase=="enter")||!state.english||!state.cyan||!state.remember)throw new Exception("Bad persisted state");
+            if(state.full!=(phase=="enter")||!state.english||!state.cyan||!state.round||!state.remember)throw new Exception("Bad persisted state");
             if(phase=="exit" && (state.width!=1120||state.height!=720))throw new Exception("Size not saved");
             btnBack.PerformClick();
             WaitForSettings(()=>preferences==null,3000);
@@ -500,6 +500,7 @@ public partial class AppForm
             SetHomeLayout(opt.layout==1?HomeLayout.Hardcore:HomeLayout.Briefing);
             ApplyTheme();
             SaveDisplay();
+            ThemePreference.Save();
             StopTrial();
             unsavedSettings=null;
             unsavedArt=null;

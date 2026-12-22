@@ -118,7 +118,10 @@ public class VersionPage : Page
             }
             Reload();
             SelectName(r.Name);
-            app.Toast(L("已导入 ", "Imported ") + r.Name + L("（", " (") + r.Units + L(" 单位）", " units)"));
+            string deckNote = !string.IsNullOrEmpty(r.DeckDataStatus) && r.DeckDataStatus.StartsWith("incomplete", StringComparison.OrdinalIgnoreCase)
+                ? L("；组卡数据不完整（", "; deck data incomplete (") + r.DeckDataStatus + "）"
+                : "";
+            app.Toast(L("已导入 ", "Imported ") + r.Name + L("（", " (") + r.Units + L(" 单位）", " units)") + deckNote);
         };
     }
 
@@ -380,6 +383,7 @@ public class VersionPage : Page
             f.Description = L("选择 WARNO 版本目录（包含 GameData、base 子目录或 base.zip）", "Select a WARNO version folder (GameData, base\\, or base.zip)");
             f.SelectedPath = SnapshotStore.ResolveModsRoot(Application.StartupPath);
             if (f.ShowDialog(this) != DialogResult.OK) return;
+            SnapshotStore.RememberModsRoot(f.SelectedPath);
             StartImport("dir", f.SelectedPath);
         }
     }
@@ -390,9 +394,12 @@ public class VersionPage : Page
         {
             f.Title = L("选择 ModData\\base.zip", "Select ModData\\base.zip");
             f.Filter = "base.zip|base.zip|ZIP|*.zip|" + L("所有文件", "All files") + "|*.*";
-            f.InitialDirectory = Path.Combine(SnapshotStore.ResolveModsRoot(Application.StartupPath), "ModData");
+            string modsRoot = SnapshotStore.ResolveModsRoot(Application.StartupPath);
+            string modData = Path.Combine(modsRoot, "ModData");
+            f.InitialDirectory = Directory.Exists(modData) ? modData : modsRoot;
             f.FileName = "base.zip";
             if (f.ShowDialog(this) != DialogResult.OK) return;
+            SnapshotStore.RememberModsRoot(Path.GetDirectoryName(f.FileName));
             StartImport("zip", f.FileName);
         }
     }

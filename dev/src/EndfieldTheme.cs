@@ -331,6 +331,19 @@ public static class Endfield {
         path.CloseFigure();
         return path;
     }
+    public static GraphicsPath RoundPathF(RectangleF r, float rad) {
+        var path = new GraphicsPath();
+        float d = rad * 2f;
+        if (d > r.Width) d = r.Width;
+        if (d > r.Height) d = r.Height;
+        if (d <= 0.01f) { path.AddRectangle(r); return path; }
+        path.AddArc(r.X, r.Y, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
     public static void StrokeRect(Graphics g, Rectangle r, Color c) {
         var rr = new Rectangle(r.X, r.Y, Math.Max(1, r.Width - 1), Math.Max(1, r.Height - 1));
         if (Radius <= 0) { using (var p = new Pen(c)) g.DrawRectangle(p, rr.X, rr.Y, rr.Width, rr.Height); return; }
@@ -487,18 +500,111 @@ public static class Endfield {
         }
     }
 
-    /// <summary>筛选 chip：未选中=线框，悬停=强调底+墨字（与单位行一致的反馈），选中=强调底+墨字</summary>
+    /// <summary>自绘按钮所在父表面的有效底色（供圆角外缘清边，避免脏像素）。</summary>
+    public static Color ParentSurfaceColor(Control c) {
+        Control p = c == null ? null : c.Parent;
+        while (p != null) {
+            Color bg = p.BackColor;
+            if (bg.A == 255) return bg;
+            p = p.Parent;
+        }
+        return BgBase;
+    }
+
+    /// <summary>抗锯齿闭合圆角底板：外缘先以父底色清边，1px 描边内缩 0.5px 保证完整落在控件内；Radius&lt;=0 时绘制锐利直角边框。</summary>
+    public static void PaintButtonSurface(Graphics g, Rectangle client, Color parentBg, Color fill, Color border, bool focused, Color focusColor) {
+        if (client.Width <= 0 || client.Height <= 0) return;
+        GraphicsState state = g.Save();
+        try {
+            g.Clear(parentBg);
+            if (Radius <= 0) {
+                g.SmoothingMode = SmoothingMode.None;
+                // 直角模式用整数像素对齐绘制锐利 1px 边框（Half/HighQuality 会把整数坐标整体偏移出控件）。
+                g.PixelOffsetMode = PixelOffsetMode.None;
+                using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, client);
+                using (Pen p = new Pen(border, 1f)) g.DrawRectangle(p, client.X, client.Y, client.Width - 1, client.Height - 1);
+                if (focused) {
+                    using (Pen fp = new Pen(focusColor, 1f)) { fp.DashStyle = DashStyle.Dot; g.DrawRectangle(fp, client.X + 3, client.Y + 3, client.Width - 7, client.Height - 7); }
+                }
+                return;
+            }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            RectangleF r = new RectangleF(client.X + 0.5f, client.Y + 0.5f, client.Width - 1f, client.Height - 1f);
+            float rad = Math.Min((float)Radius, Math.Min(r.Width, r.Height) / 2f);
+            using (GraphicsPath path = RoundPathF(r, rad)) {
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
+                using (Pen p = new Pen(border, 1f)) { p.LineJoin = LineJoin.Round; g.DrawPath(p, path); }
+                if (focused) {
+                    RectangleF fr = new RectangleF(client.X + 3f, client.Y + 3f, client.Width - 6f, client.Height - 6f);
+                    using (GraphicsPath fp = RoundPathF(fr, Math.Max(1f, rad - 3f)))
+                    using (Pen pen = new Pen(focusColor, 1f)) { pen.DashStyle = DashStyle.Dot; g.DrawPath(pen, fp); }
+                }
+            }
+        }
+        finally { g.Restore(state); }
+    }
+
+    public static void PaintButtonLabel(Graphics g, Rectangle client, string label, Font font, Color color) {
+        if (string.IsNullOrEmpty(label) || font == null) return;
+        Rectangle tr = new Rectangle(client.X + 4, client.Y, Math.Max(1, client.Width - 8), client.Height);
+        TextRenderer.DrawText(g, label, font, tr, color,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
+            TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+    }
+
+    /// <summary>顶栏原生按钮：GDI+ 自绘抗锯齿圆角/直角闭合边框，保留 normal / hover / pressed / disabled / focused 状态，不再使用 Region 硬裁剪。</summary>
+    public class RoundButton : Button {
+        public PaintEventHandler OverlayPaint;
+        bool hot, down;
+        public RoundButton() {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 1;
+            UseVisualStyleBackColor = false;
+            UseMnemonic = false;
+            MouseEnter += delegate { hot = true; Invalidate(); };
+            MouseLeave += delegate { hot = false; down = false; Invalidate(); };
+            MouseDown += delegate { down = true; Invalidate(); };
+            MouseUp += delegate { down = false; Invalidate(); };
+            EnabledChanged += delegate { Invalidate(); };
+            GotFocus += delegate { Invalidate(); };
+            LostFocus += delegate { Invalidate(); };
+        }
+        protected override void OnPaint(PaintEventArgs e) {
+            Graphics g = e.Graphics;
+            Color parentBg = ParentSurfaceColor(this);
+            bool armed = Enabled;
+            Color fill, border, text;
+            if (!armed) { fill = BgLayer1; border = Line1; text = Color.FromArgb(108, 112, 108); }
+            else if (down) { fill = BgLayer2; border = Accent; text = Txt; }
+            else if (hot) { fill = BgLayer2; border = Line2; text = Txt; }
+            else { fill = BgLayer1; border = Line2; text = Txt; }
+            PaintButtonSurface(g, ClientRectangle, parentBg, fill, border, Focused && armed, Accent);
+            PaintButtonLabel(g, ClientRectangle, Text, Font, text);
+            PaintEventHandler overlay = OverlayPaint;
+            if (overlay != null) overlay(this, e);
+        }
+    }
+
+    /// <summary>筛选 chip（含顶栏版本/CV/EN 与旧设置面板）：GDI+ 自绘圆角/直角边框；未选中=线框，悬停/按下/选中=强调底+墨字。</summary>
     public class ChipButton : Button {
         public bool On = false;
-        bool hot = false;
+        bool hot = false, down = false;
         public ChipButton() {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 1;
             UseVisualStyleBackColor = false;
             UseMnemonic = false;          // chip 文本承载国家/栏位等数据，含 & 也不能被当助记符吃掉
             Font = FSmall;
             MouseEnter += delegate { hot = true; Apply(); };
-            MouseLeave += delegate { hot = false; Apply(); };
+            MouseLeave += delegate { hot = false; down = false; Apply(); };
+            MouseDown += delegate { down = true; Invalidate(); };
+            MouseUp += delegate { down = false; Invalidate(); };
+            EnabledChanged += delegate { Invalidate(); };
+            GotFocus += delegate { Invalidate(); };
+            LostFocus += delegate { Invalidate(); };
             Apply();
         }
         public void SetOn(bool on) { On = on; Apply(); }
@@ -510,6 +616,19 @@ public static class Endfield {
             }
             FlatAppearance.MouseOverBackColor = Accent;
             FlatAppearance.MouseDownBackColor = AccentDeep;
+            Invalidate();
+        }
+        protected override void OnPaint(PaintEventArgs e) {
+            Graphics g = e.Graphics;
+            Color parentBg = ParentSurfaceColor(this);
+            bool armed = Enabled;
+            Color fill, border, text;
+            if (!armed) { fill = BgLayer1; border = Line1; text = Color.FromArgb(108, 112, 108); }
+            else if (down && (On || hot)) { fill = AccentDeep; border = AccentDeep; text = Ink; }
+            else if (On || hot) { fill = Accent; border = Accent; text = Ink; }
+            else { fill = BgLayer1; border = Line1; text = Txt; }
+            PaintButtonSurface(g, ClientRectangle, parentBg, fill, border, Focused && armed, On || hot ? Ink : Accent);
+            PaintButtonLabel(g, ClientRectangle, Text, Font, text);
         }
     }
 
