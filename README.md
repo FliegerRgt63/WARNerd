@@ -66,7 +66,7 @@
 
 ## 🛠️ 源码构建 / BUILDING FROM SOURCE
 
-本仓库仅托管项目源码与随仓开源资产；受版权与体积限制，游戏快照（`cache/`）、正式服兵牌（`unit-icons/`）及主页背景图（`background/`）不包含在 Git 仓库中。
+本仓库仅托管项目源码与随仓第三方开源字体及基础构建依赖；受版权与体积限制，游戏快照（`cache/`）、正式服兵牌（`unit-icons/`）及主页背景图（`background/`）不包含在 Git 仓库中。
 
 **构建环境**：Windows + .NET Framework 4.8 (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`) + Windows PowerShell 5.1。
 
@@ -92,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File .\dev\tools\dpi\build.ps1 -Mode standar
 ## 📄 许可协议与免责声明 / LICENSE & DISCLAIMER
 
 - **Copyright (c) 2026 FliegerRgt63. All Rights Reserved.**
-- 本项目采用 **源码可见 · 保留版权许可**（详见 [LICENSE](LICENSE)）：
+- 本项目采用 **源码可见 · 保留版权许可（Source-Available，非 OSI 开源协议）**（详见 [LICENSE](LICENSE)）：
   - **允许**：个人非商业免费下载使用、源码学习与安全审计、本地自用编译与社区分享官方链接；
   - **禁止（未经 `FliegerRgt63` 书面许可）**：任何商业化使用、换皮二次分发，以及通过人工或 AI/Agent 将本项目代码、卡组编解码、解析逻辑或数据管线接入任何第三方机器人（包括但不限于 QQ / Discord / 微信 Bot）或第三方托管/API 服务。
   - 有诚意的社区开发者如需合作或书面授权，欢迎发邮件至 `xaihichandaisuki@gmail.com` 或通过 Discord (`@fliegerrgt.63`) 联系。

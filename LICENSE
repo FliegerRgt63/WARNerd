@@ -6,6 +6,8 @@ documentation in this repository (collectively, the "Software") are made publicl
 viewable for transparency, personal use, and community review, subject to the
 following terms.
 
+Note: This is a Source-Available license, NOT an OSI-approved Open Source license.
+
 ================================================================================
 1. PERMITTED USES (个人非商业使用许可)
 ================================================================================
@@ -80,10 +82,10 @@ WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-中文摘要（仅供参考，法律条款以英文正文为准）：
+中文摘要（仅供参考，法律条款以英文正文为准；本协议为源码可见协议，非 OSI 开源协议）：
 1. 允许：个人免费下载、运行、本地学习/审计源码与自行编译、反馈问题及分享官方链接。
 2. 禁止（未经 FliegerRgt63 书面许可）：任何商用或付费打包；换皮/改名二次分发或公开托管
    衍生版；通过人工或任何 AI/Agent 工具将本项目代码、卡组编解码、解析逻辑或数据管线接入
    任何第三方机器人（QQ/Discord/微信等 Bot）、第三方网站或公开 API 服务。
-3. 合作授权请联系 FliegerRgt63（xaihichandaisuki@gmail.com）。
+3. 合作授权请联系 FliegerRgt63（xaihichandaisuki@gmail.com / Discord: @fliegerrgt.63）。
 --------------------------------------------------------------------------------
