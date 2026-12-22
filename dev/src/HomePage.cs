@@ -513,16 +513,27 @@ public class HomePage : Page
 
     void LayoutEntries()
     {
+        bool brief = HomeUiMode.Layout == HomeLayout.Briefing;
         Rectangle[] cards = ComputeTileRects(ClientSize, HomeDpi);
         for (int i = 0; i < 4; i++) tiles[i].Bounds = cards[i];
         Rectangle[] rr = ComputeBriefingRowRects(ClientSize, HomeDpi);
         for (int i = 0; i < 4; i++) rows[i].Bounds = rr[i];
-        btnHomeCN.Bounds = BriefingLanguageBounds(ClientSize.Width, false, HomeDpi);
-        btnHomeEN.Bounds = BriefingLanguageBounds(ClientSize.Width, true, HomeDpi);
-        homeVersions.Bounds = BriefingLinkBounds(rr[3], false, HomeDpi);
-        homeSettings.Bounds = BriefingLinkBounds(rr[3], true, HomeDpi);
-        homeExit.Bounds = HomeUiMode.Layout == HomeLayout.Briefing
-            ? BriefingExitBounds(rr[3], HomeDpi) : HardcoreExitBounds(ClientSize, HomeDpi);
+        if (brief)
+        {
+            btnHomeCN.Bounds = BriefingLanguageBounds(ClientSize.Width, false, HomeDpi);
+            btnHomeEN.Bounds = BriefingLanguageBounds(ClientSize.Width, true, HomeDpi);
+            homeVersions.Bounds = BriefingLinkBounds(rr[3], false, HomeDpi);
+            homeSettings.Bounds = BriefingLinkBounds(rr[3], true, HomeDpi);
+        }
+        else
+        {
+            // Hidden briefing links must not retain stale bounds above hardcore content (hit testing).
+            btnHomeCN.Bounds = Rectangle.Empty;
+            btnHomeEN.Bounds = Rectangle.Empty;
+            homeVersions.Bounds = Rectangle.Empty;
+            homeSettings.Bounds = Rectangle.Empty;
+        }
+        homeExit.Bounds = brief ? BriefingExitBounds(rr[3], HomeDpi) : HardcoreExitBounds(ClientSize, HomeDpi);
     }
 
     public static Rectangle[] ComputeTileRects(Size size, int dpi = 96)
