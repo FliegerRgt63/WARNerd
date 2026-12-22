@@ -101,7 +101,7 @@
   .sticky-side { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; font-weight: 700; }
   .sticky-side.a { justify-content: flex-end; color: #9ecbff; }
   .sticky-side.b { justify-content: flex-start; color: #ffc199; }
-  .sticky-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sticky-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
   .sticky-meta { font-family: var(--font-mono); font-size: 11px; color: var(--txt2); font-weight: 400; white-space: nowrap; }
   .sticky-vs-pill { font-family: var(--font-disp); font-weight: 700; font-size: 12px; letter-spacing: 0.06em; color: var(--ink); background: var(--accent); padding: 1px 6px; }
   .sticky-top-btn {
@@ -273,6 +273,7 @@
   }
   .picker-trigger:hover, .picker-trigger.open { border-color: var(--accent); }
   .picker-trigger:disabled { opacity: 0.6; cursor: not-allowed; }
+  .picker-trigger-main { display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 1; }
   .picker-trigger-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .picker-pop {
     display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px);
@@ -296,7 +297,7 @@
   .picker-item.pact { border-left-color: var(--pact); }
   .picker-item:hover { background: rgba(var(--accent-rgb), 0.1); }
   .picker-item.selected { background: rgba(var(--accent-rgb), 0.16); }
-  .picker-item-name { font-size: 12px; font-weight: 700; color: var(--txt); }
+  .picker-item-name { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--txt); }
   .picker-item-meta { font-size: 11px; color: var(--txt2); }
   .picker-item-cp { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent); }
   .picker-foot {
@@ -306,6 +307,8 @@
 
   .side-title-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   .side-name { font-family: var(--font-disp); font-size: 22px; font-weight: 700; letter-spacing: -0.015em; color: var(--txt); line-height: 1.08; }
+  .role-icon { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; display: inline-block; vertical-align: middle; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85)); }
+  .role-icon.sm { width: 15px; height: 15px; }
   .id-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; height: 22px; font-size: 11.5px; font-weight: 700; border: 1px solid var(--line2); background: rgba(16, 17, 16, 0.82); color: var(--txt); white-space: nowrap; }
   .id-pill.co-nato { color: var(--nato); border-color: rgba(88, 166, 255, 0.6); background: rgba(88, 166, 255, 0.11); }
   .id-pill.co-pact { color: var(--pact); border-color: rgba(255, 107, 97, 0.6); background: rgba(255, 107, 97, 0.11); }
@@ -556,6 +559,58 @@
     .hover-readout { text-align: left; }
     .sticky-meta { display: none; }
   }
+
+  /* Global Rounded Corner Theme (synced with settings.html via msg.round) */
+  body.theme-round .compare-toolbar,
+  body.theme-round .side-card,
+  body.theme-round .side-bg-wrap,
+  body.theme-round .card,
+  body.theme-round .vcol-box,
+  body.theme-round .duel-chart-box,
+  body.theme-round .duel-svg-wrap,
+  body.theme-round .ring-box,
+  body.theme-round .m-tile,
+  body.theme-round .wpn-col-head,
+  body.theme-round .wpn-row,
+  body.theme-round .cmp-legend-strip,
+  body.theme-round .status-banner,
+  body.theme-round .identical-banner,
+  body.theme-round .filter-popover,
+  body.theme-round .picker-pop,
+  body.theme-round .toast,
+  body.theme-round .vs-badge,
+  body.theme-round .vs-swap-mini,
+  body.theme-round .btn-mini,
+  body.theme-round .tb-btn,
+  body.theme-round .sticky-top-btn,
+  body.theme-round .ver-select,
+  body.theme-round .picker-trigger,
+  body.theme-round .picker-search,
+  body.theme-round .filter-chk { border-radius: 6px; }
+  body.theme-round .side-kpis { border-radius: 0 0 6px 6px; }
+  body.theme-round .filter-pop-head,
+  body.theme-round .picker-search-box { border-radius: 5px 5px 0 0; }
+  body.theme-round .picker-foot { border-radius: 0 0 5px 5px; }
+  body.theme-round .seg-btn:first-child,
+  body.theme-round .vet-btn:first-child,
+  body.theme-round .ring-tab:first-child { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+  body.theme-round .seg-btn:last-child,
+  body.theme-round .vet-btn:last-child,
+  body.theme-round .ring-tab:last-child { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+  body.theme-round .side-tag,
+  body.theme-round .ver-mini-badge,
+  body.theme-round .tb-badge,
+  body.theme-round .sticky-vs-pill,
+  body.theme-round .id-pill,
+  body.theme-round .meta-pill,
+  body.theme-round .trait-chip,
+  body.theme-round .rng-badge,
+  body.theme-round .diff-tag,
+  body.theme-round .verdict-pill,
+  body.theme-round .m-delta,
+  body.theme-round .mt-side,
+  body.theme-round .mt-track,
+  body.theme-round .dbar-track { border-radius: 4px; }
 </style>
 </head>
 <body>
@@ -727,6 +782,7 @@
   const state = {
     lang: 'zh',
     theme: 'yellow',
+    round: false,
     versions: [],
     versionTimes: {}, // optional { [verId]: epochSeconds/ms } from host setInit
     catalogA: [],
@@ -821,6 +877,26 @@
   const postToHost = (msg) => { if (hasWebViewHost()) window.chrome.webview.postMessage(msg); };
   const L = (zh, en) => state.lang === 'en' ? en : zh;
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function renderRoleIcons(u, sizeCls = '') {
+    if (!u) return '';
+    const cls = sizeCls ? ' ' + sizeCls : '';
+    let html = '';
+    if (u.isCmd === true) {
+      const lbl = L('指挥单位', 'Command Unit');
+      html += `<img class="role-icon${cls}" src="https://warnerd-assets.local/role-icons/cmd.png" alt="${esc(lbl)}" title="${esc(lbl)}" onerror="this.style.display='none'">`;
+    }
+    const tier = Number(u.recoTier);
+    if (tier === 1 || tier === 2 || tier === 3) {
+      const names = {
+        1: L('侦查 I (良好)', 'Recon I (Good)'),
+        2: L('侦查 II (极佳)', 'Recon II (Very Good)'),
+        3: L('侦查 III (非凡)', 'Recon III (Exceptional)'),
+      };
+      const lbl = names[tier];
+      html += `<img class="role-icon${cls}" src="https://warnerd-assets.local/role-icons/reco${tier}.png" alt="${esc(lbl)}" title="${esc(lbl)}" onerror="this.style.display='none'">`;
+    }
+    return html;
+  }
   const isAirPlatform = (u) => u && (u.factory === 'Planes' || u.factory === 'Helis' || u.armorFamily === 'avion' || u.armorFamily === 'helico');
 
   const getXpPack = (u) => {
@@ -1229,7 +1305,7 @@
       return `
         <div class="picker-item ${(x.co || '').toLowerCase()} ${x.id === selectedId ? 'selected' : ''}" data-pick-side="${side}" data-pick-id="${esc(x.id)}">
           <div>
-            <div class="picker-item-name">${esc(x.name)}</div>
+            <div class="picker-item-name">${renderRoleIcons(x, 'sm')}<span>${esc(x.name)}</span></div>
             <div class="picker-item-meta">${esc(L(xc.zh, xc.en))} · ${esc(L(xf.zh, xf.en))} · ${esc(x.id)}</div>
           </div>
           <span class="picker-item-cp">${x.price ?? '—'}</span>
@@ -1254,7 +1330,7 @@
     const pickerHtml = `
       <div class="picker-wrap">
         <button class="picker-trigger ${state.openPicker === side ? 'open' : ''}" data-open-picker="${side}" ${unitDisabled} type="button">
-          <span class="picker-trigger-txt">${esc(u ? u.name : L('选择单位…', 'Select unit…'))}</span>
+          <span class="picker-trigger-main">${renderRoleIcons(u, 'sm')}<span class="picker-trigger-txt">${esc(u ? u.name : L('选择单位…', 'Select unit…'))}</span></span>
           <span style="color:var(--txt2);">▾</span>
         </button>
         <div class="picker-pop ${state.openPicker === side ? 'open' : ''}" data-picker-pop="${side}">
@@ -1335,7 +1411,7 @@
       ? kpiDef('ECM', u.ecm ?? 0, otherU ? (otherU.ecm ?? 0) : null, true, '%')
       : (u.supply != null || otherU?.supply != null)
         ? kpiDef(L('补给', 'SUPPLY'), u.supply, otherU?.supply ?? null, true)
-        : kpiDef(L('最佳穿深', 'BEST AP'), maxAp(u), maxAp(otherU), true);
+        : kpiDef(L('极限穿深', 'MAX PEN'), maxAp(u), maxAp(otherU), true);
     const fourthKpi = (u.factory === 'Planes' || otherU?.factory === 'Planes')
       ? kpiDef(L('飞行速度', 'SPEED'), u.planeSpeed ?? u.speed, otherU ? (otherU.planeSpeed ?? otherU.speed) : null, true)
       : (u.armorFamily === 'blindage' || otherU?.armorFamily === 'blindage')
@@ -1361,6 +1437,7 @@
             ${pickerHtml}
           </div>
           <div class="side-title-row">
+            ${renderRoleIcons(u)}
             <h2 class="side-name">${esc(u.name)}</h2>
             ${badges.join('')}
           </div>
@@ -1827,11 +1904,11 @@
       <div class="sticky-vs-inner">
         <div class="sticky-side a">
           <span class="sticky-meta">${esc(state.verA)} · ${state.vetA}★</span>
-          <span class="sticky-name"><span class="ver-mini-badge ${roles.roleA}" style="margin-right:5px;">${esc(roles.badgeA)}</span>${esc(uA.name)}</span>
+          <span class="sticky-name"><span class="ver-mini-badge ${roles.roleA}" style="margin-right:2px;">${esc(roles.badgeA)}</span>${renderRoleIcons(uA, 'sm')}<span>${esc(uA.name)}</span></span>
         </div>
         <span class="sticky-vs-pill">VS</span>
         <div class="sticky-side b">
-          <span class="sticky-name"><span class="ver-mini-badge ${roles.roleB}" style="margin-right:5px;">${esc(roles.badgeB)}</span>${esc(uB.name)}</span>
+          <span class="sticky-name"><span class="ver-mini-badge ${roles.roleB}" style="margin-right:2px;">${esc(roles.badgeB)}</span>${renderRoleIcons(uB, 'sm')}<span>${esc(uB.name)}</span></span>
           <span class="sticky-meta">${esc(state.verB)} · ${state.vetB}★</span>
         </div>
         <button class="sticky-top-btn" id="btnScrollTop" type="button">↑ ${L('回顶部', 'Top')}</button>
@@ -1841,6 +1918,7 @@
 
   function render() {
     document.body.classList.toggle('theme-wuling', state.theme === 'cyan');
+    document.body.classList.toggle('theme-round', !!state.round);
     const uA = state.unitA, uB = state.unitB;
     const bothValid = !!(uA && uB);
 
@@ -2010,6 +2088,7 @@
       if (msg.verB) state.verB = msg.verB;
       if (msg.theme) state.theme = msg.theme === 'cyan' ? 'cyan' : 'yellow';
       if (msg.lang) state.lang = msg.lang === 'en' ? 'en' : 'zh';
+      if (typeof msg.round === 'boolean') state.round = msg.round;
       if (typeof msg.vetSync === 'boolean') state.vetSync = msg.vetSync;
       render();
     },
@@ -2030,6 +2109,7 @@
       if (msg.verB != null) state.verB = msg.verB;
       if (msg.theme) state.theme = msg.theme === 'cyan' ? 'cyan' : 'yellow';
       if (msg.lang) state.lang = msg.lang === 'en' ? 'en' : 'zh';
+      if (typeof msg.round === 'boolean') state.round = msg.round;
       const samePair = msg.preserveSelection &&
         state.unitA?.id === msg.unitA?.id && state.unitB?.id === msg.unitB?.id && prevMode === state.mode;
       state.unitA = msg.unitA || null;
@@ -2049,7 +2129,8 @@
       render();
       emitState();
     },
-    setTheme(theme) { state.theme = theme === 'cyan' ? 'cyan' : 'yellow'; render(); },
+    setTheme(theme, round) { state.theme = theme === 'cyan' ? 'cyan' : 'yellow'; if (typeof round === 'boolean') state.round = round; render(); },
+    setRound(round) { if (typeof round === 'boolean') { state.round = round; document.body.classList.toggle('theme-round', round); } },
     setLang(lang) { state.lang = lang === 'en' ? 'en' : 'zh'; render(); },
     closeTransient() { closePopovers(); },
     clear(status) { state.unitA = null; state.unitB = null; state.status = status || ''; closePopovers(); render(); },
@@ -2059,7 +2140,7 @@
         idA: state.unitA?.id || null, idB: state.unitB?.id || null,
         vetA: state.vetA, vetB: state.vetB, vetSync: state.vetSync,
         wIdxA: state.wIdxA, wIdxB: state.wIdxB, diffOnly: state.diffOnly,
-        theme: state.theme, lang: state.lang, openPicker: state.openPicker,
+        theme: state.theme, round: !!state.round, lang: state.lang, openPicker: state.openPicker,
       };
     }
   };
@@ -2068,11 +2149,16 @@
   if (hasWebViewHost()) {
     window.chrome.webview.addEventListener('message', (ev) => {
       const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
-      if (!msg || !msg.type) return;
+      if (!msg || typeof msg !== 'object') return;
+      if (typeof msg.round === 'boolean') {
+        state.round = msg.round;
+        document.body.classList.toggle('theme-round', msg.round);
+      }
+      if (!msg.type) return;
       if (msg.type === 'setInit') api.setInit(msg);
       else if (msg.type === 'setCatalog') api.setCatalog(msg);
       else if (msg.type === 'setComparison') api.setComparison(msg);
-      else if (msg.type === 'setTheme') api.setTheme(msg.theme);
+      else if (msg.type === 'setTheme') api.setTheme(msg.theme, msg.round);
       else if (msg.type === 'setLang') api.setLang(msg.lang);
       else if (msg.type === 'closeTransient') api.closeTransient();
       else if (msg.type === 'clear') api.clear(msg.status);

@@ -1408,6 +1408,74 @@ body.theme-wuling .patch-command-bar { background: linear-gradient(180deg,#14202
   .vp-date { display:none; }
 }
 .exp-item:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Global Rounded Corner Theme (synced with settings.html via msg.round) */
+body.theme-round button,
+body.theme-round .ver-picker-btn,
+body.theme-round .btn-swap,
+body.theme-round .btn-generate,
+body.theme-round .btn-export,
+body.theme-round .ver-select-wrap,
+body.theme-round .search-box input,
+body.theme-round .vtab,
+body.theme-round .div-nav,
+body.theme-round .div-nav-item,
+body.theme-round .vp-opt,
+body.theme-round .exp-item,
+body.theme-round .sc-preset-btn,
+body.theme-round .notice-action,
+body.theme-round .dlc-opt,
+body.theme-round .chg-row,
+body.theme-round .tldr-item,
+body.theme-round .kpi-card,
+body.theme-round .balance-box,
+body.theme-round .div-card,
+body.theme-round .u-card,
+body.theme-round .cost-box,
+body.theme-round .tldr-card,
+body.theme-round .state-card,
+body.theme-round .sc-step,
+body.theme-round .sc-single-stage,
+body.theme-round .country-strip,
+body.theme-round .virt-status-bar,
+body.theme-round .load-more-bar,
+body.theme-round .empty-state,
+body.theme-round .inline-notice,
+body.theme-round .vp-menu,
+body.theme-round .export-menu,
+body.theme-round .exp-header,
+body.theme-round .dlc-panel,
+body.theme-round .toast { border-radius: 6px; }
+body.theme-round .tldr-card { overflow: hidden; }
+body.theme-round .div-head { border-radius: 5px; }
+body.theme-round .div-card.open .div-head { border-radius: 5px 5px 0 0; }
+body.theme-round .div-body { border-radius: 0 0 5px 5px; }
+body.theme-round .seg-group,
+body.theme-round .scope-seg { border-radius: 6px; overflow: hidden; }
+body.theme-round .seg-group button,
+body.theme-round .scope-seg button { border-radius: 0; }
+body.theme-round .search-clear,
+body.theme-round .status-badge,
+body.theme-round .synth-pill,
+body.theme-round .fpill,
+body.theme-round .country-active-pill,
+body.theme-round .c-chip,
+body.theme-round .badge,
+body.theme-round .u-detail-btn,
+body.theme-round .vtab-cnt,
+body.theme-round .vp-role-tag,
+body.theme-round .vp-opt-badge,
+body.theme-round .exp-tag,
+body.theme-round .rc-stale-tag,
+body.theme-round .cost-cat,
+body.theme-round .ap-box,
+body.theme-round .wpn-code,
+body.theme-round .delta-pill,
+body.theme-round .rule-tag,
+body.theme-round .tele-chip,
+body.theme-round .balance-track,
+body.theme-round .mini-bar,
+body.theme-round .swap-tip { border-radius: 4px; }
 </style>
 </head>
 <body>
@@ -2078,6 +2146,7 @@ const exportDocument = null;
     idx: null,
     lang: 'zh',
     theme: 'valley',
+    round: false,
     view: 'div',
     coal: 'all',
     pol: 'all',
@@ -3971,6 +4040,10 @@ const exportDocument = null;
   } else if (window.chrome && window.chrome.webview) {
     window.chrome.webview.addEventListener('message', e => {
       const d = e.data || {};
+      if (typeof d.round === 'boolean') {
+        state.round = d.round;
+        document.body.classList.toggle('theme-round', d.round);
+      }
       if (d.type === 'appearance') {
         const langChanged = state.lang !== d.lang;
         state.lang = d.lang;
@@ -4034,12 +4107,12 @@ const exportDocument = null;
   }
   if (state.versions.length === 0) { renderHeaderState(); renderStudioState(); }
   window.__R10__ = {
-    getState: () => ({ oldVer: state.oldVer, newVer: state.newVer, loadedOld: state.loadedOld, loadedNew: state.loadedNew, phase: state.phase, lang: state.lang, theme: state.theme, stale: !!state.loadedKey && (state.oldVer !== state.loadedOld || state.newVer !== state.loadedNew), scope: state.scope }),
+    getState: () => ({ oldVer: state.oldVer, newVer: state.newVer, loadedOld: state.loadedOld, loadedNew: state.loadedNew, phase: state.phase, lang: state.lang, theme: state.theme, round: !!state.round, stale: !!state.loadedKey && (state.oldVer !== state.loadedOld || state.newVer !== state.loadedNew), scope: state.scope }),
     setDraft: (o, n) => { state.oldVer = o || ''; state.newVer = n || ''; state.phase = (!o || !n) ? 'empty' : (o === n ? 'same' : (state.loadedKey ? 'ready' : 'ready')); renderHeaderState(); renderStudioState(); },
     setSame: () => { state.oldVer = state.newVer = (state.versions[state.versions.length - 1] || {}).id || ''; state.phase = 'same'; renderHeaderState(); renderStudioState(); },
     setLoading: () => { state.phase = 'loading'; state.stageZh = '正在解析快照并生成改动…'; state.stageEn = 'Reading snapshots and computing the diff…'; renderHeaderState(); renderStudioState(); },
     openExport: () => { state.phase = 'ready'; renderHeaderState(); $exportWrap.classList.add('open'); },
-    setLangTheme: (lang, cyan) => { state.lang = lang; state.theme = cyan ? 'wuling' : 'valley'; document.body.classList.toggle('theme-wuling', !!cyan); syncStaticLabels(); if (state.ds) render(); else renderHeaderState(); },
+    setLangTheme: (lang, cyan, round) => { state.lang = lang; state.theme = cyan ? 'wuling' : 'valley'; document.body.classList.toggle('theme-wuling', !!cyan); if (typeof round === 'boolean') { state.round = round; document.body.classList.toggle('theme-round', round); } syncStaticLabels(); if (state.ds) render(); else renderHeaderState(); },
     accept: (doc) => acceptDocument(doc)
   };
 })();
