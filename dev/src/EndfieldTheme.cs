@@ -547,10 +547,14 @@ public static class Endfield {
 
     public static void PaintButtonLabel(Graphics g, Rectangle client, string label, Font font, Color color) {
         if (string.IsNullOrEmpty(label) || font == null) return;
-        Rectangle tr = new Rectangle(client.X + 4, client.Y, Math.Max(1, client.Width - 8), client.Height);
-        TextRenderer.DrawText(g, label, font, tr, color,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
-            TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        // 窄按钮（如 30px 齿轮 ⚙）与短标签（CN/EN）使用完整客户区且不加 GDI 内边距、不做省略号截断，避免单字符被误判溢出成「⚙...」。
+        bool compact = label.Length <= 2 || client.Width <= client.Height + 6;
+        Rectangle tr = compact ? client : new Rectangle(client.X + 4, client.Y, Math.Max(1, client.Width - 8), client.Height);
+        TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
+            TextFormatFlags.SingleLine;
+        if (compact) flags |= TextFormatFlags.NoPadding;
+        else flags |= TextFormatFlags.EndEllipsis;
+        TextRenderer.DrawText(g, label, font, tr, color, flags);
     }
 
     /// <summary>顶栏原生按钮：GDI+ 自绘抗锯齿圆角/直角闭合边框，保留 normal / hover / pressed / disabled / focused 状态，不再使用 Region 硬裁剪。</summary>
