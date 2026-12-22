@@ -450,7 +450,12 @@
     display: flex; flex-direction: column; gap: 1px; min-height: 36px; justify-content: center;
   }
   .wcard-tr { font-family: var(--font-mono); font-size: 10px; color: #7ec8e3; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wcard-name { font-family: var(--font-disp); font-size: 11.5px; font-weight: 700; color: var(--txt); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wcard-name { display: flex; align-items: center; gap: 4px; font-family: var(--font-disp); font-size: 11.5px; font-weight: 700; color: var(--txt); line-height: 1.25; min-width: 0; }
+  .wcard-name-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .role-icon { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; display: inline-block; vertical-align: middle; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85)); }
+  .role-icon.sm { width: 15px; height: 15px; }
+  .role-icon.xs { width: 13px; height: 13px; }
+  .peek-unit-title { display: flex; align-items: center; gap: 6px; font-family: var(--font-disp); font-size: 20px; font-weight: 700; }
 
   /* =========================================================
      ANALYTICS & OPENER SKETCHPAD (P1-2 & P2-1 UPGRADED)
@@ -560,6 +565,56 @@
     .wlane, .wlane.compact { grid-template-columns: 1fr; }
     .wlane-head { border-right: none; border-bottom: 1px solid var(--line1); }
   }
+
+  /* Global Rounded Corner Theme (synced with settings.html via msg.round) */
+  body.theme-round .btn,
+  body.theme-round .deck-title-inp,
+  body.theme-round .pool-search,
+  body.theme-round .pool-select,
+  body.theme-round .budget-inp,
+  body.theme-round .textarea,
+  body.theme-round .hitem,
+  body.theme-round .cat-cell,
+  body.theme-round .rgroup,
+  body.theme-round .drow,
+  body.theme-round .pcard,
+  body.theme-round .wlane,
+  body.theme-round .wcard,
+  body.theme-round .acard,
+  body.theme-round .diag-item,
+  body.theme-round .opener-row,
+  body.theme-round .empty-box,
+  body.theme-round .modal,
+  body.theme-round .poster-preview-box,
+  body.theme-round .dropzone,
+  body.theme-round .tr-opt,
+  body.theme-round .div-opt,
+  body.theme-round .toast { border-radius: 6px; }
+  body.theme-round .wlane,
+  body.theme-round .modal { overflow: hidden; }
+  body.theme-round .rgroup-head { border-radius: 5px 5px 0 0; }
+  body.theme-round .rgroup.empty-collapsed .rgroup-head { border-radius: 5px; }
+  body.theme-round .drawer { border-radius: 6px 0 0 6px; }
+  body.theme-round .seg .btn { border-radius: 0; }
+  body.theme-round .seg .btn:first-child { border-radius: 6px 0 0 6px; }
+  body.theme-round .seg .btn:last-child { border-radius: 0 6px 6px 0; }
+  body.theme-round .seg .btn:only-child { border-radius: 6px; }
+  body.theme-round .pill,
+  body.theme-round .sbox,
+  body.theme-round .drow-qty,
+  body.theme-round .tr-pill,
+  body.theme-round .vbtn,
+  body.theme-round .trait-chip,
+  body.theme-round .info-ico,
+  body.theme-round .tstat,
+  body.theme-round .pack-badge,
+  body.theme-round .wvet,
+  body.theme-round .wprice,
+  body.theme-round .wqty,
+  body.theme-round .wtag,
+  body.theme-round .ap-seg-track,
+  body.theme-round .bl-track,
+  body.theme-round .hitem-ribbon { border-radius: 4px; }
 </style>
 </head>
 <body>
@@ -624,6 +679,7 @@
   const state = {
     lang: 'zh',
     theme: 'yellow',
+    round: false,
     version: '',
     sourceLabel: '',
     errorBanner: '',
@@ -679,6 +735,26 @@
 
   const L = (zh, en) => state.lang === 'en' ? en : zh;
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function renderRoleIcons(u, sizeCls = '') {
+    if (!u) return '';
+    const cls = sizeCls ? ' ' + sizeCls : '';
+    let html = '';
+    if (u.isCmd === true) {
+      const lbl = L('指挥单位', 'Command Unit');
+      html += `<img class="role-icon${cls}" src="https://warnerd-assets.local/role-icons/cmd.png" alt="${esc(lbl)}" title="${esc(lbl)}" onerror="this.style.display='none'">`;
+    }
+    const tier = Number(u.recoTier);
+    if (tier === 1 || tier === 2 || tier === 3) {
+      const names = {
+        1: L('侦查 I (良好)', 'Recon I (Good)'),
+        2: L('侦查 II (极佳)', 'Recon II (Very Good)'),
+        3: L('侦查 III (非凡)', 'Recon III (Exceptional)'),
+      };
+      const lbl = names[tier];
+      html += `<img class="role-icon${cls}" src="https://warnerd-assets.local/role-icons/reco${tier}.png" alt="${esc(lbl)}" title="${esc(lbl)}" onerror="this.style.display='none'">`;
+    }
+    return html;
+  }
 
   function postHost(msg) {
     if (IN_HOST) {
@@ -1641,7 +1717,7 @@
       const eachCP = u.price + trObj.price, totalCP = eachCP * qty;
       openModal(`
         <div class="modal-head">
-          <span class="modal-title">${existing ? L('调整配装 · ', 'Configure Loadout · ') : L('加入卡组 · ', 'Add to Deck · ')}${esc(u.name)}</span>
+          <span class="modal-title" style="display:inline-flex;align-items:center;gap:6px;">${existing ? L('调整配装 · ', 'Configure Loadout · ') : L('加入卡组 · ', 'Add to Deck · ')}${renderRoleIcons(u, 'sm')}<span>${esc(u.name)}</span></span>
           <button class="btn sm" id="mClose" type="button">✕</button>
         </div>
         <div class="modal-body">
@@ -1995,7 +2071,7 @@
       <div class="modal-body">
         ${u.cardImgUrl ? `<div style="height:140px;background:url('${esc(u.cardImgUrl)}') center/cover no-repeat;border:1px solid var(--line2);"></div>` : ''}
         <div>
-          <div style="font-family:var(--font-disp);font-size:20px;font-weight:700;">${esc(u.name)}</div>
+          <div class="peek-unit-title">${renderRoleIcons(u)}<span>${esc(u.name)}</span></div>
           <div style="font-family:var(--font-mono);font-size:11px;color:var(--txt2);margin-top:2px;">ID: Unit_${esc(u.id)}</div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
@@ -2105,7 +2181,7 @@
             </div>
             <div class="wcard-foot">
               ${card.transportName ? `<div class="wcard-tr">${esc(card.transportName)}</div>` : ''}
-              <div class="wcard-name">${esc(card.unitName)}</div>
+              <div class="wcard-name">${renderRoleIcons(u, 'xs')}<span class="wcard-name-txt">${esc(card.unitName)}</span></div>
             </div>
           </div>`;
       }).join('');
@@ -2400,6 +2476,7 @@
             <div class="pcard-name-col">
               <div class="pcard-title-row">
                 <span style="width:6px;height:6px;background:${cat.color};flex-shrink:0;"></span>
+                ${renderRoleIcons(u, 'sm')}
                 <span class="pcard-name" data-peek="${esc(u.id)}" title="${esc(u.name)}">${esc(u.name)}</span>
                 <button class="info-ico" data-peek="${esc(u.id)}" title="${L('单位战术快览', 'Tactical Quick-Peek')}" type="button">i</button>
               </div>
@@ -2468,6 +2545,7 @@
       const listHtml = expanded ? `
         <div class="rgroup-list">
           ${b.cards.length ? b.cards.map(card => {
+            const u = getUnitObj(card.unitId);
             const rule = getRule(state.divId, c.key, card.unitId);
             const hasMultiTr = rule && (((rule.tr || []).length + (rule.wot ? 1 : 0)) > 1);
             const mpKnown = rule && rule.mpKnown !== false && rule.mp > 0;
@@ -2477,6 +2555,7 @@
                 <div class="drow-top">
                   <div class="drow-name-wrap">
                     <span class="drow-qty">×${card.qty}</span>
+                    ${renderRoleIcons(u, 'sm')}
                     <span class="drow-name" data-peek="${esc(card.unitId)}">${esc(card.unitName)}</span>
                   </div>
                   <span class="drow-price">${card.unitP + card.trP} CP <span style="font-size:10px;color:var(--txt-soft);font-weight:400;">(${card.cardCP})</span></span>
@@ -2874,6 +2953,7 @@
     };
 
     document.body.classList.toggle('theme-wuling', state.theme === 'cyan');
+    document.body.classList.toggle('theme-round', !!state.round);
     renderPreviewBar();
     if (state.view === 'hangar') renderHangar();
     else renderStudio();
@@ -2907,6 +2987,10 @@
   // =========================================================================
   function handleHostMessage(msg) {
     if (!msg || typeof msg !== 'object') return;
+    if (typeof msg.round === 'boolean') {
+      state.round = msg.round;
+      document.body.classList.toggle('theme-round', msg.round);
+    }
     switch (msg.type) {
       case 'setTheme':
         state.theme = msg.theme === 'cyan' ? 'cyan' : 'yellow';
@@ -3074,6 +3158,7 @@
       riskMode: state.riskMode,
       openerPlanIdx: state.openerPlanIdx,
       theme: state.theme,
+      round: !!state.round,
       lang: state.lang,
     }),
     openExport: () => openUnifiedExportModal(),

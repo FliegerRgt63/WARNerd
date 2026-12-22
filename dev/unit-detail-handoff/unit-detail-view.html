@@ -163,6 +163,7 @@
   .hero-identity { padding: 13px 16px 11px; display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; }
   .hero-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .hero-name { font-family: var(--font-disp); font-size: 27px; font-weight: 700; letter-spacing: -0.015em; color: var(--txt); line-height: 1.05; }
+  .role-icon { width: 24px; height: 24px; object-fit: contain; flex-shrink: 0; display: inline-block; vertical-align: middle; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85)); }
   .hero-compare-btn {
     display: inline-flex;
     align-items: center;
@@ -203,7 +204,7 @@
   .kpi-col { padding: 11px 12px 10px; display: flex; flex-direction: column; justify-content: center; border-right: 1px solid rgba(245, 245, 240, 0.12); min-width: 0; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85); }
   .kpi-col:last-child { border-right: none; }
   .kpi-col-top { font-size: 11px; color: #c2c5be; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .kpi-col-val { font-family: var(--font-disp); font-size: 27px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.12; margin: 4px 0 3px; color: var(--txt); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .kpi-col-val { font-family: var(--font-disp); font-size: 27px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.12; margin: 4px 0 3px; color: var(--txt); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kpi-col-val.accent { color: var(--accent); }
   .kpi-col-val.compact { font-size: 20px; }
   .kpi-col-sub { font-family: var(--font-tech); font-size: 11px; color: #b8bbb4; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -397,6 +398,7 @@
   /* Compact 2-column tier for 1280x800 WARNerd window (right WebView2 pane ~906px) */
   @media (max-width: 980px) {
     .hero-name { font-size: 23px; }
+    .role-icon { width: 21px; height: 21px; }
     .hero-identity { padding: 11px 13px 10px; gap: 6px; }
     .hero-kpi-strip { grid-template-columns: repeat(4, minmax(74px, 90px)); }
     .kpi-col { padding: 9px 9px 8px; }
@@ -418,6 +420,48 @@
   @media (max-width: 640px) {
     .wpn-kv-grid { grid-template-columns: 1fr; }
   }
+
+  /* Global Rounded Corner Theme (synced with settings.html via msg.round) */
+  body.theme-round .hero-card,
+  body.theme-round .hero-bg-wrap,
+  body.theme-round .card,
+  body.theme-round .div-popover,
+  body.theme-round .wpn-detail-box,
+  body.theme-round .ballistics-panel,
+  body.theme-round .ap-chart-wrap,
+  body.theme-round .ring-svg-box,
+  body.theme-round .ref-controls,
+  body.theme-round .nonap-stat,
+  body.theme-round .unarmed-box,
+  body.theme-round .unarmed-kpi,
+  body.theme-round .toast,
+  body.theme-round .btn-mini,
+  body.theme-round .hero-compare-btn,
+  body.theme-round .div-btn,
+  body.theme-round .id-copy-btn,
+  body.theme-round .wpn-row,
+  body.theme-round .ring-item,
+  body.theme-round .ring-linked-bar { border-radius: 6px; }
+  body.theme-round .hero-bottom-band { border-radius: 0 0 6px 6px; }
+  body.theme-round .hero-kpi-strip { border-radius: 0 6px 0 0; }
+  body.theme-round .div-pop-head { border-radius: 5px 5px 0 0; }
+  body.theme-round .div-pop-foot { border-radius: 0 0 5px 5px; }
+  body.theme-round .vet-btn:first-child,
+  body.theme-round .ring-tab:first-child { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+  body.theme-round .vet-btn:last-child,
+  body.theme-round .ring-tab:last-child { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+  body.theme-round .id-pill,
+  body.theme-round .meta-pill,
+  body.theme-round .trait-chip,
+  body.theme-round .vet-live-strip,
+  body.theme-round .div-tr-tag,
+  body.theme-round .div-vet-cell,
+  body.theme-round .rng-badge,
+  body.theme-round .wpn-tag,
+  body.theme-round .ref-preset,
+  body.theme-round .armor-bar-track,
+  body.theme-round .armor-seg,
+  body.theme-round .range-bar-track { border-radius: 4px; }
 </style>
 </head>
 <body class="is-empty">
@@ -694,6 +738,7 @@
   const state = {
     lang: 'zh',
     theme: 'yellow',
+    round: false,
     unit: null,
     weaponIdx: 0,
     vetLevel: 0,
@@ -709,6 +754,25 @@
 
   const L = (zh, en) => state.lang === 'en' ? en : zh;
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function renderRoleIcons(u) {
+    if (!u) return '';
+    let html = '';
+    if (u.isCmd === true) {
+      const lbl = L('指挥单位', 'Command Unit');
+      html += `<img class="role-icon" src="https://warnerd-assets.local/role-icons/cmd.png" alt="${esc(lbl)}" title="${esc(lbl)}" onerror="this.style.display='none'">`;
+    }
+    const tier = Number(u.recoTier);
+    if (tier === 1 || tier === 2 || tier === 3) {
+      const names = {
+        1: L('侦查 I (良好)', 'Recon I (Good)'),
+        2: L('侦查 II (极佳)', 'Recon II (Very Good)'),
+        3: L('侦查 III (非凡)', 'Recon III (Exceptional)'),
+      };
+      const lbl = names[tier];
+      html += `<img class="role-icon" src="https://warnerd-assets.local/role-icons/reco${tier}.png" alt="${esc(lbl)}" title="${esc(lbl)}" onerror="this.style.display='none'">`;
+    }
+    return html;
+  }
   const weaponPrimaryLabel = (w) => w.nameToken || w.rawId || '';
   const isHeliPlatform = (u) => u.factory === 'Helis' || u.armorFamily === 'helico';
   const isPlanePlatform = (u) => u.factory === 'Planes' || u.armorFamily === 'avion';
@@ -912,13 +976,13 @@
       kpis.push((u.ecm || 0) > 0
         ? { top: 'ECM', val: `${u.ecm}%`, sub: L('电子对抗', 'JAMMING'), accent: true }
         : (maxAp > 0
-            ? { top: L('最佳穿深', 'BEST AP'), val: String(maxAp), sub: 'AP', accent: true }
+            ? { top: L('极限穿深', 'MAX PEN'), val: String(maxAp), sub: 'AP', accent: true }
             : { top: L('最大射程', 'RANGE'), val: fmtDistShort(maxAnyR), sub: 'm', accent: maxAnyR > 0 })
       );
       kpis.push({ top: L('飞行速度', 'SPEED'), val: String(u.speed ?? '—'), sub: 'km/h', accent: false });
     } else if (u.factory === 'DCA') {
       kpis.push({ top: L('防空射程', 'AA RANGE'), val: maxAirR > 0 ? String(maxAirR) : '—', sub: L('对空 m', 'AIR m'), accent: true, compact: maxAirR >= 1000 });
-      kpis.push({ top: L('对空观瞄', 'AIR OPTICS'), val: tierWord(opt.a, 'optA', state.lang === 'en') || '—', sub: String(opt.a ?? '—'), accent: false, compact: true });
+      kpis.push({ top: L('对空观瞄', 'AIR OPTICS'), val: opt.a != null ? String(opt.a) : '—', sub: tierWord(opt.a, 'optA', state.lang === 'en') || '—', accent: false, compact: (opt.a || 0) >= 1000 });
     } else if (u.factory === 'Art') {
       kpis.push({ top: L('最大射程', 'MAX RANGE'), val: fmtDistShort(maxGndR), sub: maxGndR >= 10000 ? `${maxGndR} m` : 'm', accent: true, compact: maxGndR >= 1000 });
       if (u.deployTime != null) {
@@ -927,8 +991,8 @@
         kpis.push({ top: L('公路速度', 'ROAD'), val: String(u.roadSpeed || u.speed || '—'), sub: 'km/h', accent: false });
       }
     } else if (u.factory === 'Recons') {
-      kpis.push({ top: L('地面观瞄', 'OPTICS'), val: tierWord(opt.g, 'optG', state.lang === 'en') || '—', sub: String(opt.g ?? '—'), accent: true, compact: true });
-      kpis.push({ top: L('隐蔽', 'STEALTH'), val: tierWord(u.concealment, 'stealth', state.lang === 'en') || String(u.concealment ?? '—'), sub: `×${u.concealment ?? 1}`, accent: false, compact: true });
+      kpis.push({ top: L('地面观瞄', 'OPTICS'), val: opt.g != null ? String(opt.g) : '—', sub: tierWord(opt.g, 'optG', state.lang === 'en') || '—', accent: true, compact: (opt.g || 0) >= 1000 });
+      kpis.push({ top: L('隐蔽', 'STEALTH'), val: u.concealment != null ? `×${u.concealment}` : '—', sub: tierWord(u.concealment, 'stealth', state.lang === 'en') || '—', accent: false });
     } else if (u.factory === 'Logistic') {
       if (u.supply != null) {
         const perCp = u.price > 0 ? Math.round(u.supply / u.price) : '—';
@@ -936,7 +1000,7 @@
         kpis.push({ top: isHeliPlatform(u) ? L('飞行速度', 'AIR SPD') : L('公路速度', 'ROAD'), val: String(u.roadSpeed || u.speed || '—'), sub: 'km/h', accent: false });
       } else {
         kpis.push(maxAp > 0
-          ? { top: L('最佳穿深', 'BEST AP'), val: String(maxAp), sub: 'AP', accent: true }
+          ? { top: L('极限穿深', 'MAX PEN'), val: String(maxAp), sub: 'AP', accent: true }
           : { top: L('正面装甲', 'FRONT AV'), val: String(armor.front ?? '—'), sub: 'FAV', accent: false }
         );
         kpis.push({ top: L('公路速度', 'ROAD'), val: String(u.roadSpeed || u.speed || '—'), sub: 'km/h', accent: false });
@@ -947,13 +1011,13 @@
         kpis.push({ top: L('公路速度', 'ROAD'), val: String(u.roadSpeed || u.speed || '—'), sub: 'km/h', accent: true });
       } else {
         kpis.push(maxAp > 0
-          ? { top: L('最佳穿深', 'BEST AP'), val: String(maxAp), sub: 'AP', accent: true }
+          ? { top: L('极限穿深', 'MAX PEN'), val: String(maxAp), sub: 'AP', accent: true }
           : { top: L('最大射程', 'MAX RANGE'), val: maxGndR > 0 ? String(maxGndR) : '—', sub: 'm', accent: true }
         );
-        kpis.push({ top: L('隐蔽', 'STEALTH'), val: tierWord(u.concealment, 'stealth', state.lang === 'en') || String(u.concealment ?? '—'), sub: `×${u.concealment ?? 1}`, accent: false, compact: true });
+        kpis.push({ top: L('隐蔽', 'STEALTH'), val: u.concealment != null ? `×${u.concealment}` : '—', sub: tierWord(u.concealment, 'stealth', state.lang === 'en') || '—', accent: false });
       }
     } else {
-      kpis.push({ top: L('最佳穿深', 'BEST AP'), val: maxAp > 0 ? String(maxAp) : '—', sub: 'AP', accent: maxAp > 0 });
+      kpis.push({ top: L('极限穿深', 'MAX PEN'), val: maxAp > 0 ? String(maxAp) : '—', sub: 'AP', accent: maxAp > 0 });
       kpis.push({ top: L('正面装甲', 'FRONT AV'), val: String(armor.front ?? '—'), sub: 'FAV', accent: false });
     }
     return kpis;
@@ -1007,9 +1071,9 @@
     const kpis = buildHeroKpis(u);
     const kpiHtml = kpis.map(k => `
       <div class="kpi-col">
-        <div class="kpi-col-top">${esc(k.top)}</div>
-        <div class="kpi-col-val ${k.accent ? 'accent' : ''} ${k.compact ? 'compact' : ''}">${esc(k.val)}</div>
-        <div class="kpi-col-sub">${esc(k.sub)}</div>
+        <div class="kpi-col-top" title="${esc(k.top)}">${esc(k.top)}</div>
+        <div class="kpi-col-val ${k.accent ? 'accent' : ''} ${k.compact ? 'compact' : ''}" title="${esc(k.val)}">${esc(k.val)}</div>
+        <div class="kpi-col-sub" title="${esc(k.sub)}">${esc(k.sub)}</div>
       </div>
     `).join('');
 
@@ -1081,6 +1145,7 @@
       <div class="hero-top">
         <div class="hero-identity">
           <div class="hero-name-row">
+            ${renderRoleIcons(u)}
             <h1 class="hero-name">${esc(u.name)}</h1>
             <button class="hero-compare-btn" id="btnOpenCompare" type="button" title="${L('打开单位对比页', 'Open Unit Compare')}">
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 3.5 H10.5 M8 1.5 L10.5 3.5 L8 5.5 M10.5 8.5 H1.5 M4 6.5 L1.5 8.5 L4 10.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter"/></svg>
@@ -1774,6 +1839,7 @@
 
   function renderAll() {
     document.body.classList.toggle('theme-wuling', state.theme === 'cyan');
+    document.body.classList.toggle('theme-round', !!state.round);
     const u = state.unit;
     document.body.classList.toggle('is-empty', !u);
     document.getElementById('emptyHint').textContent = L('请在左侧单位列表中选择一个单位…', 'Select a unit from the roster on the left…');
@@ -1818,6 +1884,7 @@
       state.unit = payload;
       if (opts.theme) state.theme = opts.theme;
       if (opts.lang) state.lang = opts.lang;
+      if (typeof opts.round === 'boolean') state.round = opts.round;
       if (!sameUnit) {
         state.weaponIdx = typeof opts.weaponIdx === 'number' ? opts.weaponIdx : 0;
         state.divPopupOpen = false;
@@ -1836,9 +1903,16 @@
       state.unit.divisionStatus = status || '';
       renderHero(state.unit);
     },
-    setTheme(theme) {
+    setTheme(theme, round) {
       state.theme = theme === 'cyan' ? 'cyan' : 'yellow';
+      if (typeof round === 'boolean') state.round = round;
       renderAll();
+    },
+    setRound(round) {
+      if (typeof round === 'boolean') {
+        state.round = round;
+        document.body.classList.toggle('theme-round', round);
+      }
     },
     setLang(lang) {
       state.lang = lang === 'en' ? 'en' : 'zh';
@@ -1864,6 +1938,7 @@
         vetLevel: state.vetLevel,
         weaponIdx: state.weaponIdx,
         theme: state.theme,
+        round: !!state.round,
         lang: state.lang,
         divOpen: state.divPopupOpen,
       };
@@ -1875,10 +1950,15 @@
   if (hasWebViewHost()) {
     window.chrome.webview.addEventListener('message', (ev) => {
       const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
-      if (!msg || !msg.type) return;
+      if (!msg || typeof msg !== 'object') return;
+      if (typeof msg.round === 'boolean') {
+        state.round = msg.round;
+        document.body.classList.toggle('theme-round', msg.round);
+      }
+      if (!msg.type) return;
       if (msg.type === 'setUnit') api.setUnit(msg.payload, msg);
       else if (msg.type === 'setDivisions') api.setDivisions(msg.divisions, msg.status);
-      else if (msg.type === 'setTheme') api.setTheme(msg.theme);
+      else if (msg.type === 'setTheme') api.setTheme(msg.theme, msg.round);
       else if (msg.type === 'setLang') api.setLang(msg.lang);
       else if (msg.type === 'selectWeapon') api.selectWeapon(msg.index);
       else if (msg.type === 'closeTransient') api.closeTransient();
