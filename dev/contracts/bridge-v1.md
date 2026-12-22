@@ -206,4 +206,4 @@ export interface BridgeError {
 1. **Web 端严禁消费旧版 `v2.2`**：Web 公开端只消费 `vdt-diff-v1`，永不消费桌面旧版 `warnerd-patch-diff-v2.2`。
 2. **桌面兼容期与宿主出口强制脱敏**：桌面 `studio.html` 在独立迁移完成前保留 `warnerd-patch-diff-v2.2` 与上述既有消息形状（含裸 `{unit, old}`、`"rendered"`）的兼容期；但**宿主侧出口必须强制剥离 `sourceDir` 等本机路径与原始内部异常文本**，新桥统一映射为 `BridgeError` 脱敏结构，严禁依赖前端隐藏字段。
 3. **`settings.language` 双模式统一**：宿主必须在**标准模式与 DPI 模式**均统一发出 `settings.language` 事件，消除条件编译分支差异。
-4. **请求关联升级**：新桥事件统一携带 `reqId` / `seq` 关联，防止 `studio.report` / `studio.rendered` 迟到响应覆盖新选择；旧消息无关联号时在兼容期内按原行为降级支持。
+4. **请求关联升级**：新桥请求/响应统一以 §4.1 顶层 `id` / `seq` 关联，宿主推送事件（`BridgeEvent`）保持顶层 `id: null` 并以顶层 `seq` 排序（必要时在 `payload` 中携带关联请求 `id`）；`reqId` **仅作为现网旧 `loading` 兼容消息的载荷字段保留**，不新增顶层 `reqId` 字段，防止 `studio.report` / `studio.rendered` 迟到响应覆盖新选择；旧消息无关联号时在兼容期内按原行为降级支持。
