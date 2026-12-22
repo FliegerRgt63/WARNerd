@@ -1,0 +1,89 @@
+WARNerd Source-Available License (Non-Commercial, No Unauthorized Bot / Redistribution)
+Copyright (c) 2026 FliegerRgt63. All Rights Reserved.
+
+This software and its associated source code, templates, scripts, and original
+documentation in this repository (collectively, the "Software") are made publicly
+viewable for transparency, personal use, and community review, subject to the
+following terms.
+
+================================================================================
+1. PERMITTED USES (个人非商业使用许可)
+================================================================================
+
+Subject to compliance with this License, FliegerRgt63 grants you a limited,
+non-exclusive, non-transferable, revocable, royalty-free license to:
+
+  (a) Download, install, and run official releases of the Software for your own
+      personal, non-commercial use;
+  (b) View, study, audit, and compile the Software locally from source for
+      personal, non-commercial use, security verification, or preparing bug
+      reports and feedback;
+  (c) Share links to official releases, screenshots, or reviews of the Software
+      for non-commercial community discussion, provided that attribution to
+      "WARNerd" and "FliegerRgt63" is retained.
+
+================================================================================
+2. PROHIBITED USES WITHOUT PRIOR WRITTEN PERMISSION (未经书面许可禁止事项)
+================================================================================
+
+Unless you have obtained explicit prior written permission from FliegerRgt63,
+you MAY NOT, directly or indirectly (whether manually or through any automated
+tool, script, AI model, or coding agent):
+
+  (a) Commercial Use: Use the Software or any part thereof for any commercial
+      purpose, including paid distribution, subscription/paywall bundling,
+      ad-monetized repackaging, or commercial services;
+  (b) Redistribution & Rebranding: Redistribute, mirror, fork-and-publish, or
+      release modified, rebranded, or derivative builds of the Software;
+  (c) Third-Party Bots & Hosted Services: Integrate, port, wrap, scrape, or
+      embed the Software's source code, DeckCodec/bitstream logic, parsers,
+      diff engines, UI templates, or generated data pipelines into any
+      third-party bot (including but not limited to QQ bots, Discord bots,
+      WeChat/Telegram bots), third-party website, public API, or hosted service;
+  (d) Removal of Notices: Remove, obscure, or alter any copyright notice,
+      attribution, disclaimer, or third-party license notice.
+
+================================================================================
+3. COLLABORATION & LICENSING INQUIRIES (合作与书面授权)
+================================================================================
+
+Genuine community developers who wish to collaborate, integrate components, or
+request written permission for a specific non-commercial community project are
+welcome to contact the author:
+
+  Author  : FliegerRgt63 (GitHub)
+  Discord : @fliegerrgt.63
+  Email   : xaihichandaisuki@gmail.com
+
+================================================================================
+4. THIRD-PARTY COMPONENTS & GAME ASSETS (第三方组件与游戏资产声明)
+================================================================================
+
+  (a) Third-party open-source fonts (SIL Open Font License 1.1) and the
+      Microsoft Edge WebView2 SDK included or referenced by this repository
+      remain governed by their respective upstream licenses. See
+      THIRD_PARTY_NOTICES.md for full attribution and license texts.
+  (b) WARNO, its unit names, statistics, icons, localization files, and related
+      game assets are the intellectual property of Eugen Systems. WARNerd is an
+      unofficial, fan-made community tool and is not affiliated with, endorsed
+      by, or sponsored by Eugen Systems.
+
+================================================================================
+5. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY (免责声明)
+================================================================================
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+中文摘要（仅供参考，法律条款以英文正文为准）：
+1. 允许：个人免费下载、运行、本地学习/审计源码与自行编译、反馈问题及分享官方链接。
+2. 禁止（未经 FliegerRgt63 书面许可）：任何商用或付费打包；换皮/改名二次分发或公开托管
+   衍生版；通过人工或任何 AI/Agent 工具将本项目代码、卡组编解码、解析逻辑或数据管线接入
+   任何第三方机器人（QQ/Discord/微信等 Bot）、第三方网站或公开 API 服务。
+3. 合作授权请联系 FliegerRgt63（xaihichandaisuki@gmail.com）。
+--------------------------------------------------------------------------------
