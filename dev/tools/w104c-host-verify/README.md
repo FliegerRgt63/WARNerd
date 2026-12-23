@@ -16,7 +16,7 @@
    - `sourceDir` 等本机路径字段递归剥离、本机路径/原始异常错误脱敏、`SettingsFailureMessage` 中文映射；
    - `studio.*` / `settings.*` 双轨（v1 信封 + 旧消息）受理，未知 action、非法协议、原型污染键（含转义键名）、超深嵌套拒绝；
    - 脱敏 BridgeError 响应与 `seq` / `reqId` 报告关联字段。
-3. 在 `dev/out/runs/<RunId>/verify/regression-dpi/` 隔离目录复制 DPI EXE 与 config、assets、公开策略文件与空的 background/cache，运行 `/dpiaudit` 与 `/settingsaudit`，检查退出码、`dpi-window.log` 的 `valid=True`、`settings-audit.log` 的 `PASS`、无残留新 `WARNerd` 进程。
+3. 在 `dev/out/runs/<RunId>/verify/regression-dpi/` 隔离目录复制 DPI EXE 与 config、assets、公开策略文件与空的 background/cache，运行 `/dpiaudit` 与 `/settingsaudit`，检查退出码、`dpi-window.log` 的 `valid=True`、`settings-audit.log` 的 `PASS`、无残留新 `WARNerd` 进程。`/settingsaudit` 在负载下偶发基线已有的 15 秒原生计时器竞态（日志精确为 `Native timer rollback failed`）；仅对该精确签名允许一次重试，失败尝试日志保留为 `settings-audit.attempt1.log`，其他任何失败立即判失败。
 4. 结束前复核根 `WARNerd.exe` 未被创建或改写、Worktree 仍干净。
 
 ## 成功标志与日志

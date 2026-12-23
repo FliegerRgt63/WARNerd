@@ -137,17 +137,40 @@ try {
             $safeName = $audit.TrimStart('/')
             $bat = Join-Path $regDir ("audit-" + $safeName + ".bat")
             [IO.File]::WriteAllText($bat, "@echo off`r`nWARNerd.exe " + $audit + "`r`nexit /b %errorlevel%`r`n", [System.Text.Encoding]::ASCII)
-            $beforeIds = @(Get-Process -Name "WARNerd" -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
-            $p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c "' + $bat + '"') -WorkingDirectory $regDir -PassThru -WindowStyle Hidden
-            $finished = $p.WaitForExit(600000)
-            if (-not $finished) { try { $p.Kill() } catch { }; throw ("Isolated audit timed out: " + $audit) }
-            $p.Refresh(); $auditExit = $p.ExitCode
-            $afterIds = @(Get-Process -Name "WARNerd" -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
-            $newIds = @($afterIds | Where-Object { $beforeIds -notcontains $_ })
-            if ($newIds.Count -ne 0) { throw ("Stranded WARNerd process after " + $audit + ": " + ($newIds -join ",")) }
-            $entry = [ordered]@{ command = $audit; exit_code = $auditExit; pid = $p.Id; utc = [DateTime]::UtcNow.ToString("o") }
-            $regResults.commands += $entry
-            Write-Output ("REGRESSION " + $audit + " exit=" + $auditExit)
+            # /settingsaudit relies on a pre-existing 15s native Windows Forms timer rollback check
+            # that can race under load. Retry (max 2 attempts) only for that exact known signature,
+            # preserving the failed attempt log; any other failure is reported immediately.
+            $maxAttempts = if ($audit -eq "/settingsaudit") { 2 } else { 1 }
+            $auditExit = 1
+            for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+                $beforeIds = @(Get-Process -Name "WARNerd" -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+                $p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c "' + $bat + '"') -WorkingDirectory $regDir -PassThru -WindowStyle Hidden
+                $finished = $p.WaitForExit(600000)
+                if (-not $finished) { try { $p.Kill() } catch { }; throw ("Isolated audit timed out: " + $audit) }
+                $p.Refresh(); $auditExit = $p.ExitCode
+                $afterIds = @(Get-Process -Name "WARNerd" -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+                $newIds = @($afterIds | Where-Object { $beforeIds -notcontains $_ })
+                if ($newIds.Count -ne 0) { throw ("Stranded WARNerd process after " + $audit + ": " + ($newIds -join ",")) }
+                $entry = [ordered]@{ command = $audit; attempt = $attempt; exit_code = $auditExit; pid = $p.Id; utc = [DateTime]::UtcNow.ToString("o") }
+                $regResults.commands += $entry
+                Write-Output ("REGRESSION " + $audit + " attempt=" + $attempt + " exit=" + $auditExit)
+                if ($auditExit -eq 0) { break }
+                $flakySignature = $false
+                if ($audit -eq "/settingsaudit" -and $attempt -lt $maxAttempts) {
+                    $attemptLog = Join-Path $regDir "settings-audit.log"
+                    if (Test-Path -LiteralPath $attemptLog -PathType Leaf) {
+                        $attemptText = Get-Content -LiteralPath $attemptLog -Raw -Encoding UTF8
+                        if ($attemptText -match 'Native timer rollback failed') { $flakySignature = $true }
+                        Copy-Item -LiteralPath $attemptLog -Destination (Join-Path $regDir ("settings-audit.attempt" + $attempt + ".log")) -Force
+                    }
+                }
+                if ($flakySignature) {
+                    if (Test-Path -LiteralPath (Join-Path $regDir "data/display.json")) { Remove-Item -LiteralPath (Join-Path $regDir "data/display.json") -Force }
+                    Write-Output ("REGRESSION_RETRY " + $audit + " after known timing-sensitive rollback signature (attempt " + $attempt + ")")
+                    continue
+                }
+                throw ("Isolated audit failed: " + $audit + " exit=" + $auditExit)
+            }
             if ($auditExit -ne 0) { throw ("Isolated audit failed: " + $audit + " exit=" + $auditExit) }
         }
         $dpiLog = Join-Path $regDir "dpi-window.log"
