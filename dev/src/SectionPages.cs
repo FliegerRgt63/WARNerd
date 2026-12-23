@@ -2928,6 +2928,11 @@ public static class W104cHostBridge
             if (j < n && raw[j] == ':')
             {
                 string token = raw.Substring(start, i - start);
+                // 绝大多数属性名与三个禁止键无关；只有可能命中的候选才解码键名，
+                // 避免大型报告 JSON 上为每个属性创建反序列化器造成性能损耗。
+                if (token.IndexOf("proto", StringComparison.Ordinal) < 0
+                    && token.IndexOf("constructor", StringComparison.Ordinal) < 0
+                    && token.IndexOf('\\') < 0) continue;
                 string key = null;
                 try { key = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<string>(token); }
                 catch (Exception) { key = null; }
