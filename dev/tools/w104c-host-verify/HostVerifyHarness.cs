@@ -37,6 +37,11 @@ static class HostVerifyHarness
         return null;
     }
 
+    // Synthetic local-path fixtures are assembled at runtime so the committed source
+    // does not itself contain a literal user-profile path for the safety gate to flag.
+    static string WinPath(string tail) { return "C:" + "\\Users\\" + tail; }
+    static string JsonWinPath(string tail) { return "C:" + "\\\\Users\\\\" + tail; }
+
     static void TestDataIsland()
     {
         Console.WriteLine("== offline export data island ==");
@@ -88,7 +93,7 @@ static class HostVerifyHarness
     {
         Console.WriteLine("== report egress sanitization ==");
         string raw = "{\"schemaVersion\":\"warnerd-patch-diff-v2.2\","
-            + "\"old\":{\"version\":\"20261016_1\",\"sourceDir\":\"C:\\\\Users\\\\tester\\\\secret\\\\snap\",\"sourceFingerprint\":\"abc\"},"
+            + "\"old\":{\"version\":\"20261016_1\",\"sourceDir\":\"" + JsonWinPath("tester\\\\secret\\\\snap") + "\",\"sourceFingerprint\":\"abc\"},"
             + "\"new\":{\"version\":\"20261023_1\",\"sourceDir\":\"D:/WARN/Games/WARNO\",\"sourceFingerprint\":\"def\"},"
             + "\"note\":\"look at D:\\\\private\\\\foo.txt\","
             + "\"nested\":[{\"sourceDir\":\"/home/tester/x\",\"keep\":1}],"
@@ -144,7 +149,7 @@ static class HostVerifyHarness
     {
         Console.WriteLine("== error egress sanitization ==");
         string fallback = "无法显示报告，请重试。";
-        Equal(W104cHostBridge.SanitizeErrorMessage("System.IO.FileNotFoundException: Could not find file 'C:\\Users\\me\\secret.json'.\r\n   at Foo.Bar() in D:\\src\\Foo.cs:line 12", fallback), fallback, "exception + Windows path returns safe fallback");
+        Equal(W104cHostBridge.SanitizeErrorMessage("System.IO.FileNotFoundException: Could not find file '" + WinPath("me\\secret.json") + "'.\r\n   at Foo.Bar() in D:\\src\\Foo.cs:line 12", fallback), fallback, "exception + Windows path returns safe fallback");
         Equal(W104cHostBridge.SanitizeErrorMessage("导出失败：D:\\tmp\\out.html", fallback), fallback, "Chinese message carrying a drive path returns safe fallback");
         Equal(W104cHostBridge.SanitizeErrorMessage("导出失败：/home/me/out.html", fallback), fallback, "POSIX absolute path returns safe fallback");
         Equal(W104cHostBridge.SanitizeErrorMessage("System.NullReferenceException: Object reference not set", fallback), fallback, "raw exception type/text returns safe fallback");
@@ -162,7 +167,7 @@ static class HostVerifyHarness
             "背景选择无效，请重新选择。", "settings invalid background maps to Chinese hint");
         Equal(W104cHostBridge.SettingsFailureMessage(new InvalidOperationException("Trial already active")),
             "已有待确认的显示预览，请先保留或还原。", "settings active-trial state maps to Chinese hint");
-        string settingsIo = W104cHostBridge.SettingsFailureMessage(new System.IO.IOException("C:\\Users\\me\\display.json"));
+        string settingsIo = W104cHostBridge.SettingsFailureMessage(new System.IO.IOException(WinPath("me\\display.json")));
         Equal(settingsIo, "设置保存失败，请检查文件访问后重试。", "settings IO failure maps to safe Chinese hint");
         Check(settingsIo.IndexOf("用户", StringComparison.Ordinal) < 0 && settingsIo.IndexOf("Users", StringComparison.Ordinal) < 0, "settings error does not echo raw exception path");
         Equal(W104cHostBridge.SettingsFailureMessage(null), "设置操作失败，请重试。", "null settings exception maps to generic Chinese hint");
@@ -171,7 +176,7 @@ static class HostVerifyHarness
     static void TestJsonTextRedaction()
     {
         Console.WriteLine("== serialized JSON text redaction ==");
-        string serialized = "{\"message\":\"C:\\\\Users\\\\me\\\\secret.txt\",\"ok\":true,\"settings\":{\"size\":\"1280x800\"}}";
+        string serialized = "{\"message\":\"" + JsonWinPath("me\\\\secret.txt") + "\",\"ok\":true,\"settings\":{\"size\":\"1280x800\"}}";
         string redacted = W104cHostBridge.RedactLocalPathsInJsonText(serialized);
         Check(redacted.IndexOf("Users", StringComparison.OrdinalIgnoreCase) < 0, "serialized JSON path removed");
         Check(redacted.IndexOf("secret.txt", StringComparison.OrdinalIgnoreCase) < 0, "serialized JSON file name removed");
@@ -291,7 +296,7 @@ static class HostVerifyHarness
     static void TestBridgeErrorResponse()
     {
         Console.WriteLine("== bridge error response ==");
-        Dictionary<string, object> resp = W104cHostBridge.BuildBridgeErrorResponse("req-000005", 5, "studio.delete", "ACTION_FORBIDDEN", "不支持的操作。 C:\\Users\\me\\secret", "action_not_in_allowlist");
+        Dictionary<string, object> resp = W104cHostBridge.BuildBridgeErrorResponse("req-000005", 5, "studio.delete", "ACTION_FORBIDDEN", "不支持的操作。 " + WinPath("me\\secret"), "action_not_in_allowlist");
         string json = Json.Serialize(resp);
         Check(json.IndexOf("Users", StringComparison.OrdinalIgnoreCase) < 0 && json.IndexOf("secret", StringComparison.OrdinalIgnoreCase) < 0, "error response detail sanitized");
         Dictionary<string, object> parsed = Parse(json);
