@@ -263,13 +263,21 @@ try {
     if ($verifyA.ExitCode -ne 0) { Fail ('verify_a_exit_' + $verifyA.ExitCode + '_' + (Get-ErrorCode $verifyA)) }
     Log 'cli_verify_a=PASS'
 
-    $auditA = Invoke-Tool $auditExe @($outA)
+    $auditA = Invoke-Tool $auditExe @($outA, $script:snapshotPath)
     if ($auditA.ExitCode -ne 0 -or -not $auditA.StdOut.Trim().StartsWith('AUDIT_PASS ')) { Fail ('independent_audit_a_' + $auditA.ExitCode) }
     Log ('independent_audit_a=' + $auditA.StdOut.Trim())
 
-    $auditB = Invoke-Tool $auditExe @($outB)
+    $auditB = Invoke-Tool $auditExe @($outB, $script:snapshotPath)
     if ($auditB.ExitCode -ne 0 -or -not $auditB.StdOut.Trim().StartsWith('AUDIT_PASS ')) { Fail ('independent_audit_b_' + $auditB.ExitCode) }
     Log ('independent_audit_b=' + $auditB.StdOut.Trim())
+    $extPattern = 'splashSuppressNonEmpty=(\d+) dispersionMinNonEmpty=(\d+) dispersionMaxNonEmpty=(\d+) expectedSplashSuppressNonEmpty=(\d+) expectedDispersionMinNonEmpty=(\d+) expectedDispersionMaxNonEmpty=(\d+) inputAmmoExtensionsChecked=1'
+    $extA = [regex]::Match($auditA.StdOut.Trim(), $extPattern)
+    $extB = [regex]::Match($auditB.StdOut.Trim(), $extPattern)
+    if (-not $extA.Success -or -not $extB.Success) { Fail 'ammo_extensions_audit_counts_missing' }
+    if ($extA.Groups[1].Value -ne $extB.Groups[1].Value -or $extA.Groups[2].Value -ne $extB.Groups[2].Value -or $extA.Groups[3].Value -ne $extB.Groups[3].Value) {
+        Fail 'ammo_extensions_audit_counts_not_reproducible'
+    }
+    Log ('ammo_extensions_nonempty splashSuppress=' + $extA.Groups[1].Value + '/' + $summaryA.ammunitionCount + ' dispersionMin=' + $extA.Groups[2].Value + '/' + $summaryA.ammunitionCount + ' dispersionMax=' + $extA.Groups[3].Value + '/' + $summaryA.ammunitionCount + ' expectedSplashSuppress=' + $extA.Groups[4].Value + ' expectedDispersionMin=' + $extA.Groups[5].Value + ' expectedDispersionMax=' + $extA.Groups[6].Value + ' inputConsistency=true')
 
     # Independent manifest size/SHA-256 recomputation (no exporter validator reuse).
     $manifestText = [IO.File]::ReadAllText((Join-Path $outA 'manifest.json'), $script:utf8)

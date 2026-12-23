@@ -43,12 +43,16 @@ PublicExport.exe verify --dir <published-bundle-directory>
 - `--weapon-metadata` 是可选公开元数据，只补充 `damageFamily`、`damageFamilyIndex`、`decayTableId`。
   未提供或来源没有该值时输出显式 `null`，绝不伪造 `0`。验证脚本的公开 Stable 物化流程会同时
   从公开 NDF 解析这些值。
+- 弹药参数中的 `RadiusSplashSuppressDamagesGRU`、`DispersionAtMinRangeGRU`、`DispersionAtMaxRangeGRU`
+  从快照顶层 `sps`/`dmn`/`dmx` 合入（同时兼容 `pr` 同键）；重复弹药出现值冲突时保持
+  `ammunition-parameter-conflict` Fail-Closed。
 - `--generated-at-utc` 可注入固定 UTC 时钟；同输入、同固定时钟、同 `datasetVersion` 的输出逐字节一致。
 - `--max-manifest-bytes`、`--max-codec-map-bytes`、`--max-units-bytes` 只能降低而不能放大冻结上限，
   用于在隔离验证中快速命中超限分支；生产默认值即契约上限。
 
 稳定 ID 约定：`unitId = "Unit_" + DeckSerializer 后缀`；`divisionId` 直接采用白名单 ID，仅通过显式
-精确映射表处理 `RFA_TerrKdo_Sud_multi → RFA_TerrKo_Sud_multi`，不存在模糊匹配。`weaponId` 采用
+精确映射表处理 `RFA_TerrKdo_Sud_multi → RFA_TerrKo_Sud_multi`（**方向：NDF 源名 → 权威输出 ID**；
+代码查找表按反方向存为“权威输出 ID → NDF 源名”），不存在模糊匹配。`weaponId` 采用
 `WPN_<公开 ammunitionId>`，`missileId` 采用 `MSL_<公开 ammunitionId>`，均为确定性公开标识。
 
 ## 3. 输入物化辅助程序

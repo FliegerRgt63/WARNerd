@@ -260,7 +260,7 @@ internal static class PublicModelBuilder
                     wd.MissileId = "MSL_" + sw.Ammo;
                     AddMissile(missileMap, wd.MissileId, sw.Params);
                 }
-                AddAmmunition(ammoMap, sw.Ammo, sw.Params);
+                AddAmmunition(ammoMap, sw.Ammo, sw.Params, sw.SplashSupp, sw.DispMin, sw.DispMax);
                 unit.Weapons.Add(wd);
             }
             model.Units.Add(unit);
@@ -335,7 +335,8 @@ internal static class PublicModelBuilder
         return false;
     }
 
-    static void AddAmmunition(Dictionary<string, AmmunitionData> map, string ammoId, Dictionary<string, double> sourceParams)
+    static void AddAmmunition(Dictionary<string, AmmunitionData> map, string ammoId,
+        Dictionary<string, double> sourceParams, double? splashSuppress, double? dispersionMin, double? dispersionMax)
     {
         AmmunitionData existing;
         if (map.TryGetValue(ammoId, out existing))
@@ -343,14 +344,29 @@ internal static class PublicModelBuilder
             foreach (string key in PublicExportConstants.AmmoParameterKeys)
             {
                 double? oldVal = existing.Parameters[key];
-                double? newVal = GetParam(sourceParams, key);
+                double? newVal = GetAmmunitionValue(key, sourceParams, splashSuppress, dispersionMin, dispersionMax);
                 if (!NullableDoubleEquals(oldVal, newVal)) throw ExportErrors.Policy("ammunition-parameter-conflict");
             }
             return;
         }
         var a = new AmmunitionData { AmmunitionId = ammoId };
-        foreach (string key in PublicExportConstants.AmmoParameterKeys) a.Parameters[key] = GetParam(sourceParams, key);
+        foreach (string key in PublicExportConstants.AmmoParameterKeys)
+            a.Parameters[key] = GetAmmunitionValue(key, sourceParams, splashSuppress, dispersionMin, dispersionMax);
         map[ammoId] = a;
+    }
+
+    static double? GetAmmunitionValue(string key, Dictionary<string, double> sourceParams,
+        double? splashSuppress, double? dispersionMin, double? dispersionMax)
+    {
+        double? explicitValue = null;
+        if (key == "RadiusSplashSuppressDamagesGRU") explicitValue = splashSuppress;
+        else if (key == "DispersionAtMinRangeGRU") explicitValue = dispersionMin;
+        else if (key == "DispersionAtMaxRangeGRU") explicitValue = dispersionMax;
+
+        double? paramValue = GetParam(sourceParams, key);
+        if (explicitValue.HasValue && paramValue.HasValue && !NullableDoubleEquals(explicitValue, paramValue))
+            throw ExportErrors.Policy("ammunition-parameter-conflict");
+        return explicitValue ?? paramValue;
     }
 
     static void AddMissile(Dictionary<string, MissileData> map, string missileId, Dictionary<string, double> sourceParams)

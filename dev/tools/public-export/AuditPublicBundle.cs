@@ -37,8 +37,8 @@ public static class AuditPublicBundle
     {
         try
         {
-            if (args.Length != 1) throw new AuditException("usage");
-            Run(args[0]);
+            if (args.Length != 1 && args.Length != 2) throw new AuditException("usage");
+            Run(args[0], args.Length == 2 ? args[1] : null);
             return 0;
         }
         catch (AuditException ex)
@@ -53,7 +53,7 @@ public static class AuditPublicBundle
         }
     }
 
-    static void Run(string dir)
+    static void Run(string dir, string inputSnapshotPath)
     {
         if (!Directory.Exists(dir)) throw new AuditException("bundle_dir_missing");
         string manifestPath = Path.Combine(dir, "manifest.json");
@@ -62,6 +62,8 @@ public static class AuditPublicBundle
         byte[] mb = Read(manifestPath, 1024 * 1024, "manifest");
         byte[] ub = Read(unitsPath, 32 * 1024 * 1024, "units");
         byte[] cb = Read(codecPath, 4 * 1024 * 1024, "codec_map");
+        Dictionary<string, double?[]> expectedExtensions = inputSnapshotPath == null
+            ? null : ReadExpectedExtensions(inputSnapshotPath);
         CheckWireBytes(mb, "manifest");
         CheckWireBytes(ub, "units");
         CheckWireBytes(cb, "codec_map");
@@ -109,6 +111,8 @@ public static class AuditPublicBundle
                 throw new AuditException("unit_id");
         }
         var ammoIds = new HashSet<string>(StringComparer.Ordinal);
+        var outputExtensions = new Dictionary<string, double?[]>(StringComparer.Ordinal);
+        int splashSuppressNonEmpty = 0, dispersionMinNonEmpty = 0, dispersionMaxNonEmpty = 0;
         foreach (object o in ammoList)
         {
             var a = AsDict(o, "ammunition");
@@ -122,6 +126,36 @@ public static class AuditPublicBundle
                 if (!p.TryGetValue(key, out v)) throw new AuditException("ammunition_parameter_key");
                 if (v != null) Finite(ToDouble(v, "ammunition_parameter_value"), "ammunition_parameter_value");
             }
+            double? splash = OptionalNumber(p, "RadiusSplashSuppressDamagesGRU");
+            double? dispMin = OptionalNumber(p, "DispersionAtMinRangeGRU");
+            double? dispMax = OptionalNumber(p, "DispersionAtMaxRangeGRU");
+            if (splash.HasValue) splashSuppressNonEmpty++;
+            if (dispMin.HasValue) dispersionMinNonEmpty++;
+            if (dispMax.HasValue) dispersionMaxNonEmpty++;
+            outputExtensions[id] = new double?[] { splash, dispMin, dispMax };
+        }
+        if (ammoList.Count > 0 && (splashSuppressNonEmpty == 0 || dispersionMinNonEmpty == 0 || dispersionMaxNonEmpty == 0))
+            throw new AuditException("ammunition_extensions_all_null");
+        int expectedSplashNonEmpty = 0, expectedDispMinNonEmpty = 0, expectedDispMaxNonEmpty = 0;
+        bool inputExtensionsChecked = expectedExtensions != null;
+        if (expectedExtensions != null)
+        {
+            foreach (KeyValuePair<string, double?[]> kv in outputExtensions)
+            {
+                double?[] expected;
+                if (!expectedExtensions.TryGetValue(kv.Key, out expected)) throw new AuditException("input_ammunition_missing");
+                if (!NullableDoubleEquals(kv.Value[0], expected[0])
+                    || !NullableDoubleEquals(kv.Value[1], expected[1])
+                    || !NullableDoubleEquals(kv.Value[2], expected[2]))
+                    throw new AuditException("ammunition_extensions_mismatch");
+                if (expected[0].HasValue) expectedSplashNonEmpty++;
+                if (expected[1].HasValue) expectedDispMinNonEmpty++;
+                if (expected[2].HasValue) expectedDispMaxNonEmpty++;
+            }
+            if (expectedSplashNonEmpty != splashSuppressNonEmpty
+                || expectedDispMinNonEmpty != dispersionMinNonEmpty
+                || expectedDispMaxNonEmpty != dispersionMaxNonEmpty)
+                throw new AuditException("ammunition_extensions_count_mismatch");
         }
         var missileIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (object o in missileList)
@@ -338,8 +372,73 @@ public static class AuditPublicBundle
           .Append(" unitsBytes=").Append(ub.Length.ToString(CultureInfo.InvariantCulture))
           .Append(" unitsSha256=").Append(Sha256(ub))
           .Append(" codecMapBytes=").Append(cb.Length.ToString(CultureInfo.InvariantCulture))
-          .Append(" codecMapSha256=").Append(Sha256(cb));
+          .Append(" codecMapSha256=").Append(Sha256(cb))
+          .Append(" splashSuppressNonEmpty=").Append(splashSuppressNonEmpty.ToString(CultureInfo.InvariantCulture))
+          .Append(" dispersionMinNonEmpty=").Append(dispersionMinNonEmpty.ToString(CultureInfo.InvariantCulture))
+          .Append(" dispersionMaxNonEmpty=").Append(dispersionMaxNonEmpty.ToString(CultureInfo.InvariantCulture))
+          .Append(" expectedSplashSuppressNonEmpty=").Append(expectedSplashNonEmpty.ToString(CultureInfo.InvariantCulture))
+          .Append(" expectedDispersionMinNonEmpty=").Append(expectedDispMinNonEmpty.ToString(CultureInfo.InvariantCulture))
+          .Append(" expectedDispersionMaxNonEmpty=").Append(expectedDispMaxNonEmpty.ToString(CultureInfo.InvariantCulture))
+          .Append(" inputAmmoExtensionsChecked=").Append(inputExtensionsChecked ? "1" : "0");
         Console.WriteLine(sb.ToString());
+    }
+
+    static Dictionary<string, double?[]> ReadExpectedExtensions(string path)
+    {
+        byte[] bytes = Read(path, 128 * 1024 * 1024, "input_snapshot");
+        var root = AsDict(Parse(bytes), "input_snapshot");
+        var weapons = AsDict(Need(root, "weapons"), "input_weapons");
+        var map = new Dictionary<string, double?[]>(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, object> kv in weapons)
+        {
+            IList list = AsList(kv.Value, "input_unit_weapons");
+            foreach (object item in list)
+            {
+                var w = AsDict(item, "input_weapon");
+                string ammo = Str(w, "a");
+                if (String.IsNullOrEmpty(ammo)) throw new AuditException("input_weapon_ammo");
+                double? splash = ReadSnapshotExtension(w, "sps", "RadiusSplashSuppressDamagesGRU");
+                double? dispMin = ReadSnapshotExtension(w, "dmn", "DispersionAtMinRangeGRU");
+                double? dispMax = ReadSnapshotExtension(w, "dmx", "DispersionAtMaxRangeGRU");
+                double?[] candidate = new double?[] { splash, dispMin, dispMax };
+                double?[] prior;
+                if (map.TryGetValue(ammo, out prior))
+                {
+                    if (!NullableDoubleEquals(prior[0], candidate[0])
+                        || !NullableDoubleEquals(prior[1], candidate[1])
+                        || !NullableDoubleEquals(prior[2], candidate[2]))
+                        throw new AuditException("input_ammunition_extension_conflict");
+                }
+                else map[ammo] = candidate;
+            }
+        }
+        return map;
+    }
+
+    static double? ReadSnapshotExtension(Dictionary<string, object> weapon, string topKey, string paramKey)
+    {
+        double? top = OptionalNumber(weapon, topKey);
+        double? fromParams = null;
+        object prObj;
+        if (weapon.TryGetValue("pr", out prObj) && prObj != null)
+            fromParams = OptionalNumber(AsDict(prObj, "input_weapon_params"), paramKey);
+        if (top.HasValue && fromParams.HasValue && !NullableDoubleEquals(top, fromParams))
+            throw new AuditException("input_ammunition_extension_conflict");
+        return top ?? fromParams;
+    }
+
+    static double? OptionalNumber(Dictionary<string, object> d, string key)
+    {
+        object v;
+        if (!d.TryGetValue(key, out v) || v == null) return null;
+        return ToDouble(v, key);
+    }
+
+    static bool NullableDoubleEquals(double? a, double? b)
+    {
+        if (!a.HasValue && !b.HasValue) return true;
+        if (!a.HasValue || !b.HasValue) return false;
+        return a.Value == b.Value;
     }
 
     static void CheckCodec(IList codecList, string idKey, IList sourceList, string sourceIdKey, bool isUnit, string diag)
