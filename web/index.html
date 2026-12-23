@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'self'">
+  <title>WARNerd Web V1 // Patch Notes &amp; Public Data</title>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/app.css">
+  <script src="shared/bridge.js" defer></script>
+  <script src="js/i18n.js" defer></script>
+  <script src="js/vdt-model.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <div id="degradedBanner" class="degraded-banner hidden" role="status" aria-live="polite">
+      <div>
+        <span id="degradedBadge" class="degraded-badge">OFFLINE DEGRADED</span>
+        <span id="degradedText"></span>
+      </div>
+      <button id="degradedImportBtn" type="button" class="btn-action"></button>
+    </div>
+
+    <div id="noticeBar" class="notice-bar hidden" role="alert" aria-live="assertive">
+      <span id="noticeText"></span>
+      <button id="noticeCloseBtn" type="button" class="notice-close">×</button>
+    </div>
+
+    <header class="topbar">
+      <div class="top-row1">
+        <div class="brand">
+          <img class="brand-icon" src="assets/icons/brand-mark.svg" alt="WARNerd">
+          <span class="brand-title">WARNERD // WEB V1</span>
+          <span id="brandSub" class="brand-sub">PUBLIC STATIC EDITION</span>
+          <span id="runtimePill" class="runtime-pill">init</span>
+        </div>
+
+        <nav id="moduleNav" class="module-nav" aria-label="Primary Modules">
+          <button type="button" class="mod-btn on" data-module="patch" id="modBtnPatch"></button>
+          <button type="button" class="mod-btn" data-module="units-db" id="modBtnUnitDb"></button>
+          <button type="button" class="mod-btn" data-module="deck" id="modBtnDeck"></button>
+        </nav>
+
+        <div class="top-controls">
+          <div id="langGroup" class="seg-group" role="group" aria-label="Language">
+            <button type="button" data-lang="zh-CN" class="on">中文</button>
+            <button type="button" data-lang="en-US">EN</button>
+          </div>
+          <div id="themeGroup" class="seg-group" role="group" aria-label="Theme">
+            <button type="button" data-theme="valley" class="on" id="themeBtnValley"></button>
+            <button type="button" data-theme="wuling" id="themeBtnWuling"></button>
+          </div>
+          <div id="cornerGroup" class="seg-group" role="group" aria-label="Corners">
+            <button type="button" data-corners="sharp" class="on" id="cornerBtnSharp"></button>
+            <button type="button" data-corners="round" id="cornerBtnRound"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="patchToolbar" class="top-row2">
+        <div class="pair-bar">
+          <label for="pairSelect" id="pairLabel" class="unit-row-meta"></label>
+          <select id="pairSelect" class="pair-select" aria-label="Version Pair"></select>
+          <button type="button" id="importBtn" class="btn-action"></button>
+          <input type="file" id="importFileInput" accept=".json,application/json" class="hidden">
+        </div>
+        <div id="sourceMeta" class="unit-row-meta"></div>
+      </div>
+    </header>
+
+    <section id="patchDeck" class="kpi-deck">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div id="kpiDivs" class="kpi-val">0</div>
+          <div id="kpiDivsLabel" class="kpi-label"></div>
+        </div>
+        <div class="kpi-card">
+          <div id="kpiUnits" class="kpi-val">0</div>
+          <div id="kpiUnitsLabel" class="kpi-label"></div>
+        </div>
+        <div class="kpi-card">
+          <div id="kpiChanges" class="kpi-val">0</div>
+          <div id="kpiChangesLabel" class="kpi-label"></div>
+        </div>
+        <div class="balance-card">
+          <div class="balance-legend">
+            <span id="balBuff" class="c-good"></span>
+            <span id="balNeu" class="c-neu"></span>
+            <span id="balNerf" class="c-bad"></span>
+          </div>
+          <div class="balance-track" aria-hidden="true">
+            <div id="barBuff" class="bt-g"></div>
+            <div id="barNeu" class="bt-n"></div>
+            <div id="barNerf" class="bt-b"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="viewTabs" class="view-tabs" role="tablist" aria-label="Patch Perspectives">
+        <button type="button" class="vtab on" role="tab" data-tab="tldr" id="tabBtnTldr">
+          <span class="vtab-label"></span><span class="vtab-cnt" id="cntTldr">0</span>
+        </button>
+        <button type="button" class="vtab" role="tab" data-tab="units" id="tabBtnUnits">
+          <span class="vtab-label"></span><span class="vtab-cnt" id="cntUnits">0</span>
+        </button>
+        <button type="button" class="vtab" role="tab" data-tab="divisions" id="tabBtnDivisions">
+          <span class="vtab-label"></span><span class="vtab-cnt" id="cntDivisions">0</span>
+        </button>
+        <button type="button" class="vtab" role="tab" data-tab="weapons" id="tabBtnWeapons">
+          <span class="vtab-label"></span><span class="vtab-cnt" id="cntWeapons">0</span>
+        </button>
+        <button type="button" class="vtab" role="tab" data-tab="mechanics" id="tabBtnMechanics">
+          <span class="vtab-label"></span><span class="vtab-cnt" id="cntMechanics">0</span>
+        </button>
+      </div>
+
+      <div class="filter-row">
+        <div class="search-wrap">
+          <input id="searchInput" class="search-input" type="search" autocomplete="off" spellcheck="false">
+          <button id="searchClearBtn" type="button" class="search-clear hidden" aria-label="Clear">×</button>
+        </div>
+        <div id="coalChips" class="chip-group" role="group" aria-label="Coalition Filter">
+          <button type="button" class="fchip on" data-coal="ALL" id="coalAll"></button>
+          <button type="button" class="fchip" data-coal="NATO">NATO</button>
+          <button type="button" class="fchip" data-coal="PACT">PACT</button>
+          <button type="button" class="fchip" data-coal="OTHER" id="coalOther"></button>
+        </div>
+        <div id="impactChips" class="chip-group" role="group" aria-label="Impact Filter">
+          <button type="button" class="fchip on" data-impact="ALL" id="impactAll"></button>
+          <button type="button" class="fchip" data-impact="buff" id="impactBuff"></button>
+          <button type="button" class="fchip" data-impact="neutral" id="impactNeu"></button>
+          <button type="button" class="fchip" data-impact="nerf" id="impactNerf"></button>
+        </div>
+      </div>
+    </section>
+
+    <main id="mainContent" class="main-content" tabindex="-1"></main>
+  </div>
+</body>
+</html>

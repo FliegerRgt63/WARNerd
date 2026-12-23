@@ -1,0 +1,50 @@
+/* WARNerd Web V1 Design Tokens (Industrial Dark — Valley Yellow & Wuling Cyan) */
+:root {
+  color-scheme: dark;
+  --bg: #0f1010;
+  --bg1: #161819;
+  --bg2: #1d2022;
+  --bg3: #25292c;
+  --line: #2e3336;
+  --line2: #42494d;
+  --txt: #eceee9;
+  --txt2: #a0a6a1;
+  --txt3: #767d78;
+  --acc: #FFF500;
+  --acc-dim: rgba(255, 245, 0, 0.14);
+  --acc-txt: #0f1010;
+  --good: #4ade80;
+  --good-bg: rgba(74, 222, 128, 0.13);
+  --good-bd: rgba(74, 222, 128, 0.38);
+  --bad: #f87171;
+  --bad-bg: rgba(248, 113, 113, 0.13);
+  --bad-bd: rgba(248, 113, 113, 0.38);
+  --neu: #facc15;
+  --neu-bg: rgba(250, 204, 21, 0.11);
+  --neu-bd: rgba(250, 204, 21, 0.34);
+  --nato: #60a5fa;
+  --nato-bg: rgba(37, 99, 235, 0.22);
+  --pact: #f87171;
+  --pact-bg: rgba(220, 38, 38, 0.22);
+  --warn-bg: rgba(245, 158, 11, 0.16);
+  --warn-bd: rgba(245, 158, 11, 0.55);
+  --warn-txt: #fbbf24;
+  --r-sm: 0px;
+  --r-md: 2px;
+  --r-lg: 2px;
+  --font-ui: "IBM Plex Sans SC", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-head: "Space Grotesk", "IBM Plex Sans SC", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", "Consolas", monospace;
+}
+
+body.theme-wuling {
+  --acc: #14D0D0;
+  --acc-dim: rgba(20, 208, 208, 0.16);
+  --acc-txt: #091314;
+}
+
+body.corners-round {
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+}
