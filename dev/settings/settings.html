@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
+<head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://warnerd-assets.local; font-src 'self' https://warnerd-assets.local; img-src 'self' data: https://warnerd-assets.local https://warnerd-background.local; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WARNerd · 系统设置 / 2.1</title>
 <link rel="stylesheet" href="../../assets/fonts/warnerd-fonts.css">
@@ -208,6 +210,7 @@ body.embedded header{display:none}
   footer{min-height:50px}
 }
 </style>
+</head>
 <body>
 <div id="app">
 <header><div class="brand"><b>WAR</b>Nerd</div><span class="crumb">/ &nbsp; SYSTEM SETTINGS</span><div class="langs push" id="language"></div><button id="back" data-label="← 主页|← Home"></button></header>
@@ -266,8 +269,288 @@ body.embedded header{display:none}
 </div>
 <script>
 const $=id=>document.getElementById(id)
-const bridge=window.chrome?.webview
-const send=(type,data={})=>bridge?.postMessage({type,...data})
+const settingsBridge=(function(){
+  'use strict'
+  const PROTOCOL='warnerd-bridge-v1'
+  const BRIDGE_VERSION='1.0.0'
+  const MAX_JSON_DEPTH=64
+  const OUTBOUND_ACTIONS=Object.freeze({
+    'bridge.getCapabilities':true,
+    'settings.init':true,
+    'settings.ready':true,
+    'settings.draft':true,
+    'settings.trial':true,
+    'settings.apply':true,
+    'settings.restore':true,
+    'settings.leave':true
+  })
+  const INBOUND_ACTIONS=Object.freeze({
+    'settings.init':true,
+    'settings.language':true,
+    'settings.back':true,
+    'settings.saved':true,
+    'settings.restore':true,
+    'settings.error':true
+  })
+  const ERROR_META=Object.freeze({
+    BRIDGE_UNAVAILABLE:{category:'transport',retryable:false,userMessageKey:'err.bridge_unavailable'},
+    CAPABILITY_UNSUPPORTED:{category:'transport',retryable:false,userMessageKey:'err.capability_unsupported'},
+    CONTRACT_VERSION_UNSUPPORTED:{category:'contract',retryable:false,userMessageKey:'err.contract_version_unsupported'},
+    CONTRACT_SCHEMA_INVALID:{category:'contract',retryable:false,userMessageKey:'err.contract_schema_invalid'},
+    ACTION_FORBIDDEN:{category:'security',retryable:false,userMessageKey:'err.action_forbidden'},
+    JSON_PARSE_ERROR:{category:'input',retryable:false,userMessageKey:'err.json_parse_error'}
+  })
+  const nowUtc=()=>new Date().toISOString()
+  const isForbiddenKey=k=>k==='__proto__'||k==='constructor'||k==='prototype'
+  function sanitizeDetail(text){
+    if(typeof text!=='string'||!text)return ''
+    let s=text
+      .replace(/[A-Za-z]:\\[^\s"'<>]+/g,'[redacted-path]')
+      .replace(/[A-Za-z]:\/[^\s"'<>]+/g,'[redacted-path]')
+      .replace(/\/(?:Users|home|tmp|var|etc)\/[^\s"'<>]+/g,'[redacted-path]')
+      .replace(/[\r\n\t]+/g,' ')
+      .replace(/[\x00-\x1f\x7f]/g,'')
+      .trim()
+    return s.length>220?(s.slice(0,220)+'...'):s
+  }
+  function createBridgeError(code,detail,source,reason){
+    const safeCode=Object.prototype.hasOwnProperty.call(ERROR_META,code)?code:'CONTRACT_SCHEMA_INVALID'
+    const meta=ERROR_META[safeCode]
+    const err={
+      code:safeCode,category:meta.category,retryable:meta.retryable,userMessageKey:meta.userMessageKey,
+      detailSanitized:sanitizeDetail(detail||safeCode),
+      source:(source==='bridge'||source==='host'||source==='network'||source==='validator')?source:'bridge'
+    }
+    if(typeof reason==='string'&&/^[a-z0-9_.-]{1,64}$/i.test(reason))err.reason=reason
+    return Object.freeze(err)
+  }
+  const isBridgeError=o=>Boolean(o&&typeof o==='object'&&typeof o.code==='string'&&Object.prototype.hasOwnProperty.call(ERROR_META,o.code))
+  function scanJsonDepth(jsonText,maxDepth){
+    let depth=0,inStr=false,escaped=false
+    for(let i=0;i<jsonText.length;i++){
+      const ch=jsonText.charCodeAt(i)
+      if(inStr){
+        if(escaped)escaped=false
+        else if(ch===92)escaped=true
+        else if(ch===34)inStr=false
+        continue
+      }
+      if(ch===34)inStr=true
+      else if(ch===123||ch===91){depth++;if(depth>maxDepth)return false}
+      else if(ch===125||ch===93){depth--;if(depth<0)return true}
+    }
+    return true
+  }
+  function assertSafeObjectGraph(value,maxDepth,source){
+    const limit=typeof maxDepth==='number'?maxDepth:MAX_JSON_DEPTH
+    const src=source||'validator'
+    if(value===null||typeof value!=='object')return
+    const stack=[{node:value,depth:1,exit:false}]
+    const ancestors=new Set()
+    while(stack.length>0){
+      const cur=stack.pop(),node=cur.node
+      if(cur.exit){ancestors.delete(node);continue}
+      if(cur.depth>limit)throw createBridgeError('CONTRACT_SCHEMA_INVALID','JSON nesting depth exceeds maximum allowed.',src,'max_depth_exceeded')
+      if(ancestors.has(node))throw createBridgeError('CONTRACT_SCHEMA_INVALID','Circular reference rejected.',src,'circular_reference')
+      ancestors.add(node)
+      stack.push({node,depth:cur.depth,exit:true})
+      if(Array.isArray(node)){
+        for(let i=0;i<node.length;i++){
+          const item=node[i]
+          if(typeof item==='number'&&!Number.isFinite(item))throw createBridgeError('CONTRACT_SCHEMA_INVALID','Non-finite number rejected.',src,'non_finite_number')
+          if(item!==null&&typeof item==='object')stack.push({node:item,depth:cur.depth+1,exit:false})
+        }
+      }else{
+        const keys=Object.getOwnPropertyNames(node)
+        for(let k=0;k<keys.length;k++){
+          const key=keys[k]
+          if(isForbiddenKey(key))throw createBridgeError('CONTRACT_SCHEMA_INVALID','Forbidden prototype pollution key rejected.',src,'prototype_pollution_key')
+          const val=node[key]
+          if(typeof val==='number'&&!Number.isFinite(val))throw createBridgeError('CONTRACT_SCHEMA_INVALID','Non-finite number rejected.',src,'non_finite_number')
+          if(val!==null&&typeof val==='object')stack.push({node:val,depth:cur.depth+1,exit:false})
+        }
+      }
+    }
+  }
+  function parseJsonStrictText(text,opts){
+    const options=opts||{}
+    const requireObjectRoot=options.requireObjectRoot!==false
+    const maxDepth=typeof options.maxDepth==='number'?options.maxDepth:MAX_JSON_DEPTH
+    const src=options.source||'validator'
+    if(typeof text!=='string')throw createBridgeError('JSON_PARSE_ERROR','JSON input must be a string.',src,'not_a_string')
+    if(text.length>0&&text.charCodeAt(0)===0xFEFF)throw createBridgeError('CONTRACT_SCHEMA_INVALID','BOM is forbidden in strict JSON input.',src,'bom_forbidden')
+    if(!scanJsonDepth(text,maxDepth))throw createBridgeError('CONTRACT_SCHEMA_INVALID','JSON nesting depth exceeds maximum allowed.',src,'max_depth_exceeded')
+    let protoHit=false,parsed
+    try{
+      parsed=JSON.parse(text,(key,val)=>{
+        if(key&&isForbiddenKey(key)){protoHit=true;throw new Error('__PROTO_POLLUTION__')}
+        return val
+      })
+    }catch(e){
+      if(protoHit||(e&&e.message==='__PROTO_POLLUTION__'))throw createBridgeError('CONTRACT_SCHEMA_INVALID','Forbidden prototype pollution key rejected.',src,'prototype_pollution_key')
+      throw createBridgeError('JSON_PARSE_ERROR','Malformed JSON syntax.',src,'json_syntax_error')
+    }
+    if(requireObjectRoot&&(parsed===null||typeof parsed!=='object'||Array.isArray(parsed))){
+      throw createBridgeError('CONTRACT_SCHEMA_INVALID','Top-level JSON value must be a plain object.',src,'root_not_object')
+    }
+    assertSafeObjectGraph(parsed,maxDepth,src)
+    return parsed
+  }
+
+  const webview=(window.chrome&&window.chrome.webview&&typeof window.chrome.webview.postMessage==='function')?window.chrome.webview:null
+  const runtime=webview?'desktop-webview2':((location&&(location.protocol==='http:'||location.protocol==='https:'))?'web-http':'web-file-fallback')
+  const transport=webview?'webview2-postmessage':'embedded-static'
+  const capabilities=Object.freeze({
+    protocol:PROTOCOL,
+    bridgeVersion:BRIDGE_VERSION,
+    runtime,
+    transport,
+    policyMode:webview?'desktop-host-controlled':'public-only',
+    canFetchSameOriginData:false,
+    canImportLocalJson:false,
+    canPersistUiPrefs:true,
+    canCopyText:false,
+    canExportOfflineHtml:false,
+    canOpenAllowedExternalUrl:false,
+    canToggleDevMode:false,
+    supportsSubtleCryptoSha256:Boolean(window.crypto&&window.crypto.subtle&&typeof window.crypto.subtle.digest==='function'),
+    modules:Object.freeze({patchDiffs:false,unitDb:false,deckCodec:false,settings:Boolean(webview)})
+  })
+
+  let requestSeq=0,eventSeq=0
+  const listeners=new Map()
+  const securityRejections=[]
+  function recordRejection(err){
+    securityRejections.push(err)
+    if(securityRejections.length>64)securityRejections.shift()
+    emit('bridge.security',err,{track:'security',seq:null})
+  }
+  function nextRequest(action,payload){
+    requestSeq+=1
+    return Object.freeze({protocol:PROTOCOL,type:'request',id:'req-'+String(requestSeq).padStart(6,'0'),seq:requestSeq,action,payload:payload===undefined?{}:payload,timestampUtc:nowUtc()})
+  }
+  const makeOk=(req,data)=>Object.freeze({protocol:PROTOCOL,type:'response',id:req.id,seq:req.seq,action:req.action,ok:true,data:data===undefined?null:data,error:null,timestampUtc:nowUtc()})
+  function makeErr(req,err){
+    const be=isBridgeError(err)?err:createBridgeError('CONTRACT_SCHEMA_INVALID',err&&err.message?err.message:'Bridge error','bridge')
+    return Object.freeze({protocol:PROTOCOL,type:'response',id:req.id,seq:req.seq,action:req.action,ok:false,data:null,error:be,timestampUtc:nowUtc()})
+  }
+  function emit(eventName,payload,meta){
+    eventSeq+=1
+    const env=Object.freeze({protocol:PROTOCOL,type:'event',id:null,event:String(eventName),seq:(meta&&typeof meta.seq==='number')?meta.seq:eventSeq,payload:payload===undefined?null:payload,timestampUtc:nowUtc()})
+    const set=listeners.get(eventName)
+    if(set)set.forEach(fn=>{try{fn(env,meta||{})}catch(_e){}})
+    const wild=listeners.get('*')
+    if(wild)wild.forEach(fn=>{try{fn(env,meta||{})}catch(_e){}})
+    return env
+  }
+  function on(eventName,handler){
+    if(typeof handler!=='function')return ()=>{}
+    const key=String(eventName||'*')
+    if(!listeners.has(key))listeners.set(key,new Set())
+    listeners.get(key).add(handler)
+    return ()=>{const s=listeners.get(key);if(s)s.delete(handler)}
+  }
+  function invoke(action,payload){
+    const act=String(action||'')
+    const req=nextRequest(act,payload===undefined?{}:payload)
+    try{assertSafeObjectGraph(req.payload,MAX_JSON_DEPTH,'validator')}
+    catch(err){
+      const be=isBridgeError(err)?err:createBridgeError('CONTRACT_SCHEMA_INVALID','Unsafe outbound payload.','validator')
+      recordRejection(be)
+      return makeErr(req,be)
+    }
+    if(!Object.prototype.hasOwnProperty.call(OUTBOUND_ACTIONS,act)){
+      const be=createBridgeError('ACTION_FORBIDDEN','Disallowed settings bridge action.','bridge','action_not_in_allowlist')
+      recordRejection(be)
+      return makeErr(req,be)
+    }
+    if(act==='bridge.getCapabilities')return makeOk(req,capabilities)
+    if(!webview)return makeErr(req,createBridgeError('CAPABILITY_UNSUPPORTED','Desktop host bridge is unavailable in '+runtime+'.','bridge','desktop_only_action'))
+    const sub=act.slice('settings.'.length)
+    const p=req.payload||{}
+    const wireMsg=p.settings!==undefined?{type:sub,settings:p.settings}:{type:sub}
+    try{
+      webview.postMessage(wireMsg)
+      return makeOk(req,{dispatched:true})
+    }catch(_e){
+      return makeErr(req,createBridgeError('BRIDGE_UNAVAILABLE','Failed to post message to WebView2 host.','host','post_message_failed'))
+    }
+  }
+  function normalizeInboundMessage(raw){
+    let msg
+    if(typeof raw==='string')msg=parseJsonStrictText(raw,{requireObjectRoot:true,source:'host'})
+    else if(raw!==null&&typeof raw==='object'&&!Array.isArray(raw)){assertSafeObjectGraph(raw,MAX_JSON_DEPTH,'host');msg=raw}
+    else throw createBridgeError('CONTRACT_SCHEMA_INVALID','Host message must be a JSON object.','host','invalid_message_root')
+
+    if(Object.prototype.hasOwnProperty.call(msg,'protocol')&&msg.protocol!==undefined){
+      if(msg.protocol!==PROTOCOL)throw createBridgeError('CONTRACT_VERSION_UNSUPPORTED','Unsupported bridge protocol.','host','protocol_mismatch')
+      const envSeq=(typeof msg.seq==='number'&&Number.isInteger(msg.seq)&&msg.seq>0)?msg.seq:null
+      if(msg.type==='event'||msg.type==='request'){
+        if(msg.type==='event'&&Object.prototype.hasOwnProperty.call(msg,'id')&&msg.id!==null){
+          throw createBridgeError('CONTRACT_SCHEMA_INVALID','BridgeEvent must keep top-level id: null.','host','event_non_null_id')
+        }
+        const actionName=typeof msg.event==='string'?msg.event:(typeof msg.action==='string'?msg.action:'')
+        if(!Object.prototype.hasOwnProperty.call(INBOUND_ACTIONS,actionName)){
+          throw createBridgeError('ACTION_FORBIDDEN','Unknown or disallowed settings inbound action.','host','inbound_action_forbidden')
+        }
+        const payload=(msg.payload!==undefined&&msg.payload!==null)?msg.payload:{}
+        if(typeof payload!=='object'||Array.isArray(payload))throw createBridgeError('CONTRACT_SCHEMA_INVALID','Bridge envelope payload must be a plain object.','host','invalid_payload')
+        return {track:'v1',action:actionName,payload,seq:envSeq}
+      }
+      if(msg.type==='response'){
+        if(typeof msg.ok!=='boolean')throw createBridgeError('CONTRACT_SCHEMA_INVALID','BridgeResponse requires boolean ok.','host','invalid_response_ok')
+        const rawAction=typeof msg.action==='string'?msg.action:(typeof msg.event==='string'?msg.event:'')
+        if(msg.ok){
+          if(msg.error!==null&&msg.error!==undefined)throw createBridgeError('CONTRACT_SCHEMA_INVALID','Successful BridgeResponse must set error: null.','host','response_error_not_null')
+          const resolved=(rawAction==='settings.apply'&&msg.data&&typeof msg.data==='object'&&msg.data.settings)?'settings.saved':rawAction
+          if(!Object.prototype.hasOwnProperty.call(INBOUND_ACTIONS,resolved)){
+            throw createBridgeError('ACTION_FORBIDDEN','Unknown or disallowed settings response action.','host','inbound_action_forbidden')
+          }
+          const payload=(msg.data!==null&&msg.data!==undefined)?msg.data:{}
+          if(typeof payload!=='object'||Array.isArray(payload))throw createBridgeError('CONTRACT_SCHEMA_INVALID','BridgeResponse data must be a plain object.','host','invalid_response_data')
+          return {track:'v1',action:resolved,payload,seq:envSeq}
+        }
+        if(msg.data!==null&&msg.data!==undefined)throw createBridgeError('CONTRACT_SCHEMA_INVALID','Failed BridgeResponse must set data: null.','host','response_data_not_null')
+        if(!msg.error||typeof msg.error!=='object'||Array.isArray(msg.error))throw createBridgeError('CONTRACT_SCHEMA_INVALID','Failed BridgeResponse requires error object.','host','missing_response_error')
+        if(rawAction&&!Object.prototype.hasOwnProperty.call(OUTBOUND_ACTIONS,rawAction)&&!Object.prototype.hasOwnProperty.call(INBOUND_ACTIONS,rawAction)){
+          throw createBridgeError('ACTION_FORBIDDEN','Disallowed action on failed BridgeResponse.','host','inbound_action_forbidden')
+        }
+        const errPayload={message:sanitizeDetail(msg.error.detailSanitized||msg.error.message||msg.error.code||''),code:typeof msg.error.code==='string'?msg.error.code:'CONTRACT_SCHEMA_INVALID'}
+        return {track:'v1',action:'settings.error',payload:errPayload,seq:envSeq}
+      }
+      throw createBridgeError('CONTRACT_SCHEMA_INVALID','Unknown warnerd-bridge-v1 envelope type.','host','unknown_envelope_type')
+    }
+
+    if(typeof msg.type!=='string')throw createBridgeError('CONTRACT_SCHEMA_INVALID','Legacy host message missing string type.','host','missing_legacy_type')
+    const mapped='settings.'+msg.type
+    if(!Object.prototype.hasOwnProperty.call(INBOUND_ACTIONS,mapped))throw createBridgeError('ACTION_FORBIDDEN','Unknown legacy settings message type.','host','legacy_type_forbidden')
+    const legacySeq=(typeof msg.seq==='number'&&Number.isInteger(msg.seq)&&msg.seq>0)?msg.seq:null
+    return {track:'legacy',action:mapped,payload:msg,seq:legacySeq}
+  }
+  if(webview&&typeof webview.addEventListener==='function'){
+    webview.addEventListener('message',ev=>{
+      try{
+        const normalized=normalizeInboundMessage(ev?ev.data:null)
+        emit(normalized.action,normalized.payload,{track:normalized.track,seq:normalized.seq})
+      }catch(err){
+        recordRejection(isBridgeError(err)?err:createBridgeError('CONTRACT_SCHEMA_INVALID','Rejected malformed host message.','host'))
+      }
+    })
+  }
+  const instance=Object.freeze({
+    PROTOCOL,BRIDGE_VERSION,protocol:PROTOCOL,bridgeVersion:BRIDGE_VERSION,
+    isDesktopHost:Boolean(webview),
+    getCapabilities:()=>capabilities,
+    invoke,on,
+    getSecurityRejections:()=>securityRejections.slice(),
+    parseJsonStrictText,assertSafeObjectGraph,sanitizeDetail
+  })
+  try{Object.defineProperty(window,'WARNerdBridge',{value:instance,writable:false,enumerable:true,configurable:false})}
+  catch(_e){window.WARNerdBridge=instance}
+  return instance
+})()
+const bridge=settingsBridge.isDesktopHost?settingsBridge:null
+const send=(type,data={})=>settingsBridge.invoke('settings.'+type,data)
 document.body.classList.toggle('embedded',!!bridge||new URLSearchParams(location.search).has('host'))
 const defaults={mode:0,size:"1280x800",remember:true,language:0,theme:0,corners:0,layout:0,art:0,shade:50}
 const sizes=[[1120,720],[1280,800],[1366,768],[1440,900],[1600,900],[1920,1080],[2560,1440]]
@@ -280,9 +563,24 @@ const knownArt=new Map(pictures.map((p,i)=>[p.toLowerCase(),labels[i]]))
 
 const key='warnerd.settings.sample.v2.1'
 const validSize=(w,h)=>Number.isInteger(w)&&Number.isInteger(h)&&w>=1120&&h>=720&&w<=7680&&h<=4320
+const pickSettings=(src,base)=>{
+  const out={...base}
+  if(!src||typeof src!=='object'||Array.isArray(src))return out
+  for(const k of Object.keys(defaults)){
+    if(!Object.prototype.hasOwnProperty.call(src,k))continue
+    const val=src[k]
+    if(k==='size'&&typeof val==='string'&&/^\d+x\d+$/.test(val)&&validSize(...val.split('x').map(Number)))out[k]=val
+    else if(k==='remember'&&typeof val==='boolean')out[k]=val
+    else if(k==='shade'&&Number.isInteger(val)&&val>=0&&val<=100)out[k]=val
+    else if(k==='art'&&Number.isInteger(val)&&val>=0&&val<Math.max(1,pictures.length))out[k]=val
+    else if(choices[k]&&Number.isInteger(val)&&val>=0&&val<choices[k].length)out[k]=val
+  }
+  return out
+}
 let saved={...defaults}
 try{
-  const data=!bridge&&JSON.parse(localStorage.getItem(key))
+  const rawStored=!bridge&&localStorage.getItem(key)
+  const data=rawStored?settingsBridge.parseJsonStrictText(rawStored,{requireObjectRoot:true,source:'bridge'}):null
   if(data) for(const k of Object.keys(defaults)){
     const val=data[k]
     if(k==='size' && typeof val==='string' && /^\d+x\d+$/.test(val) && validSize(...val.split('x').map(Number))
@@ -587,40 +885,54 @@ if(bridge){
   $('shade').max=100
   defaults.shade=75
   $('app').inert=true
-  bridge.addEventListener('message',({data:m})=>{
-    if(m.type==='init'){
-      pictures.splice(0,pictures.length,...m.files)
-      labels.splice(0,labels.length,...pictures.map(file=>file?
-        knownArt.get(file.replace(/\.[^.]+$/,'').toLowerCase())||file:'无背景|No background'))
-      saved={...defaults,...m.settings}
-      draft={...saved,...(m.draft||{})}
-      buildFilm()
-      $('app').inert=false
-      compare(false)
-      render()
-      $('film').children[draft.art]?.scrollIntoView({block:'nearest',inline:'nearest'})
-      document.querySelector('main').scrollTop=0
-      send('ready')
-      hostReady=true
-      if(m.recovered)status(tr('设置页已恢复，请检查更改|Settings recovered. Review changes.'))
-    }else if(m.type==='language'){
+  settingsBridge.on('settings.init',ev=>{
+    const m=ev.payload||{}
+    const safeFiles=Array.isArray(m.files)?m.files.filter(f=>typeof f==='string'&&!/[\x00-\x1f\\/]|\.\./.test(f)):['']
+    if(safeFiles.length===0)safeFiles.push('')
+    pictures.splice(0,pictures.length,...safeFiles)
+    labels.splice(0,labels.length,...pictures.map(file=>file?
+      knownArt.get(file.replace(/\.[^.]+$/,'').toLowerCase())||file:'无背景|No background'))
+    saved=pickSettings(m.settings,defaults)
+    draft=pickSettings(m.draft,saved)
+    buildFilm()
+    $('app').inert=false
+    compare(false)
+    render()
+    $('film').children[draft.art]?.scrollIntoView({block:'nearest',inline:'nearest'})
+    document.querySelector('main').scrollTop=0
+    send('ready')
+    hostReady=true
+    if(m.recovered)status(tr('设置页已恢复，请检查更改|Settings recovered. Review changes.'))
+  })
+  settingsBridge.on('settings.language',ev=>{
+    const m=ev.payload||{}
+    if(Number.isInteger(m.language)&&(m.language===0||m.language===1)){
       saved.language=draft.language=m.language
       render()
       if(!$('large').hidden)scene($('zoom'),draft)
-    }else if(m.type==='back'){
-      if(!$('large').hidden)finish()
-      else if(document.querySelector('dialog[open]'))document.querySelector('dialog[open]').close()
-      else $('back').click()
-    }else if(m.type==='saved'){
-      saved={...m.settings};draft={...saved};render()
-      status(tr('设置已保存|Settings saved'))
-    }else if(m.type==='restore'||m.type==='error'){
-      if(trial)finish()
-      draft.mode=saved.mode;draft.size=saved.size
-      render()
-      status(m.message||tr('已还原显示设置|Display restored'))
     }
   })
+  settingsBridge.on('settings.back',()=>{
+    if(!$('large').hidden)finish()
+    else if(document.querySelector('dialog[open]'))document.querySelector('dialog[open]').close()
+    else $('back').click()
+  })
+  settingsBridge.on('settings.saved',ev=>{
+    const m=ev.payload||{}
+    saved=pickSettings(m.settings,saved)
+    draft={...saved}
+    render()
+    status(tr('设置已保存|Settings saved'))
+  })
+  const handleRestoreOrError=ev=>{
+    const m=ev.payload||{}
+    if(trial)finish()
+    draft.mode=saved.mode;draft.size=saved.size
+    render()
+    status(settingsBridge.sanitizeDetail(m.message||'')||tr('已还原显示设置|Display restored'))
+  }
+  settingsBridge.on('settings.restore',handleRestoreOrError)
+  settingsBridge.on('settings.error',handleRestoreOrError)
   send('init')
 }else render()
 new ResizeObserver(()=>{

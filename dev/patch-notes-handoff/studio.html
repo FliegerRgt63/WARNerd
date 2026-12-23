@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://warnerd-assets.local; font-src https://warnerd-assets.local; img-src data: https://warnerd-assets.local">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://warnerd-assets.local; font-src 'self' https://warnerd-assets.local; img-src 'self' data: https://warnerd-assets.local; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <link rel="stylesheet" href="https://warnerd-assets.local/fonts/warnerd-fonts.css">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1677,12 +1677,433 @@ body.theme-round .swap-tip { border-radius: 4px; }
 
 <div class="toast" id="toast"></div>
 
+<script type="application/json" id="warnerd-offline-snapshot">null</script>
 <script>
 const exportDocument = null;
 </script>
 <script>
 (function () {
   'use strict';
+
+  // ===== Embedded Desktop Dual-Track WARNerdBridge Adapter (bridge-v1 v1.0.0) =====
+  const BRIDGE_PROTOCOL = 'warnerd-bridge-v1';
+  const BRIDGE_VERSION = '1.0.0';
+  const OFFLINE_SNAPSHOT_ID = 'warnerd-offline-snapshot';
+  const MAX_JSON_DEPTH = 64;
+  const STUDIO_OUTBOUND_ACTIONS = Object.freeze({
+    'bridge.getCapabilities': true,
+    'studio.generate': true,
+    'studio.exportHtml': true,
+    'studio.unit': true,
+    'studio.rendered': true
+  });
+  const STUDIO_INBOUND_ACTIONS = Object.freeze({
+    'studio.appearance': true,
+    'studio.versions': true,
+    'studio.loading': true,
+    'studio.report': true,
+    'studio.error': true,
+    'studio.toast': true
+  });
+  const BRIDGE_ERROR_META = Object.freeze({
+    BRIDGE_UNAVAILABLE: { category: 'transport', retryable: false, userMessageKey: 'err.bridge_unavailable' },
+    CAPABILITY_UNSUPPORTED: { category: 'transport', retryable: false, userMessageKey: 'err.capability_unsupported' },
+    CONTRACT_VERSION_UNSUPPORTED: { category: 'contract', retryable: false, userMessageKey: 'err.contract_version_unsupported' },
+    CONTRACT_SCHEMA_INVALID: { category: 'contract', retryable: false, userMessageKey: 'err.contract_schema_invalid' },
+    ACTION_FORBIDDEN: { category: 'security', retryable: false, userMessageKey: 'err.action_forbidden' },
+    JSON_PARSE_ERROR: { category: 'input', retryable: false, userMessageKey: 'err.json_parse_error' }
+  });
+
+  function nowUtc() { return new Date().toISOString(); }
+  function isForbiddenKey(k) { return k === '__proto__' || k === 'constructor' || k === 'prototype'; }
+  function sanitizeDetail(text) {
+    if (typeof text !== 'string' || !text) return '';
+    let s = text
+      .replace(/[A-Za-z]:\\[^\s"'<>]+/g, '[redacted-path]')
+      .replace(/[A-Za-z]:\/[^\s"'<>]+/g, '[redacted-path]')
+      .replace(/\/(?:Users|home|tmp|var|etc)\/[^\s"'<>]+/g, '[redacted-path]')
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/[\x00-\x1f\x7f]/g, '')
+      .trim();
+    return s.length > 220 ? (s.slice(0, 220) + '...') : s;
+  }
+  function createBridgeError(code, detail, source, reason) {
+    const safeCode = Object.prototype.hasOwnProperty.call(BRIDGE_ERROR_META, code) ? code : 'CONTRACT_SCHEMA_INVALID';
+    const meta = BRIDGE_ERROR_META[safeCode];
+    const err = {
+      code: safeCode,
+      category: meta.category,
+      retryable: meta.retryable,
+      userMessageKey: meta.userMessageKey,
+      detailSanitized: sanitizeDetail(detail || safeCode),
+      source: (source === 'bridge' || source === 'host' || source === 'network' || source === 'validator') ? source : 'bridge'
+    };
+    if (typeof reason === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(reason)) err.reason = reason;
+    return Object.freeze(err);
+  }
+  function isBridgeError(obj) {
+    return Boolean(obj && typeof obj === 'object' && typeof obj.code === 'string' && Object.prototype.hasOwnProperty.call(BRIDGE_ERROR_META, obj.code));
+  }
+  function scanJsonDepth(jsonText, maxDepth) {
+    let depth = 0, inStr = false, escaped = false;
+    for (let i = 0; i < jsonText.length; i++) {
+      const ch = jsonText.charCodeAt(i);
+      if (inStr) {
+        if (escaped) escaped = false;
+        else if (ch === 92) escaped = true;
+        else if (ch === 34) inStr = false;
+        continue;
+      }
+      if (ch === 34) inStr = true;
+      else if (ch === 123 || ch === 91) {
+        depth++;
+        if (depth > maxDepth) return false;
+      } else if (ch === 125 || ch === 93) {
+        depth--;
+        if (depth < 0) return true;
+      }
+    }
+    return true;
+  }
+  function assertSafeObjectGraph(value, maxDepth, source) {
+    const limit = typeof maxDepth === 'number' ? maxDepth : MAX_JSON_DEPTH;
+    const src = source || 'validator';
+    if (value === null || typeof value !== 'object') return;
+    const stack = [{ node: value, depth: 1, exit: false }];
+    const ancestors = new Set();
+    while (stack.length > 0) {
+      const cur = stack.pop();
+      const node = cur.node;
+      if (cur.exit) { ancestors.delete(node); continue; }
+      if (cur.depth > limit) throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'JSON nesting depth exceeds maximum allowed.', src, 'max_depth_exceeded');
+      if (ancestors.has(node)) throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Circular reference rejected.', src, 'circular_reference');
+      ancestors.add(node);
+      stack.push({ node, depth: cur.depth, exit: true });
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) {
+          const item = node[i];
+          if (typeof item === 'number' && !Number.isFinite(item)) throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Non-finite number rejected.', src, 'non_finite_number');
+          if (item !== null && typeof item === 'object') stack.push({ node: item, depth: cur.depth + 1, exit: false });
+        }
+      } else {
+        const keys = Object.getOwnPropertyNames(node);
+        for (let k = 0; k < keys.length; k++) {
+          const key = keys[k];
+          if (isForbiddenKey(key)) throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Forbidden prototype pollution key rejected.', src, 'prototype_pollution_key');
+          const val = node[key];
+          if (typeof val === 'number' && !Number.isFinite(val)) throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Non-finite number rejected.', src, 'non_finite_number');
+          if (val !== null && typeof val === 'object') stack.push({ node: val, depth: cur.depth + 1, exit: false });
+        }
+      }
+    }
+  }
+  function parseJsonStrictText(text, opts) {
+    const options = opts || {};
+    const requireObjectRoot = options.requireObjectRoot !== false;
+    const maxDepth = typeof options.maxDepth === 'number' ? options.maxDepth : MAX_JSON_DEPTH;
+    const src = options.source || 'validator';
+    if (typeof text !== 'string') throw createBridgeError('JSON_PARSE_ERROR', 'JSON input must be a string.', src, 'not_a_string');
+    if (text.length > 0 && text.charCodeAt(0) === 0xFEFF) throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'BOM is forbidden in strict JSON input.', src, 'bom_forbidden');
+    if (!scanJsonDepth(text, maxDepth)) throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'JSON nesting depth exceeds maximum allowed.', src, 'max_depth_exceeded');
+    let protoHit = false;
+    let parsed;
+    try {
+      parsed = JSON.parse(text, (key, val) => {
+        if (key && isForbiddenKey(key)) { protoHit = true; throw new Error('__PROTO_POLLUTION__'); }
+        return val;
+      });
+    } catch (e) {
+      if (protoHit || (e && e.message === '__PROTO_POLLUTION__')) {
+        throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Forbidden prototype pollution key rejected.', src, 'prototype_pollution_key');
+      }
+      throw createBridgeError('JSON_PARSE_ERROR', 'Malformed JSON syntax.', src, 'json_syntax_error');
+    }
+    if (requireObjectRoot && (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))) {
+      throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Top-level JSON value must be a plain object.', src, 'root_not_object');
+    }
+    assertSafeObjectGraph(parsed, maxDepth, src);
+    return parsed;
+  }
+  function serializeJsonDataIsland(value) {
+    assertSafeObjectGraph(value, MAX_JSON_DEPTH, 'validator');
+    return JSON.stringify(value)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+  }
+
+  function probeOfflineSnapshot() {
+    const el = document.getElementById(OFFLINE_SNAPSHOT_ID);
+    if (el && String(el.tagName || '').toUpperCase() === 'SCRIPT' && String(el.getAttribute('type') || '').toLowerCase() === 'application/json') {
+      const rawText = (el.textContent || '').trim();
+      if (rawText.length > 0 && rawText !== 'null') {
+        try {
+          const parsed = parseJsonStrictText(rawText, { requireObjectRoot: true, source: 'validator' });
+          return { present: true, source: 'data-island', doc: parsed, error: null };
+        } catch (err) {
+          return { present: true, source: 'data-island', doc: null, error: isBridgeError(err) ? err : createBridgeError('CONTRACT_SCHEMA_INVALID', 'Invalid offline JSON data island.', 'validator') };
+        }
+      }
+    }
+    try {
+      if (typeof exportDocument !== 'undefined' && exportDocument !== null) {
+        if (typeof exportDocument !== 'object' || Array.isArray(exportDocument)) {
+          return { present: true, source: 'legacy-export-document', doc: null, error: createBridgeError('CONTRACT_SCHEMA_INVALID', 'Legacy exportDocument must be an object.', 'validator') };
+        }
+        assertSafeObjectGraph(exportDocument, MAX_JSON_DEPTH, 'validator');
+        return { present: true, source: 'legacy-export-document', doc: exportDocument, error: null };
+      }
+    } catch (err) {
+      return { present: true, source: 'legacy-export-document', doc: null, error: isBridgeError(err) ? err : createBridgeError('CONTRACT_SCHEMA_INVALID', 'Rejected unsafe legacy exportDocument.', 'validator') };
+    }
+    return { present: false, source: null, doc: null, error: null };
+  }
+
+  function extractReqId(payload, fallbackId) {
+    const candidate = (payload && payload.reqId !== undefined && payload.reqId !== null)
+      ? payload.reqId
+      : ((payload && payload.requestId !== undefined && payload.requestId !== null) ? payload.requestId : fallbackId);
+    if (typeof candidate === 'number' && Number.isInteger(candidate) && candidate > 0) return candidate;
+    if (typeof candidate === 'string' && candidate.trim().length > 0 && candidate.length <= 128) return candidate.trim();
+    return null;
+  }
+
+  function createStudioDesktopBridge(offlineProbe) {
+    const webview = (!offlineProbe.present && window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function')
+      ? window.chrome.webview
+      : null;
+    const runtime = offlineProbe.present
+      ? 'desktop-offline-export'
+      : (webview ? 'desktop-webview2' : ((location && (location.protocol === 'http:' || location.protocol === 'https:')) ? 'web-http' : 'web-file-fallback'));
+    const transport = webview ? 'webview2-postmessage' : 'embedded-static';
+    const capabilities = Object.freeze({
+      protocol: BRIDGE_PROTOCOL,
+      bridgeVersion: BRIDGE_VERSION,
+      runtime,
+      transport,
+      policyMode: runtime === 'desktop-webview2' ? 'desktop-host-controlled' : 'public-only',
+      canFetchSameOriginData: false,
+      canImportLocalJson: false,
+      canPersistUiPrefs: false,
+      canCopyText: Boolean(navigator.clipboard && typeof navigator.clipboard.writeText === 'function'),
+      canExportOfflineHtml: runtime === 'desktop-webview2',
+      canOpenAllowedExternalUrl: false,
+      canToggleDevMode: false,
+      supportsSubtleCryptoSha256: Boolean(window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function'),
+      modules: Object.freeze({ patchDiffs: true, unitDb: false, deckCodec: false, settings: false })
+    });
+
+    let requestSeq = 0;
+    let eventSeq = 0;
+    const listeners = new Map();
+    const securityRejections = [];
+
+    function recordRejection(err) {
+      securityRejections.push(err);
+      if (securityRejections.length > 64) securityRejections.shift();
+      emit('bridge.security', err, { track: 'security', seq: null, reqId: null });
+    }
+    function nextRequest(action, payload) {
+      requestSeq += 1;
+      return Object.freeze({
+        protocol: BRIDGE_PROTOCOL,
+        type: 'request',
+        id: 'req-' + String(requestSeq).padStart(6, '0'),
+        seq: requestSeq,
+        action,
+        payload: payload === undefined ? {} : payload,
+        timestampUtc: nowUtc()
+      });
+    }
+    function makeOk(req, data) {
+      return Object.freeze({ protocol: BRIDGE_PROTOCOL, type: 'response', id: req.id, seq: req.seq, action: req.action, ok: true, data: data === undefined ? null : data, error: null, timestampUtc: nowUtc() });
+    }
+    function makeErr(req, err) {
+      const be = isBridgeError(err) ? err : createBridgeError('CONTRACT_SCHEMA_INVALID', err && err.message ? err.message : 'Bridge error', 'bridge');
+      return Object.freeze({ protocol: BRIDGE_PROTOCOL, type: 'response', id: req.id, seq: req.seq, action: req.action, ok: false, data: null, error: be, timestampUtc: nowUtc() });
+    }
+    function emit(eventName, payload, meta) {
+      eventSeq += 1;
+      const env = Object.freeze({
+        protocol: BRIDGE_PROTOCOL,
+        type: 'event',
+        id: null,
+        event: String(eventName),
+        seq: (meta && typeof meta.seq === 'number') ? meta.seq : eventSeq,
+        payload: payload === undefined ? null : payload,
+        timestampUtc: nowUtc()
+      });
+      const set = listeners.get(eventName);
+      if (set) set.forEach(fn => { try { fn(env, meta || {}); } catch (_e) {} });
+      const wild = listeners.get('*');
+      if (wild) wild.forEach(fn => { try { fn(env, meta || {}); } catch (_e) {} });
+      return env;
+    }
+    function on(eventName, handler) {
+      if (typeof handler !== 'function') return () => {};
+      const key = String(eventName || '*');
+      if (!listeners.has(key)) listeners.set(key, new Set());
+      listeners.get(key).add(handler);
+      return () => { const s = listeners.get(key); if (s) s.delete(handler); };
+    }
+    function invoke(action, payload) {
+      const act = String(action || '');
+      const req = nextRequest(act, payload === undefined ? {} : payload);
+      try {
+        assertSafeObjectGraph(req.payload, MAX_JSON_DEPTH, 'validator');
+      } catch (err) {
+        const be = isBridgeError(err) ? err : createBridgeError('CONTRACT_SCHEMA_INVALID', 'Unsafe outbound payload.', 'validator');
+        recordRejection(be);
+        return makeErr(req, be);
+      }
+      if (!Object.prototype.hasOwnProperty.call(STUDIO_OUTBOUND_ACTIONS, act)) {
+        const be = createBridgeError('ACTION_FORBIDDEN', 'Disallowed studio bridge action.', 'bridge', 'action_not_in_allowlist');
+        recordRejection(be);
+        return makeErr(req, be);
+      }
+      if (act === 'bridge.getCapabilities') return makeOk(req, capabilities);
+      if (capabilities.runtime !== 'desktop-webview2' || !webview) {
+        return makeErr(req, createBridgeError('CAPABILITY_UNSUPPORTED', 'Desktop host bridge is unavailable in ' + capabilities.runtime + '.', 'bridge', 'desktop_only_action'));
+      }
+      const p = req.payload || {};
+      let wireMsg;
+      if (act === 'studio.generate') {
+        wireMsg = { type: 'generate', oldVer: String(p.oldVer || ''), newVer: String(p.newVer || '') };
+      } else if (act === 'studio.exportHtml') {
+        wireMsg = { type: 'exportHtml', oldVer: String(p.oldVer || ''), newVer: String(p.newVer || ''), filename: String(p.filename || '') };
+      } else if (act === 'studio.unit') {
+        if (typeof p.unit !== 'string' || p.unit.length === 0 || p.unit.length > 250) {
+          return makeErr(req, createBridgeError('CONTRACT_SCHEMA_INVALID', 'studio.unit requires non-empty unit id <= 250 chars.', 'validator', 'invalid_unit_id'));
+        }
+        wireMsg = { unit: p.unit, old: Boolean(p.old) };
+      } else if (act === 'studio.rendered') {
+        wireMsg = 'rendered';
+      } else {
+        return makeErr(req, createBridgeError('ACTION_FORBIDDEN', 'Unhandled studio action.', 'bridge'));
+      }
+      try {
+        webview.postMessage(wireMsg);
+        return makeOk(req, { dispatched: true });
+      } catch (_e) {
+        return makeErr(req, createBridgeError('BRIDGE_UNAVAILABLE', 'Failed to post message to WebView2 host.', 'host', 'post_message_failed'));
+      }
+    }
+
+    function normalizeInboundMessage(raw) {
+      let msg;
+      if (typeof raw === 'string') {
+        msg = parseJsonStrictText(raw, { requireObjectRoot: true, source: 'host' });
+      } else if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+        assertSafeObjectGraph(raw, MAX_JSON_DEPTH, 'host');
+        msg = raw;
+      } else {
+        throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Host message must be a JSON object.', 'host', 'invalid_message_root');
+      }
+
+      if (Object.prototype.hasOwnProperty.call(msg, 'protocol') && msg.protocol !== undefined) {
+        if (msg.protocol !== BRIDGE_PROTOCOL) {
+          throw createBridgeError('CONTRACT_VERSION_UNSUPPORTED', 'Unsupported bridge protocol.', 'host', 'protocol_mismatch');
+        }
+        const envSeq = (typeof msg.seq === 'number' && Number.isInteger(msg.seq) && msg.seq > 0) ? msg.seq : null;
+        if (msg.type === 'event' || msg.type === 'request') {
+          if (msg.type === 'event' && Object.prototype.hasOwnProperty.call(msg, 'id') && msg.id !== null) {
+            throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'BridgeEvent must keep top-level id: null.', 'host', 'event_non_null_id');
+          }
+          const actionName = typeof msg.event === 'string' ? msg.event : (typeof msg.action === 'string' ? msg.action : '');
+          if (!Object.prototype.hasOwnProperty.call(STUDIO_INBOUND_ACTIONS, actionName)) {
+            throw createBridgeError('ACTION_FORBIDDEN', 'Unknown or disallowed studio inbound action.', 'host', 'inbound_action_forbidden');
+          }
+          const payload = (msg.payload !== undefined && msg.payload !== null) ? msg.payload : {};
+          if (typeof payload !== 'object' || Array.isArray(payload)) {
+            throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Bridge envelope payload must be a plain object.', 'host', 'invalid_payload');
+          }
+          return { track: 'v1', action: actionName, payload, seq: envSeq, reqId: extractReqId(payload, msg.type === 'request' ? msg.id : null) };
+        }
+        if (msg.type === 'response') {
+          if (typeof msg.ok !== 'boolean') {
+            throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'BridgeResponse requires boolean ok.', 'host', 'invalid_response_ok');
+          }
+          const rawAction = typeof msg.action === 'string' ? msg.action : (typeof msg.event === 'string' ? msg.event : '');
+          if (msg.ok) {
+            if (msg.error !== null && msg.error !== undefined) {
+              throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Successful BridgeResponse must set error: null.', 'host', 'response_error_not_null');
+            }
+            const resolvedAction = (rawAction === 'studio.generate' && msg.data && typeof msg.data === 'object' && msg.data.doc) ? 'studio.report' : rawAction;
+            if (!Object.prototype.hasOwnProperty.call(STUDIO_INBOUND_ACTIONS, resolvedAction)) {
+              throw createBridgeError('ACTION_FORBIDDEN', 'Unknown or disallowed studio response action.', 'host', 'inbound_action_forbidden');
+            }
+            const payload = (msg.data !== null && msg.data !== undefined) ? msg.data : {};
+            if (typeof payload !== 'object' || Array.isArray(payload)) {
+              throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'BridgeResponse data must be a plain object.', 'host', 'invalid_response_data');
+            }
+            return { track: 'v1', action: resolvedAction, payload, seq: envSeq, reqId: extractReqId(payload, msg.id) };
+          }
+          if (msg.data !== null && msg.data !== undefined) {
+            throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Failed BridgeResponse must set data: null.', 'host', 'response_data_not_null');
+          }
+          if (!msg.error || typeof msg.error !== 'object' || Array.isArray(msg.error)) {
+            throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Failed BridgeResponse requires error object.', 'host', 'missing_response_error');
+          }
+          if (rawAction && rawAction !== 'studio.generate' && !Object.prototype.hasOwnProperty.call(STUDIO_INBOUND_ACTIONS, rawAction)) {
+            throw createBridgeError('ACTION_FORBIDDEN', 'Disallowed action on failed BridgeResponse.', 'host', 'inbound_action_forbidden');
+          }
+          const sanitizedMsg = sanitizeDetail(msg.error.detailSanitized || msg.error.message || msg.error.code || '');
+          const errPayload = { message: sanitizedMsg, code: typeof msg.error.code === 'string' ? msg.error.code : 'CONTRACT_SCHEMA_INVALID' };
+          return { track: 'v1', action: 'studio.error', payload: errPayload, seq: envSeq, reqId: extractReqId(msg.error, msg.id) };
+        }
+        throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Unknown warnerd-bridge-v1 envelope type.', 'host', 'unknown_envelope_type');
+      }
+
+      // Legacy compatibility track (without protocol field)
+      if (typeof msg.type !== 'string') {
+        throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Legacy host message missing string type.', 'host', 'missing_legacy_type');
+      }
+      const mappedAction = 'studio.' + msg.type;
+      if (!Object.prototype.hasOwnProperty.call(STUDIO_INBOUND_ACTIONS, mappedAction)) {
+        throw createBridgeError('ACTION_FORBIDDEN', 'Unknown legacy studio message type.', 'host', 'legacy_type_forbidden');
+      }
+      const legacySeq = (typeof msg.seq === 'number' && Number.isInteger(msg.seq) && msg.seq > 0) ? msg.seq : null;
+      return { track: 'legacy', action: mappedAction, payload: msg, seq: legacySeq, reqId: extractReqId(msg, null) };
+    }
+
+    if (webview && typeof webview.addEventListener === 'function') {
+      webview.addEventListener('message', ev => {
+        try {
+          const normalized = normalizeInboundMessage(ev ? ev.data : null);
+          emit(normalized.action, normalized.payload, { track: normalized.track, seq: normalized.seq, reqId: normalized.reqId });
+        } catch (err) {
+          recordRejection(isBridgeError(err) ? err : createBridgeError('CONTRACT_SCHEMA_INVALID', 'Rejected malformed host message.', 'host'));
+        }
+      });
+    }
+
+    const instance = Object.freeze({
+      PROTOCOL: BRIDGE_PROTOCOL,
+      BRIDGE_VERSION,
+      OFFLINE_SNAPSHOT_ELEMENT_ID: OFFLINE_SNAPSHOT_ID,
+      protocol: BRIDGE_PROTOCOL,
+      bridgeVersion: BRIDGE_VERSION,
+      getCapabilities: () => capabilities,
+      invoke,
+      on,
+      readOfflineSnapshot: () => offlineProbe.doc,
+      getOfflineSnapshotSource: () => offlineProbe.source,
+      getSecurityRejections: () => securityRejections.slice(),
+      parseJsonStrictText,
+      assertSafeObjectGraph,
+      serializeJsonDataIsland
+    });
+
+    try {
+      Object.defineProperty(window, 'WARNerdBridge', { value: instance, writable: false, enumerable: true, configurable: false });
+    } catch (_e) {
+      window.WARNerdBridge = instance;
+    }
+    return instance;
+  }
+
+  const offlineSnapshotProbe = probeOfflineSnapshot();
+  const studioBridge = createStudioDesktopBridge(offlineSnapshotProbe);
   const FLAGS = {
     US: '<svg viewBox="0 0 24 15"><rect width="24" height="15" fill="#b22234"/><path d="M0 2.3h24M0 4.6h24M0 6.9h24M0 9.2h24M0 11.5h24M0 13.8h24" stroke="#fff" stroke-width="1.15"/><rect width="10" height="8" fill="#3c3b6e"/></svg>',
     SOV: '<svg viewBox="0 0 24 15"><rect width="24" height="15" fill="#c8102e"/><circle cx="5.2" cy="4.8" r="1.9" fill="#ffd700"/><circle cx="5.9" cy="4.4" r="1.4" fill="#c8102e"/><rect x="4.5" y="2.2" width="1.2" height="1.2" fill="#ffd700"/></svg>',
@@ -1881,6 +2302,8 @@ const exportDocument = null;
   // ===== Synthetic Stress Test Dataset Builder (5x / 10x + Explicit 260-Unit Mega Division) =====
   const baseDatasets = [], datasetCatalog = [];
   function acceptDocument(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Invalid patch document');
+    assertSafeObjectGraph(raw, MAX_JSON_DEPTH, 'validator');
     if (raw.schemaVersion !== 'warnerd-patch-diff-v2.2') throw Error('Unsupported patch schema');
     document.body.classList.toggle("patch-dev",raw.engine.devMode === true);
     const rows = changes => changes.map(r => [r.zh, r.en, r.cls || 'neutral']);
@@ -2169,13 +2592,19 @@ const exportDocument = null;
     stageZh: '',
     stageEn: '',
     scope: 'compact',
-    offlineExport: false
+    offlineExport: false,
+    offlineSnapshotSource: null,
+    activeReqId: null,
+    maxNumericReqId: 0,
+    maxGenSeq: 0,
+    supersededReqIds: new Set(),
+    staleDropCount: 0
   };
 
   // ===== R10 host bridge / command bar state =====
-  function postHost(msg) {
-    if (window.chrome && window.chrome.webview) { window.chrome.webview.postMessage(msg); return true; }
-    return false;
+  function postHostAction(action, payload) {
+    const resp = studioBridge.invoke(action, payload || {});
+    return Boolean(resp && resp.ok);
   }
 
   function clearToast() {
@@ -2355,8 +2784,9 @@ const exportDocument = null;
       document.getElementById('btnNew').disabled = true;
       document.getElementById('btnSwap').disabled = true;
       document.getElementById('btnGenerate').disabled = true;
+      document.getElementById('btnGenerate').hidden = true;
       const htmlItem = document.querySelector('[data-exp="html"]');
-      if (htmlItem) htmlItem.disabled = true;
+      if (htmlItem) { htmlItem.disabled = true; htmlItem.hidden = true; }
       document.getElementById('rcDemoNote').textContent = state.lang === 'en' ? 'Offline report \u00b7 read-only' : '\u79bb\u7ebf\u62a5\u544a \u00b7 \u53ea\u8bfb';
     }
   }
@@ -2419,7 +2849,7 @@ const exportDocument = null;
     state.stageZh = '\u6b63\u5728\u68c0\u67e5\u5feb\u7167\u5e76\u751f\u6210\u5dee\u5f02\u2026';
     state.stageEn = 'Checking snapshots and computing the diff\u2026';
     renderHeaderState(); renderStudioState();
-    if (!postHost({ type: 'generate', oldVer: state.oldVer, newVer: state.newVer })) {
+    if (!postHostAction('studio.generate', { oldVer: state.oldVer, newVer: state.newVer })) {
       state.phase = state.loadedKey ? 'ready' : 'empty';
       renderHeaderState(); renderStudioState();
       toast(en ? 'Host bridge unavailable.' : '\u5bbf\u4e3b\u6865\u63a5\u4e0d\u53ef\u7528\u3002');
@@ -2427,10 +2857,11 @@ const exportDocument = null;
   }
 
   function exportHtmlToHost() {
+    if (state.offlineExport) { toast(state.lang === 'en' ? 'Offline report is read-only.' : '\u79bb\u7ebf\u62a5\u544a\u4e3a\u53ea\u8bfb\u3002'); return; }
     if (!state.loadedKey) { toast(state.lang === 'en' ? 'Generate a report first.' : '\u5148\u751f\u6210\u62a5\u544a\u3002'); return; }
     const names = exportNames();
     closePickers();
-    postHost({ type: 'exportHtml', oldVer: state.loadedOld, newVer: state.loadedNew, filename: names.html });
+    postHostAction('studio.exportHtml', { oldVer: state.loadedOld, newVer: state.loadedNew, filename: names.html });
   }
 
 
@@ -2807,7 +3238,7 @@ const exportDocument = null;
       + '<span class="u-name">' + esc(u[0]) + '</span>'
       + '<span class="u-id">' + esc(uid) + '</span>'
       + tags
-      + '</div><button type="button" class="u-detail-btn" data-open-unit="' + esc(uid) + '">' + (lang === 'en' ? 'Inspect ↗' : '详情 ↗') + '</button></div>'
+      + '</div>' + (state.offlineExport ? '' : '<button type="button" class="u-detail-btn" data-open-unit="' + esc(uid) + '">' + (lang === 'en' ? 'Inspect ↗' : '详情 ↗') + '</button>') + '</div>'
       + (rows ? '<div class="chg-list">' + rows + '</div>' : '')
       + '</div>';
   }
@@ -3982,9 +4413,10 @@ const exportDocument = null;
 
     const openU = e.target.closest('[data-open-unit]');
     if (openU) {
+      if (state.offlineExport) return;
       const uid = openU.dataset.openUnit;
       const u = state.ds.uMap[uid];
-      if (window.chrome?.webview && u) window.chrome.webview.postMessage({unit:uid,old:!!(u[5]&2)});
+      if (u) postHostAction('studio.unit', { unit: uid, old: !!(u[5] & 2) });
     }
   });
 
@@ -4029,85 +4461,164 @@ const exportDocument = null;
     }
   };
 
+  function rememberSupersededReq(id) {
+    if (id === null || id === undefined) return;
+    state.supersededReqIds.add(id);
+    if (state.supersededReqIds.size > 512) {
+      const first = state.supersededReqIds.values().next().value;
+      state.supersededReqIds.delete(first);
+    }
+  }
+
+  function acceptGenerationCorrelation(action, reqId, seq) {
+    const hasSeq = typeof seq === 'number' && Number.isInteger(seq) && seq > 0;
+    const hasReqId = reqId !== null && reqId !== undefined;
+    if (!hasSeq && !hasReqId) return true;
+
+    if (hasSeq) {
+      if (action === 'studio.loading') {
+        if (seq <= state.maxGenSeq) { state.staleDropCount++; return false; }
+      } else if (seq < state.maxGenSeq) {
+        state.staleDropCount++; return false;
+      }
+    }
+
+    if (hasReqId) {
+      if (state.supersededReqIds.has(reqId)) { state.staleDropCount++; return false; }
+      if (typeof reqId === 'number') {
+        if (reqId < state.maxNumericReqId) { state.staleDropCount++; return false; }
+        if (action === 'studio.loading') {
+          if (state.activeReqId !== null && state.activeReqId !== reqId) rememberSupersededReq(state.activeReqId);
+          state.activeReqId = reqId;
+          if (reqId > state.maxNumericReqId) state.maxNumericReqId = reqId;
+        } else {
+          if (typeof state.activeReqId === 'number' && reqId < state.activeReqId) { state.staleDropCount++; return false; }
+          if (state.activeReqId !== null && state.activeReqId !== reqId) rememberSupersededReq(state.activeReqId);
+          state.activeReqId = reqId;
+          if (reqId > state.maxNumericReqId) state.maxNumericReqId = reqId;
+        }
+      } else {
+        if (action === 'studio.loading') {
+          if (state.activeReqId !== null && state.activeReqId !== reqId) rememberSupersededReq(state.activeReqId);
+          state.activeReqId = reqId;
+        } else if (state.phase === 'loading') {
+          if (state.activeReqId !== null && reqId !== state.activeReqId) { state.staleDropCount++; return false; }
+          state.activeReqId = reqId;
+        } else {
+          if (state.activeReqId !== null && reqId !== state.activeReqId) rememberSupersededReq(state.activeReqId);
+          state.activeReqId = reqId;
+        }
+      }
+    }
+
+    if (hasSeq && seq > state.maxGenSeq) state.maxGenSeq = seq;
+    return true;
+  }
+
+  function applyCommonAppearance(d) {
+    if (typeof d.round === 'boolean') {
+      state.round = d.round;
+      document.body.classList.toggle('theme-round', d.round);
+    }
+  }
+
   initSelectors();
-  if (exportDocument) {
+  if (offlineSnapshotProbe.present) {
     state.offlineExport = true;
-    state.versions = [
-      { id: exportDocument.old.version, date: '', tag: 'RELEASE' },
-      { id: exportDocument.new.version, date: '', tag: 'RELEASE' }
-    ];
-    acceptDocument(exportDocument);
-  } else if (window.chrome && window.chrome.webview) {
-    window.chrome.webview.addEventListener('message', e => {
-      const d = e.data || {};
-      if (typeof d.round === 'boolean') {
-        state.round = d.round;
-        document.body.classList.toggle('theme-round', d.round);
-      }
-      if (d.type === 'appearance') {
-        const langChanged = state.lang !== d.lang;
-        state.lang = d.lang;
-        state.theme = d.cyan ? 'wuling' : 'valley';
-        document.body.classList.toggle('theme-wuling', !!d.cyan);
-        if (langChanged) clearToast();
-        syncStaticLabels();
-        if (state.ds) render();
-        else { renderHeaderState(); renderStudioState(); }
-        return;
-      }
-      if (d.type === 'versions') {
-        state.versions = d.versions || [];
-        state.lang = d.lang || state.lang;
-        state.theme = d.cyan ? 'wuling' : 'valley';
-        document.body.classList.toggle('theme-wuling', !!d.cyan);
-        if ((!state.loadedKey || d.forceSelect) && state.phase !== 'loading') {
-          if (d.forceSelect) closePickers();
-          state.oldVer = d.oldVer || '';
-          state.newVer = d.newVer || '';
-          state.phase = (!state.oldVer || !state.newVer) ? 'empty' : (state.oldVer === state.newVer ? 'same' : 'ready');
-        }
+    state.offlineSnapshotSource = offlineSnapshotProbe.source;
+    if (offlineSnapshotProbe.error || !offlineSnapshotProbe.doc) {
+      renderHeaderState(); renderStudioState();
+      toast(state.lang === 'en' ? 'Offline snapshot rejected.' : '\u79bb\u7ebf\u5feb\u7167\u6821\u9a8c\u5931\u8d25\u3002');
+    } else {
+      const snapDoc = offlineSnapshotProbe.doc;
+      state.versions = [
+        { id: snapDoc.old.version, date: '', tag: 'RELEASE' },
+        { id: snapDoc.new.version, date: '', tag: 'RELEASE' }
+      ];
+      try {
+        acceptDocument(snapDoc);
+      } catch (err) {
         renderHeaderState(); renderStudioState();
-        return;
+        toast((state.lang === 'en' ? 'Report rejected: ' : '\u62a5\u544a\u89e3\u6790\u5931\u8d25\uff1a') + sanitizeDetail(err && err.message ? err.message : ''));
       }
-      if (d.type === 'loading') {
-        clearToast();
-        state.phase = 'loading';
-        state.oldVer = d.oldVer || state.oldVer;
-        state.newVer = d.newVer || state.newVer;
-        state.stageZh = d.stageZh || '正在解析快照并生成改动…';
-        state.stageEn = d.stageEn || 'Reading snapshots and computing the diff…';
-        renderHeaderState(); renderStudioState();
-        return;
+    }
+  } else if (studioBridge.getCapabilities().runtime === 'desktop-webview2') {
+    studioBridge.on('studio.appearance', ev => {
+      const d = ev.payload || {};
+      applyCommonAppearance(d);
+      const nextLang = d.lang || state.lang;
+      const langChanged = state.lang !== nextLang;
+      state.lang = nextLang;
+      state.theme = d.cyan ? 'wuling' : 'valley';
+      document.body.classList.toggle('theme-wuling', !!d.cyan);
+      if (langChanged) clearToast();
+      syncStaticLabels();
+      if (state.ds) render();
+      else { renderHeaderState(); renderStudioState(); }
+    });
+    studioBridge.on('studio.versions', ev => {
+      const d = ev.payload || {};
+      applyCommonAppearance(d);
+      state.versions = Array.isArray(d.versions) ? d.versions : [];
+      state.lang = d.lang || state.lang;
+      state.theme = d.cyan ? 'wuling' : 'valley';
+      document.body.classList.toggle('theme-wuling', !!d.cyan);
+      if ((!state.loadedKey || d.forceSelect) && state.phase !== 'loading') {
+        if (d.forceSelect) closePickers();
+        state.oldVer = d.oldVer || '';
+        state.newVer = d.newVer || '';
+        state.phase = (!state.oldVer || !state.newVer) ? 'empty' : (state.oldVer === state.newVer ? 'same' : 'ready');
       }
-      if (d.type === 'report') {
-        state.lang = d.lang || state.lang;
-        state.theme = d.cyan ? 'wuling' : 'valley';
-        document.body.classList.toggle('theme-wuling', !!d.cyan);
-        state.loadedElapsed = Number(d.elapsedMs || 0);
-        state.loadedCacheHit = !!d.cacheHit;
-        try {
-          acceptDocument(d.doc);
-          window.chrome.webview.postMessage('rendered');
-        } catch (err) {
-          state.phase = state.loadedKey ? 'ready' : 'empty';
-          renderHeaderState(); renderStudioState();
-          toast((state.lang === 'en' ? 'Report rejected: ' : '报告解析失败：') + err.message);
-        }
-        return;
-      }
-      if (d.type === 'error') {
+      renderHeaderState(); renderStudioState();
+    });
+    studioBridge.on('studio.loading', (ev, meta) => {
+      const d = ev.payload || {};
+      applyCommonAppearance(d);
+      if (!acceptGenerationCorrelation('studio.loading', meta.reqId, meta.seq)) return;
+      clearToast();
+      state.phase = 'loading';
+      state.oldVer = d.oldVer || state.oldVer;
+      state.newVer = d.newVer || state.newVer;
+      state.stageZh = d.stageZh || '正在解析快照并生成改动…';
+      state.stageEn = d.stageEn || 'Reading snapshots and computing the diff…';
+      renderHeaderState(); renderStudioState();
+    });
+    studioBridge.on('studio.report', (ev, meta) => {
+      const d = ev.payload || {};
+      applyCommonAppearance(d);
+      if (!acceptGenerationCorrelation('studio.report', meta.reqId, meta.seq)) return;
+      state.lang = d.lang || state.lang;
+      state.theme = d.cyan ? 'wuling' : 'valley';
+      document.body.classList.toggle('theme-wuling', !!d.cyan);
+      state.loadedElapsed = Number(d.elapsedMs || 0);
+      state.loadedCacheHit = !!d.cacheHit;
+      try {
+        acceptDocument(d.doc);
+        postHostAction('studio.rendered', {});
+      } catch (err) {
         state.phase = state.loadedKey ? 'ready' : 'empty';
-        clearToast();
         renderHeaderState(); renderStudioState();
-        toast(d.message || (state.lang === 'en' ? 'Generation failed.' : '生成失败。'));
-        return;
+        toast((state.lang === 'en' ? 'Report rejected: ' : '报告解析失败：') + sanitizeDetail(err && err.message ? err.message : ''));
       }
-      if (d.type === 'toast') { toast(d.message || ''); return; }
+    });
+    studioBridge.on('studio.error', (ev, meta) => {
+      const d = ev.payload || {};
+      applyCommonAppearance(d);
+      if (!acceptGenerationCorrelation('studio.error', meta.reqId, meta.seq)) return;
+      state.phase = state.loadedKey ? 'ready' : 'empty';
+      clearToast();
+      renderHeaderState(); renderStudioState();
+      toast(sanitizeDetail(d.message || '') || (state.lang === 'en' ? 'Generation failed.' : '生成失败。'));
+    });
+    studioBridge.on('studio.toast', ev => {
+      const d = ev.payload || {};
+      applyCommonAppearance(d);
+      toast(sanitizeDetail(d.message || ''));
     });
   }
   if (state.versions.length === 0) { renderHeaderState(); renderStudioState(); }
   window.__R10__ = {
-    getState: () => ({ oldVer: state.oldVer, newVer: state.newVer, loadedOld: state.loadedOld, loadedNew: state.loadedNew, phase: state.phase, lang: state.lang, theme: state.theme, round: !!state.round, stale: !!state.loadedKey && (state.oldVer !== state.loadedOld || state.newVer !== state.loadedNew), scope: state.scope }),
+    getState: () => ({ oldVer: state.oldVer, newVer: state.newVer, loadedOld: state.loadedOld, loadedNew: state.loadedNew, phase: state.phase, lang: state.lang, theme: state.theme, round: !!state.round, stale: !!state.loadedKey && (state.oldVer !== state.loadedOld || state.newVer !== state.loadedNew), scope: state.scope, offlineExport: !!state.offlineExport, offlineSnapshotSource: state.offlineSnapshotSource, staleDropCount: state.staleDropCount }),
     setDraft: (o, n) => { state.oldVer = o || ''; state.newVer = n || ''; state.phase = (!o || !n) ? 'empty' : (o === n ? 'same' : (state.loadedKey ? 'ready' : 'ready')); renderHeaderState(); renderStudioState(); },
     setSame: () => { state.oldVer = state.newVer = (state.versions[state.versions.length - 1] || {}).id || ''; state.phase = 'same'; renderHeaderState(); renderStudioState(); },
     setLoading: () => { state.phase = 'loading'; state.stageZh = '正在解析快照并生成改动…'; state.stageEn = 'Reading snapshots and computing the diff…'; renderHeaderState(); renderStudioState(); },
