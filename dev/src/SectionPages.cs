@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Threading;
@@ -2864,6 +2865,421 @@ public class DeckPage : Page
 }
 
 // =====================================================================
+// W1-04C-BE：宿主双轨桥接、离线数据岛与出口脱敏（bridge-v1 §7.3）
+// 所有方法均为纯函数，便于在无 UI 的自动化验证中直接复用生产代码。
+// =====================================================================
+public static class W104cHostBridge
+{
+    public const string Protocol = "warnerd-bridge-v1";
+    public const string OfflineSnapshotPlaceholder = "<script type=\"application/json\" id=\"warnerd-offline-snapshot\">null</script>";
+    public const string OfflineSnapshotOpenTag = "<script type=\"application/json\" id=\"warnerd-offline-snapshot\">";
+    public const string LegacyExportPlaceholder = "const exportDocument = null;";
+    public const string LocalPathRedaction = "[redacted-path]";
+    public const int MaxJsonDepth = 64;
+    public const int MaxClientMessageLength = 4096;
+
+    static readonly string[] StudioAllowed = new string[] { "studio.generate", "studio.exportHtml", "studio.unit", "studio.rendered" };
+    static readonly string[] SettingsAllowed = new string[] { "settings.init", "settings.ready", "settings.draft", "settings.trial", "settings.apply", "settings.restore", "settings.leave" };
+    static readonly HashSet<string> LocalPathKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+        "sourceDir", "sourcePath", "localPath", "absolutePath", "rootDir", "baseDir", "installDir", "gameDir", "fullPath"
+    };
+    static readonly Regex LocalPathPattern = new Regex(
+        @"(?:[A-Za-z]:[\\/]|\\\\[^\s\\/""'<>|]+\\|/(?:Users|home|tmp|var|etc)/|file:/{2,3})[^\s""'<>|]*",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    static readonly Regex ActionTokenPattern = new Regex(@"^[A-Za-z0-9._-]{1,64}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    public static bool IsStudioActionAllowed(string action) { return action != null && Array.IndexOf(StudioAllowed, action) >= 0; }
+    public static bool IsSettingsActionAllowed(string action) { return action != null && Array.IndexOf(SettingsAllowed, action) >= 0; }
+    public static bool IsForbiddenKey(string key) { return key == "__proto__" || key == "constructor" || key == "prototype"; }
+
+    public static string RedactLocalPaths(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        return LocalPathPattern.Replace(text, LocalPathRedaction);
+    }
+
+    // 防御纵深：序列化后的 JSON 文本中若混入本机盘符/绝对路径，同样替换为占位符。
+    public static string RedactLocalPathsInJsonText(string json)
+    {
+        return RedactLocalPaths(json);
+    }
+
+    // 扫描 JSON 原始文本中的属性名（含转义键名），任何位置出现原型污染键一律拒绝。
+    public static bool ContainsForbiddenKey(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return false;
+        int i = 0, n = raw.Length;
+        while (i < n)
+        {
+            if (raw[i] != '"') { i++; continue; }
+            int start = i;
+            i++;
+            bool closed = false;
+            while (i < n)
+            {
+                char c = raw[i];
+                if (c == '\\') { i += 2; continue; }
+                if (c == '"') { i++; closed = true; break; }
+                i++;
+            }
+            if (!closed) break;
+            int j = i;
+            while (j < n && char.IsWhiteSpace(raw[j])) j++;
+            if (j < n && raw[j] == ':')
+            {
+                string token = raw.Substring(start, i - start);
+                // 绝大多数属性名与三个禁止键无关；只有可能命中的候选才解码键名，
+                // 避免大型报告 JSON 上为每个属性创建反序列化器造成性能损耗。
+                if (token.IndexOf("proto", StringComparison.Ordinal) < 0
+                    && token.IndexOf("constructor", StringComparison.Ordinal) < 0
+                    && token.IndexOf('\\') < 0) continue;
+                string key = null;
+                try { key = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<string>(token); }
+                catch (Exception) { key = null; }
+                if (key != null && IsForbiddenKey(key)) return true;
+            }
+        }
+        return false;
+    }
+
+    static bool JsonDepthAllowed(string raw)
+    {
+        int depth = 0;
+        bool inStr = false, esc = false;
+        for (int i = 0; i < raw.Length; i++)
+        {
+            char c = raw[i];
+            if (inStr)
+            {
+                if (esc) esc = false;
+                else if (c == '\\') esc = true;
+                else if (c == '"') inStr = false;
+                continue;
+            }
+            if (c == '"') inStr = true;
+            else if (c == '{' || c == '[')
+            {
+                depth++;
+                if (depth > MaxJsonDepth) return false;
+            }
+            else if (c == '}' || c == ']') depth--;
+        }
+        return true;
+    }
+
+    static bool ContainsForbiddenKeyInObject(object value, int depth)
+    {
+        if (value == null || depth > 96) return false;
+        Dictionary<string, object> dict = value as Dictionary<string, object>;
+        if (dict != null)
+        {
+            foreach (KeyValuePair<string, object> kv in dict)
+            {
+                if (IsForbiddenKey(kv.Key)) return true;
+                if (ContainsForbiddenKeyInObject(kv.Value, depth + 1)) return true;
+            }
+            return false;
+        }
+        object[] arr = value as object[];
+        if (arr != null)
+        {
+            for (int i = 0; i < arr.Length; i++)
+                if (ContainsForbiddenKeyInObject(arr[i], depth + 1)) return true;
+        }
+        return false;
+    }
+
+    // 双轨受理：warnerd-bridge-v1 请求信封 + 现网旧消息形状。
+    // 成功时 action 为规范动作名、payload 为消息字典；失败时 errorCode 为脱敏错误码。
+    public static bool TryNormalizeClientRequest(string raw, bool settingsTrack,
+        out string action, out Dictionary<string, object> payload, out string errorCode,
+        out string envelopeId, out long envelopeSeq, out bool isV1)
+    {
+        action = "";
+        payload = null;
+        errorCode = null;
+        envelopeId = "";
+        envelopeSeq = 0;
+        isV1 = false;
+        if (string.IsNullOrEmpty(raw) || raw.Length > 262144) { errorCode = "CONTRACT_SCHEMA_INVALID"; return false; }
+        if (!JsonDepthAllowed(raw)) { errorCode = "CONTRACT_SCHEMA_INVALID"; return false; }
+        if (ContainsForbiddenKey(raw)) { errorCode = "CONTRACT_SCHEMA_INVALID"; return false; }
+        System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+        ser.MaxJsonLength = int.MaxValue;
+        object parsed;
+        try { parsed = ser.DeserializeObject(raw); }
+        catch (Exception) { errorCode = "JSON_PARSE_ERROR"; return false; }
+        if (parsed == null) { errorCode = "CONTRACT_SCHEMA_INVALID"; return false; }
+        if (ContainsForbiddenKeyInObject(parsed, 0)) { errorCode = "CONTRACT_SCHEMA_INVALID"; return false; }
+        Dictionary<string, object> dict = parsed as Dictionary<string, object>;
+        if (dict == null)
+        {
+            string literal = parsed as string;
+            if (!settingsTrack && literal == "rendered")
+            {
+                action = "studio.rendered";
+                payload = new Dictionary<string, object>();
+                return true;
+            }
+            errorCode = "CONTRACT_SCHEMA_INVALID";
+            return false;
+        }
+        object protoObj;
+        if (dict.TryGetValue("protocol", out protoObj) && protoObj != null)
+        {
+            string protocol = protoObj as string;
+            if (protocol == null || protocol != Protocol) { errorCode = "CONTRACT_VERSION_UNSUPPORTED"; return false; }
+            isV1 = true;
+            object idObj;
+            if (dict.TryGetValue("id", out idObj) && idObj is string)
+            {
+                string id = (string)idObj;
+                if (id.Length > 0 && id.Length <= 128) envelopeId = id;
+            }
+            object seqObj;
+            if (dict.TryGetValue("seq", out seqObj))
+            {
+                if (seqObj is int) { int si = (int)seqObj; if (si > 0) envelopeSeq = si; }
+                else if (seqObj is long) { long sl = (long)seqObj; if (sl > 0) envelopeSeq = sl; }
+            }
+            object actionObj;
+            string requested = null;
+            if (dict.TryGetValue("action", out actionObj) && actionObj is string)
+            {
+                requested = (string)actionObj;
+                if (ActionTokenPattern.IsMatch(requested)) action = requested;
+            }
+            object typeObj;
+            string type = null;
+            if (dict.TryGetValue("type", out typeObj)) type = typeObj as string;
+            if (type != "request") { errorCode = "CONTRACT_SCHEMA_INVALID"; return false; }
+            string[] allowed = settingsTrack ? SettingsAllowed : StudioAllowed;
+            if (requested == null || Array.IndexOf(allowed, requested) < 0) { errorCode = "ACTION_FORBIDDEN"; return false; }
+            object payloadObj;
+            Dictionary<string, object> pd = new Dictionary<string, object>();
+            if (dict.TryGetValue("payload", out payloadObj) && payloadObj != null)
+            {
+                pd = payloadObj as Dictionary<string, object>;
+                if (pd == null) { errorCode = "CONTRACT_SCHEMA_INVALID"; return false; }
+            }
+            action = requested;
+            payload = pd;
+            return true;
+        }
+        if (settingsTrack)
+        {
+            object typeObj;
+            string type = null;
+            if (dict.TryGetValue("type", out typeObj)) type = typeObj as string;
+            if (string.IsNullOrEmpty(type)) { errorCode = "CONTRACT_SCHEMA_INVALID"; return false; }
+            string candidate = "settings." + type;
+            if (!IsSettingsActionAllowed(candidate)) { errorCode = "ACTION_FORBIDDEN"; return false; }
+            action = candidate;
+            payload = dict;
+            return true;
+        }
+        object studioTypeObj;
+        if (dict.TryGetValue("type", out studioTypeObj) && studioTypeObj != null)
+        {
+            string t = studioTypeObj as string;
+            if (t == "generate") { action = "studio.generate"; payload = dict; return true; }
+            if (t == "exportHtml") { action = "studio.exportHtml"; payload = dict; return true; }
+            if (t != null) { errorCode = "ACTION_FORBIDDEN"; return false; }
+        }
+        object unitObj, oldObj;
+        if (dict.TryGetValue("unit", out unitObj) && dict.TryGetValue("old", out oldObj) && unitObj is string && oldObj is bool)
+        {
+            action = "studio.unit";
+            payload = dict;
+            return true;
+        }
+        errorCode = "CONTRACT_SCHEMA_INVALID";
+        return false;
+    }
+
+    public static string EscapeForScriptData(string json)
+    {
+        if (json == null) return "";
+        return json.Replace("<", "\\u003c").Replace("\u2028", "\\u2028").Replace("\u2029", "\\u2029");
+    }
+
+    // 数据岛优先；模板无数据岛占位时回退现网 const exportDocument = null; 词法绑定。
+    public static string BuildExportDocument(string template, string sanitizedJson)
+    {
+        if (template == null) throw new InvalidOperationException("导出模板为空。");
+        string escaped = EscapeForScriptData(sanitizedJson ?? "");
+        string document;
+        int island = template.IndexOf(OfflineSnapshotPlaceholder, StringComparison.Ordinal);
+        if (island >= 0)
+        {
+            string replacement = OfflineSnapshotOpenTag + escaped + "</script>";
+            document = template.Substring(0, island) + replacement + template.Substring(island + OfflineSnapshotPlaceholder.Length);
+        }
+        else if (template.IndexOf(LegacyExportPlaceholder, StringComparison.Ordinal) >= 0)
+            document = template.Replace(LegacyExportPlaceholder, "const exportDocument = " + escaped + ";");
+        else
+            throw new InvalidOperationException("导出模板缺少离线快照占位符。");
+        // 离线导出物不得保留仅宿主机虚拟主机可解析的字体样式表引用。
+        return document.Replace("<link rel=\"stylesheet\" href=\"https://warnerd-assets.local/fonts/warnerd-fonts.css\">", "");
+    }
+
+    static bool IsLocalPathKey(string key)
+    {
+        return key != null && LocalPathKeys.Contains(key);
+    }
+
+    static object SanitizeReportValue(object value, int depth)
+    {
+        if (depth > MaxJsonDepth) throw new InvalidOperationException("报告结构超出安全深度。");
+        Dictionary<string, object> dict = value as Dictionary<string, object>;
+        if (dict != null)
+        {
+            Dictionary<string, object> clean = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, object> kv in dict)
+            {
+                if (IsForbiddenKey(kv.Key)) throw new InvalidOperationException("报告包含不安全字段。");
+                if (IsLocalPathKey(kv.Key)) continue;
+                clean[kv.Key] = SanitizeReportValue(kv.Value, depth + 1);
+            }
+            return clean;
+        }
+        object[] arr = value as object[];
+        if (arr != null)
+        {
+            object[] clean = new object[arr.Length];
+            for (int i = 0; i < arr.Length; i++) clean[i] = SanitizeReportValue(arr[i], depth + 1);
+            return clean;
+        }
+        string s = value as string;
+        if (s != null)
+        {
+            if (LocalPathPattern.IsMatch(s)) return LocalPathRedaction;
+            return s;
+        }
+        return value;
+    }
+
+    // 宿主出口强制脱敏：递归剥离 sourceDir 等本机路径字段，并清除字符串中的盘符/绝对路径。
+    // 解析或深度校验失败时抛出异常（Fail-Closed），调用方不得回退发送原始 JSON。
+    public static string SanitizeReportJson(string json)
+    {
+        if (string.IsNullOrEmpty(json)) throw new InvalidOperationException("报告内容为空。");
+        if (!JsonDepthAllowed(json)) throw new InvalidOperationException("报告结构超出安全深度。");
+        if (ContainsForbiddenKey(json)) throw new InvalidOperationException("报告包含不安全字段。");
+        System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+        ser.MaxJsonLength = int.MaxValue;
+        object parsed = ser.DeserializeObject(json);
+        if (!(parsed is Dictionary<string, object>)) throw new InvalidOperationException("报告 JSON 格式无效。");
+        object clean = SanitizeReportValue(parsed, 0);
+        return ser.Serialize(clean);
+    }
+
+    public static string BuildStudioReportMessage(string lang, bool cyan, bool round,
+        string oldVer, string newVer, long elapsedMs, bool cacheHit,
+        string sanitizedDoc, long seq, int reqId)
+    {
+        if (string.IsNullOrEmpty(sanitizedDoc)) throw new InvalidOperationException("报告内容为空。");
+        System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+        ser.MaxJsonLength = int.MaxValue;
+        Dictionary<string, object> d = new Dictionary<string, object>();
+        d["type"] = "report";
+        d["lang"] = lang ?? "zh";
+        d["cyan"] = cyan;
+        d["round"] = round;
+        d["oldVer"] = oldVer ?? "";
+        d["newVer"] = newVer ?? "";
+        d["elapsedMs"] = elapsedMs;
+        d["cacheHit"] = cacheHit;
+        d["seq"] = seq;
+        d["reqId"] = reqId;
+        string meta = ser.Serialize(d);
+        if (meta.Length < 2 || meta[meta.Length - 1] != '}') throw new InvalidOperationException("报告消息序列化失败。");
+        return meta.Substring(0, meta.Length - 1) + ",\"doc\":" + sanitizedDoc + "}";
+    }
+
+    // 发往页面的错误消息统一脱敏：含本机路径、原始堆栈/异常类型或非中文原文时回退到受控中文提示。
+    public static string SanitizeErrorMessage(string message, string fallback)
+    {
+        string safeFallback = string.IsNullOrEmpty(fallback) ? "操作失败，请重试。" : fallback;
+        if (string.IsNullOrEmpty(message)) return safeFallback;
+        string text = message;
+        if (LocalPathPattern.IsMatch(text)
+            || text.IndexOf("Exception", StringComparison.OrdinalIgnoreCase) >= 0
+            || text.IndexOf("StackTrace", StringComparison.OrdinalIgnoreCase) >= 0
+            || text.IndexOf(" at ", StringComparison.Ordinal) >= 0
+            || text.IndexOf(".cs", StringComparison.OrdinalIgnoreCase) >= 0
+            || text.IndexOf("System.", StringComparison.Ordinal) >= 0)
+            return safeFallback;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '\r' || c == '\n' || c == '\t') { sb.Append(' '); continue; }
+            if (char.IsControl(c)) continue;
+            sb.Append(c);
+        }
+        string cleaned = sb.ToString().Trim();
+        if (cleaned.Length == 0) return safeFallback;
+        bool hasCjk = false;
+        for (int i = 0; i < cleaned.Length; i++)
+            if (cleaned[i] >= '\u4e00' && cleaned[i] <= '\u9fff') { hasCjk = true; break; }
+        if (!hasCjk) return safeFallback;
+        if (cleaned.Length > 160) cleaned = cleaned.Substring(0, 160) + "…";
+        return cleaned;
+    }
+
+    public static string SettingsFailureMessage(Exception ex)
+    {
+        if (ex == null) return "设置操作失败，请重试。";
+        string m = ex.Message ?? "";
+        if (ex is InvalidDataException)
+        {
+            if (m.IndexOf("Invalid display settings", StringComparison.OrdinalIgnoreCase) >= 0) return "显示设置无效，请检查分辨率与选项。";
+            if (m.IndexOf("Invalid background", StringComparison.OrdinalIgnoreCase) >= 0) return "背景选择无效，请重新选择。";
+            return "设置内容无效，请检查后重试。";
+        }
+        if (ex is InvalidOperationException)
+        {
+            if (m.IndexOf("Trial already active", StringComparison.OrdinalIgnoreCase) >= 0) return "已有待确认的显示预览，请先保留或还原。";
+            if (m.IndexOf("Display trial expired", StringComparison.OrdinalIgnoreCase) >= 0
+                || m.IndexOf("Try the display settings first", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "显示预览已过期或尚未就绪，请重新预览后再应用。";
+            return "当前设置状态不允许此操作，请重试。";
+        }
+        if (ex is UnauthorizedAccessException) return "设置保存失败，请检查文件访问权限。";
+        if (ex is IOException) return "设置保存失败，请检查文件访问后重试。";
+        return "设置操作失败，请重试。";
+    }
+
+    public static Dictionary<string, object> BuildBridgeErrorResponse(string id, long seq, string action,
+        string code, string detailSanitized, string reason)
+    {
+        string safeCode = string.IsNullOrEmpty(code) ? "CONTRACT_SCHEMA_INVALID" : code;
+        Dictionary<string, object> error = new Dictionary<string, object>();
+        error["code"] = safeCode;
+        error["category"] = safeCode == "ACTION_FORBIDDEN" ? "security" : "contract";
+        error["retryable"] = false;
+        error["userMessageKey"] = safeCode == "ACTION_FORBIDDEN" ? "err.action_forbidden" : "err.contract_schema_invalid";
+        string detail = RedactLocalPaths(detailSanitized ?? "");
+        if (detail.Length > 200) detail = detail.Substring(0, 200);
+        error["detailSanitized"] = detail;
+        error["source"] = "host";
+        if (!string.IsNullOrEmpty(reason)) error["reason"] = reason;
+        Dictionary<string, object> response = new Dictionary<string, object>();
+        response["protocol"] = Protocol;
+        response["type"] = "response";
+        response["id"] = string.IsNullOrEmpty(id) ? null : id;
+        response["seq"] = seq;
+        response["action"] = (action != null && ActionTokenPattern.IsMatch(action)) ? action : "";
+        response["ok"] = false;
+        response["data"] = null;
+        response["error"] = error;
+        response["timestampUtc"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        return response;
+    }
+}
+
+// =====================================================================
 // 版本改动：旧/新 + 三视角（师级 / 单项 / 省流）
 // =====================================================================
 public class PatchPage : Page
@@ -2886,6 +3302,8 @@ public class PatchPage : Page
     bool reportCacheHit;
     bool generating, reportRendered, pageReady, browserStarted, autoGeneratePending, autoGenerateRequested;
     int revision, runningRevision;
+    long postSeq;
+    int reportRevision;
     string documentUrl;
     string pendingOld, pendingNew;
     bool hasPending;
@@ -3177,39 +3595,8 @@ public class PatchPage : Page
             };
             core.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs e)
             {
-                if (sender!=core || e.Source != documentUrl || string.IsNullOrEmpty(e.WebMessageAsJson) || e.WebMessageAsJson.Length > 4096) return;
-                string raw = e.WebMessageAsJson;
-                if (raw == "\"rendered\"")
-                {
-                    if (!string.IsNullOrEmpty(shotScenario)) { ApplyShotScenario(); return; }
-                    FinishRendered();
-                    return;
-                }
-                try
-                {
-                    Dictionary<string, object> msg = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(raw);
-                    if (msg == null) return;
-                    string type = msg.ContainsKey("type") ? Convert.ToString(msg["type"]) : "";
-                    if (type == "generate")
-                    {
-                        string oldVer = msg.ContainsKey("oldVer") ? Convert.ToString(msg["oldVer"]) : "";
-                        string newVer = msg.ContainsKey("newVer") ? Convert.ToString(msg["newVer"]) : "";
-                        StartGeneration(oldVer, newVer);
-                        return;
-                    }
-                    if (type == "exportHtml")
-                    {
-                        ExportLoaded();
-                        return;
-                    }
-                    if (msg.ContainsKey("unit") && msg.ContainsKey("old") && msg["old"] is bool)
-                    {
-                        string uid = msg["unit"] as string;
-                        if (string.IsNullOrEmpty(uid) || uid.Length > 250 || string.IsNullOrEmpty(reportOld)) return;
-                        if (app.SetVersion((bool)msg["old"] ? reportOld : reportNew, false)) app.ShowUnitDetail(uid);
-                    }
-                }
-                catch (ArgumentException) { }
+                if (sender != core || e.Source != documentUrl || string.IsNullOrEmpty(e.WebMessageAsJson) || e.WebMessageAsJson.Length > W104cHostBridge.MaxClientMessageLength) return;
+                HandleStudioMessage(e.WebMessageAsJson);
             };
             core.Navigate(documentUrl);
             if (await Task.WhenAny(navigation.Task, Task.Delay(30000)) != navigation.Task)
@@ -3342,7 +3729,8 @@ public class PatchPage : Page
         ResetBrowserControl();
         browserInitTask = null;
         browserStarted = false;
-        status = (AppState.DetailEnglish ? "Cannot open Patch Notes: " : "无法打开版本改动：") + failure.Message;
+        status = (AppState.DetailEnglish ? "Cannot open Patch Notes: " : "无法打开版本改动：")
+            + W104cHostBridge.SanitizeErrorMessage(failure.Message, AppState.DetailEnglish ? "Please retry." : "请重试。");
         browserNotice.Text = status;
         browserNotice.Visible = true;
         retryBrowser.Text = AppState.DetailEnglish ? "Retry" : "重新加载";
@@ -3356,12 +3744,110 @@ public class PatchPage : Page
         catch (UnauthorizedAccessException) { }
     }
 
+    static string PayloadString(Dictionary<string, object> payload, string key)
+    {
+        if (payload == null) return "";
+        object value;
+        if (!payload.TryGetValue(key, out value) || value == null) return "";
+        return Convert.ToString(value);
+    }
+
+    // 双轨受理 studio.*：warnerd-bridge-v1 请求信封 + 现网旧消息形状。
+    void HandleStudioMessage(string raw)
+    {
+        string action;
+        Dictionary<string, object> payload;
+        string errorCode;
+        string envelopeId;
+        long envelopeSeq;
+        bool isV1;
+        if (!W104cHostBridge.TryNormalizeClientRequest(raw, false, out action, out payload, out errorCode,
+            out envelopeId, out envelopeSeq, out isV1))
+        {
+            RejectStudioMessage(errorCode, envelopeId, envelopeSeq, action, isV1);
+            return;
+        }
+        if (action == "studio.generate")
+        {
+            StartGeneration(PayloadString(payload, "oldVer"), PayloadString(payload, "newVer"));
+            return;
+        }
+        if (action == "studio.exportHtml")
+        {
+            // 宿主忽略载荷中的路径/文件名，仅导出当前已载入报告。
+            ExportLoaded();
+            return;
+        }
+        if (action == "studio.unit")
+        {
+            string uid = payload != null && payload.ContainsKey("unit") ? payload["unit"] as string : null;
+            object oldObj = payload != null && payload.ContainsKey("old") ? payload["old"] : null;
+            if (!(oldObj is bool)) return;
+            if (string.IsNullOrEmpty(uid) || uid.Length > 250 || string.IsNullOrEmpty(reportOld)) return;
+            if (app.SetVersion((bool)oldObj ? reportOld : reportNew, false)) app.ShowUnitDetail(uid);
+            return;
+        }
+        if (action == "studio.rendered")
+        {
+            if (!string.IsNullOrEmpty(shotScenario)) { ApplyShotScenario(); return; }
+            FinishRendered();
+            return;
+        }
+    }
+
+    void RejectStudioMessage(string errorCode, string envelopeId, long envelopeSeq, string echoAction, bool isV1)
+    {
+        string code = string.IsNullOrEmpty(errorCode) ? "CONTRACT_SCHEMA_INVALID" : errorCode;
+        string message = code == "ACTION_FORBIDDEN" ? "不支持的操作。" : "消息格式无效，已拒绝。";
+        if (isV1 && core != null)
+        {
+            Dictionary<string, object> response = W104cHostBridge.BuildBridgeErrorResponse(
+                envelopeId, envelopeSeq, echoAction, code, message,
+                code == "ACTION_FORBIDDEN" ? "action_not_in_allowlist" : "invalid_message");
+            try
+            {
+                System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+                ser.MaxJsonLength = int.MaxValue;
+                core.PostWebMessageAsJson(ser.Serialize(response));
+            }
+            catch (InvalidOperationException) { }
+            catch (System.Runtime.InteropServices.COMException) { }
+            return;
+        }
+        PostError(message);
+    }
+
+    long NextPostSeq()
+    {
+        postSeq++;
+        return postSeq;
+    }
+
+    int CurrentRequestId()
+    {
+        return runningRevision > 0 ? runningRevision : revision;
+    }
+
+    void LogPatchHostError(string stage, Exception ex)
+    {
+        try
+        {
+            string dir = AppState.CacheDir;
+            if (string.IsNullOrEmpty(dir)) return;
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "patch-host.log"),
+                DateTime.UtcNow.ToString("s") + " " + stage + " " + (ex == null ? "" : ex.ToString()) + Environment.NewLine);
+        }
+        catch (Exception) { }
+    }
+
     async void CompleteGeneration(RunWorkerCompletedEventArgs e)
     {
         if (IsDisposed) return;
         if (e.Error != null || e.Cancelled)
         {
-            FinishGenerationFailure(e.Error != null ? e.Error.Message : "生成已取消");
+            if (e.Error != null) LogPatchHostError("generate", e.Error);
+            FinishGenerationFailure(e.Error != null ? "生成报告失败，请检查快照后重试。" : "生成已取消");
             return;
         }
         PatchResult result = e.Result as PatchResult;
@@ -3386,25 +3872,28 @@ public class PatchPage : Page
             reportNew = result.NewVersion;
             reportElapsedMs = result.ElapsedMs;
             reportCacheHit = result.CacheHit;
+            reportRevision = result.Revision;
             reportRendered = false;
             status = "正在渲染 " + reportOld + " → " + reportNew;
             PostReport();
         }
         catch (Exception ex)
         {
-            FinishGenerationFailure("无法显示报告：" + ex.Message);
+            LogPatchHostError("display-report", ex);
+            FinishGenerationFailure("无法显示报告，请重试。");
         }
     }
 
     void FinishGenerationFailure(string message)
     {
+        string safeMessage = W104cHostBridge.SanitizeErrorMessage(message, "生成失败，请重试。");
         generating = false;
         autoGenerateRequested = false;
         reportRendered = false;
         UseWaitCursor = false;
-        status = "生成失败：" + (message ?? "未知错误");
+        status = "生成失败：" + safeMessage;
         if (hasPending) StartPending();
-        else PostError(message ?? "生成失败");
+        else PostError(safeMessage);
     }
 
     void StartPending()
@@ -3464,21 +3953,49 @@ public class PatchPage : Page
     void PostError(string message)
     {
         if (core == null) return;
+        string safeMessage = W104cHostBridge.SanitizeErrorMessage(message, "操作失败，请重试。");
         Dictionary<string, object> d = new Dictionary<string, object>();
-        d["type"] = "error"; d["message"] = message;
+        d["type"] = "error"; d["message"] = safeMessage; d["reqId"] = CurrentRequestId();
         Post(d);
     }
 
     void PostReport()
     {
         if (core == null || string.IsNullOrEmpty(html)) return;
+        string safeDoc;
+        try
+        {
+            safeDoc = W104cHostBridge.SanitizeReportJson(html);
+        }
+        catch (Exception ex)
+        {
+            LogPatchHostError("sanitize-report", ex);
+            generating = false;
+            autoGenerateRequested = false;
+            reportRendered = false;
+            UseWaitCursor = false;
+            PostError("报告数据安全检查失败，请重新生成。");
+            return;
+        }
         string lang = AppState.DetailEnglish ? "en" : "zh";
-        string head = "{\"type\":\"report\",\"lang\":\"" + lang + "\",\"cyan\":" + (Endfield.Wuling ? "true" : "false") +
-            ",\"round\":" + (Endfield.Radius > 0 ? "true" : "false") +
-            ",\"oldVer\":\"" + JsonEscape(reportOld) + "\",\"newVer\":\"" + JsonEscape(reportNew) + "\"" +
-            ",\"elapsedMs\":" + reportElapsedMs.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-            ",\"cacheHit\":" + (reportCacheHit ? "true" : "false") + ",\"doc\":" + html + "}";
-        try { core.PostWebMessageAsJson(head); }
+        long seq = NextPostSeq();
+        int reqId = reportRevision > 0 ? reportRevision : CurrentRequestId();
+        string message;
+        try
+        {
+            message = W104cHostBridge.BuildStudioReportMessage(lang, Endfield.Wuling, Endfield.Radius > 0,
+                reportOld, reportNew, reportElapsedMs, reportCacheHit, safeDoc, seq, reqId);
+        }
+        catch (Exception ex)
+        {
+            LogPatchHostError("build-report", ex);
+            generating = false;
+            autoGenerateRequested = false;
+            UseWaitCursor = false;
+            PostError("报告消息生成失败，请重新生成。");
+            return;
+        }
+        try { core.PostWebMessageAsJson(message); }
         catch (Exception)
         {
             generating = false;
@@ -3500,6 +4017,7 @@ public class PatchPage : Page
         if (forceSelect) d["forceSelect"] = true;
         d["lang"] = AppState.DetailEnglish ? "en" : "zh"; d["cyan"] = Endfield.Wuling;
         d["round"] = Endfield.Radius > 0;
+        d["reqId"] = CurrentRequestId();
         Post(d);
     }
 
@@ -3509,14 +4027,18 @@ public class PatchPage : Page
         Dictionary<string, object> d = new Dictionary<string, object>();
         d["type"] = "appearance"; d["lang"] = AppState.DetailEnglish ? "en" : "zh"; d["cyan"] = Endfield.Wuling;
         d["round"] = Endfield.Radius > 0;
+        d["reqId"] = CurrentRequestId();
         Post(d);
     }
 
     void Post(Dictionary<string, object> d)
     {
+        if (core == null || d == null) return;
+        if (!d.ContainsKey("seq")) d["seq"] = NextPostSeq();
         try
         {
             System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+            ser.MaxJsonLength = int.MaxValue;
             core.PostWebMessageAsJson(ser.Serialize(d));
         }
         catch (InvalidOperationException) { }
@@ -3543,9 +4065,13 @@ public class PatchPage : Page
             try
             {
                 File.WriteAllText(f.FileName, ExportDocument(), new UTF8Encoding(false));
-                app.Toast("已导出：" + f.FileName);
+                app.Toast("已导出离线报告。");
             }
-            catch (Exception ex) { app.Toast("导出失败：" + ex.Message); }
+            catch (Exception ex)
+            {
+                LogPatchHostError("export", ex);
+                app.Toast("导出失败：" + W104cHostBridge.SanitizeErrorMessage(ex.Message, "请检查目标位置后重试。"));
+            }
         }
     }
 
@@ -3559,8 +4085,8 @@ public class PatchPage : Page
     {
         bool developer = Array.Exists(Environment.GetCommandLineArgs(), arg => arg == "/patchdev");
         PatchNotesCore.ValidateExportJson(html, developer);
-        return StudioTemplate().Replace("<link rel=\"stylesheet\" href=\"https://warnerd-assets.local/fonts/warnerd-fonts.css\">", "")
-            .Replace("const exportDocument = null;", "const exportDocument = " + html.Replace("<", "\\u003c") + ";");
+        string safeJson = W104cHostBridge.SanitizeReportJson(html);
+        return W104cHostBridge.BuildExportDocument(StudioTemplate(), safeJson);
     }
 
     void PositionBrowser()

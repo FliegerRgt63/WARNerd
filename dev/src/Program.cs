@@ -3153,18 +3153,16 @@ public partial class AppForm : Form
         if (current == comparePage) lblCrumb.Text = en ? " / UNIT COMPARE" : " / 单位对比";
         if (home != null) home.RefreshLanguage();
         if (versions != null) versions.RefreshLanguage();
-#if DPI_CANDIDATE
-        if (preferences != null && current == preferences)
-        {
-            SettingsChrome();
-            preferences.Post(new {type="language", language=en ? 1 : 0});
-        }
-#endif
+        BroadcastSettingsLanguage(en);
         RefreshMeta();
         RefreshSidebarButton();
         LayoutChrome();
         Toast(en ? "首页、版本管理与详情页已切换英文；其他区域翻译另议。" : "当前为中文界面。");
     }
+
+    // 双模式统一：DPI 模式由 SettingsHost.cs 实现并广播 settings.language 事件；
+    // 标准模式不编译 SettingsHost.cs，未实现的 partial 方法调用由编译器安全移除。
+    partial void BroadcastSettingsLanguage(bool en);
 
     public void SetLanguageForTest(bool en)
     {

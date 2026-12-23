@@ -67,6 +67,7 @@ sealed class SettingsPage : Page
     void Fail(string error,bool recoverable=false)
     {
         if (Failed || IsDisposed || Disposing || owner.IsDisposed) return;
+        error=W104cHostBridge.SanitizeErrorMessage(error,"设置页面出现异常，已切换兼容模式。");
         Failed = true;
         Ready=false;
         if(!owner.IsHandleCreated||owner.Disposing)return;
@@ -75,7 +76,12 @@ sealed class SettingsPage : Page
     public void Post(object obj)
     {
         if (Failed || IsDisposed || web.IsDisposed) return;
-        try { web.CoreWebView2.PostWebMessageAsJson(new JavaScriptSerializer().Serialize(obj)); }
+        try
+        {
+            string json=new JavaScriptSerializer().Serialize(obj);
+            json=W104cHostBridge.RedactLocalPathsInJsonText(json);
+            web.CoreWebView2.PostWebMessageAsJson(json);
+        }
         catch(Exception ex) { Fail(ex.Message,true); }
     }
     public Task<string> Eval(string script) { return web.CoreWebView2.ExecuteScriptAsync(script); }
@@ -103,11 +109,6 @@ public partial class AppForm
                 throw new InvalidDataException("Invalid display settings");
             return new Size(w,h);
         }
-    }
-    sealed class MessageData
-    {
-        public string type { get; set; }
-        public Options settings { get; set; }
     }
     SettingsPage preferences;
     Options unsavedSettings;
@@ -453,13 +454,69 @@ public partial class AppForm
             language=AppState.DetailEnglish?1:0,art=Math.Max(0,artFiles.FindIndex(f=>string.Equals(f,HomeBackgroundStore.FileName,StringComparison.OrdinalIgnoreCase))),
             shade=HomeBackgroundStore.Overlay };
     }
+    static int OptionInt(Dictionary<string,object> d,string key,int fallback)
+    {
+        object v;
+        if(d==null || !d.TryGetValue(key,out v) || v==null)return fallback;
+        if(v is int)return (int)v;
+        if(v is long){long l=(long)v;if(l>=int.MinValue && l<=int.MaxValue)return (int)l;}
+        if(v is decimal){decimal m=(decimal)v;if(m==decimal.Truncate(m) && m>=int.MinValue && m<=int.MaxValue)return (int)m;}
+        if(v is double){double x=(double)v;if(x==Math.Truncate(x) && x>=int.MinValue && x<=int.MaxValue)return (int)x;}
+        throw new InvalidDataException("Invalid display settings");
+    }
+    static bool OptionBool(Dictionary<string,object> d,string key,bool fallback)
+    {
+        object v;
+        if(d==null || !d.TryGetValue(key,out v) || v==null)return fallback;
+        if(v is bool)return (bool)v;
+        throw new InvalidDataException("Invalid display settings");
+    }
+    static string OptionString(Dictionary<string,object> d,string key,string fallback)
+    {
+        object v;
+        if(d==null || !d.TryGetValue(key,out v) || v==null)return fallback;
+        if(v is string)return (string)v;
+        throw new InvalidDataException("Invalid display settings");
+    }
+    static Options ReadOptions(Dictionary<string,object> payload)
+    {
+        object settingsObj=null;
+        if(payload==null || !payload.TryGetValue("settings",out settingsObj) || settingsObj==null)
+            throw new InvalidDataException("Invalid display settings");
+        Dictionary<string,object> d=settingsObj as Dictionary<string,object>;
+        if(d==null)throw new InvalidDataException("Invalid display settings");
+        return new Options {
+            mode=OptionInt(d,"mode",0),theme=OptionInt(d,"theme",0),corners=OptionInt(d,"corners",0),
+            layout=OptionInt(d,"layout",0),art=OptionInt(d,"art",0),language=OptionInt(d,"language",0),
+            shade=OptionInt(d,"shade",0),size=OptionString(d,"size",""),remember=OptionBool(d,"remember",false)
+        };
+    }
+    partial void BroadcastSettingsLanguage(bool en)
+    {
+        if(preferences!=null && current==preferences)
+        {
+            SettingsChrome();
+            preferences.Post(new {type="language",language=en?1:0});
+        }
+    }
     internal void SettingsMessage(SettingsPage source,string json)
     {
         if(source!=preferences || current!=source || source.Failed || IsDisposed)return;
+        string action; Dictionary<string,object> payload; string errorCode; string envelopeId; long envelopeSeq; bool isV1;
+        if(!W104cHostBridge.TryNormalizeClientRequest(json,true,out action,out payload,out errorCode,out envelopeId,out envelopeSeq,out isV1))
+        {
+            string code=string.IsNullOrEmpty(errorCode)?"CONTRACT_SCHEMA_INVALID":errorCode;
+            string detail=code=="ACTION_FORBIDDEN"?"不支持的操作。":"消息格式无效，已拒绝。";
+            if(isV1)
+                source.Post(W104cHostBridge.BuildBridgeErrorResponse(envelopeId,envelopeSeq,action,code,detail,
+                    code=="ACTION_FORBIDDEN"?"action_not_in_allowlist":"invalid_message"));
+            else
+                source.Post(new {type="error",message=detail,code=code});
+            return;
+        }
         try
         {
-            var m=codec.Deserialize<MessageData>(json);
-            if(m.type=="init"){
+            if(action=="settings.init"){
                 artFiles=HomeBackgroundStore.ListFiles();
                 artFiles.Insert(0,"");
                 var saved=CurrentOptions();
@@ -471,19 +528,19 @@ public partial class AppForm
                 source.Post(new {type="init",files=artFiles,settings=saved,draft=unsavedSettings,recovered=settingsRestarts>0});
                 return;
             }
-            if(m.type=="ready"){source.Ready=true;return;}
+            if(action=="settings.ready"){source.Ready=true;return;}
             if(!source.Ready)return;
-            if(m.type=="restore"){CancelTrial();return;}
-            if(m.type=="leave"){LeaveSettings();return;}
-            if(m.type!="trial" && m.type!="apply" && m.type!="draft")return;
-            var opt=m.settings;
+            if(action=="settings.restore"){CancelTrial();return;}
+            if(action=="settings.leave"){LeaveSettings();return;}
+            if(action!="settings.trial" && action!="settings.apply" && action!="settings.draft")return;
+            var opt=ReadOptions(payload);
             Size requested=opt.Parse();
             if(opt.art<0 || opt.art>=artFiles.Count)throw new InvalidDataException("Invalid background");
-            if(m.type=="draft"||m.type=="trial"){
+            if(action=="settings.draft"||action=="settings.trial"){
                 if(displayTrial!=null)return;
                 unsavedSettings=opt;
                 unsavedArt=artFiles[opt.art];
-                if(m.type=="trial")BeginTrial(opt,requested);
+                if(action=="settings.trial")BeginTrial(opt,requested);
                 return;
             }
             if(displayTrial!=null){
@@ -508,7 +565,7 @@ public partial class AppForm
         }
         catch(Exception ex){
             CancelTrial();
-            source.Post(new {type="error",message=ex.Message});
+            source.Post(new {type="error",message=W104cHostBridge.SettingsFailureMessage(ex)});
         }
     }
 }
