@@ -3103,15 +3103,19 @@ public static class W104cHostBridge
     {
         if (template == null) throw new InvalidOperationException("导出模板为空。");
         string escaped = EscapeForScriptData(sanitizedJson ?? "");
+        string document;
         int island = template.IndexOf(OfflineSnapshotPlaceholder, StringComparison.Ordinal);
         if (island >= 0)
         {
             string replacement = OfflineSnapshotOpenTag + escaped + "</script>";
-            return template.Substring(0, island) + replacement + template.Substring(island + OfflineSnapshotPlaceholder.Length);
+            document = template.Substring(0, island) + replacement + template.Substring(island + OfflineSnapshotPlaceholder.Length);
         }
-        if (template.IndexOf(LegacyExportPlaceholder, StringComparison.Ordinal) >= 0)
-            return template.Replace(LegacyExportPlaceholder, "const exportDocument = " + escaped + ";");
-        throw new InvalidOperationException("导出模板缺少离线快照占位符。");
+        else if (template.IndexOf(LegacyExportPlaceholder, StringComparison.Ordinal) >= 0)
+            document = template.Replace(LegacyExportPlaceholder, "const exportDocument = " + escaped + ";");
+        else
+            throw new InvalidOperationException("导出模板缺少离线快照占位符。");
+        // 离线导出物不得保留仅宿主机虚拟主机可解析的字体样式表引用。
+        return document.Replace("<link rel=\"stylesheet\" href=\"https://warnerd-assets.local/fonts/warnerd-fonts.css\">", "");
     }
 
     static bool IsLocalPathKey(string key)
@@ -4077,8 +4081,7 @@ public class PatchPage : Page
         bool developer = Array.Exists(Environment.GetCommandLineArgs(), arg => arg == "/patchdev");
         PatchNotesCore.ValidateExportJson(html, developer);
         string safeJson = W104cHostBridge.SanitizeReportJson(html);
-        return W104cHostBridge.BuildExportDocument(StudioTemplate(), safeJson)
-            .Replace("<link rel=\"stylesheet\" href=\"https://warnerd-assets.local/fonts/warnerd-fonts.css\">", "");
+        return W104cHostBridge.BuildExportDocument(StudioTemplate(), safeJson);
     }
 
     void PositionBrowser()
