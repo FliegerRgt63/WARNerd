@@ -47,6 +47,7 @@ function runSelftest(argv) {
     for (let i = 0; i < rule.quantityByVet.length; i++) if (rule.quantityByVet[i] > 0) return i;
     return -1;
   }
+  const globalUnitBits = Math.max(12, bits(Math.max(...codecMap.units.map(u => u.code))));
   function makeDto(division, cards) {
     let maxVet = 0;
     let maxUnit = 0;
@@ -57,7 +58,7 @@ function runSelftest(argv) {
     return {
       codeVersion: 3, modded: false, divisionId: division.divisionId,
       divisionCode: divCodeById.get(division.divisionId), numberCards: cards.length,
-      xpBits: Math.max(1, bits(maxVet)), unitBits: Math.max(12, bits(maxUnit)), cards
+      xpBits: Math.max(1, bits(maxVet)), unitBits: globalUnitBits, cards
     };
   }
   function bits(v) { let n = 0; while (v > 0) { n++; v = Math.floor(v / 2); } return n; }

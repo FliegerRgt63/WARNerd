@@ -5,8 +5,9 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
-// W1-06A strict public codec. This file depends only on the frozen strict JSON
-// parser in dev/tools/public-export/PublicExportJson.cs (compiled unmodified).
+// W1-06A/W1-06B strict public codec (deck-codec-golden-v1 v1.1.0). This file depends
+// only on the frozen strict JSON parser in dev/tools/public-export/PublicExportJson.cs
+// (compiled unmodified).
 internal sealed class CodecFailure : Exception
 {
     public readonly string Code;
@@ -291,7 +292,8 @@ internal sealed class BitWriter
 
     public byte[] ToBytes()
     {
-        int byteCount = ((bits.Count + 15) / 16) * 2;
+        // v1.1.0: 0..7 zero pad bits to the next 8-bit byte boundary (odd or even length).
+        int byteCount = (bits.Count + 7) / 8;
         byte[] result = new byte[byteCount];
         for (int i = 0; i < bits.Count; i++)
         {
@@ -459,23 +461,35 @@ internal static class StrictBitCodec
             if ((uint)card.TransportCode > maxUnit) maxUnit = (uint)card.TransportCode;
             deck.Cards.Add(card);
         }
-        uint trailer = reader.Fixed(5);
-        if (trailer != 1U) throw CodecFailure.Invalid("TRAILER_INVALID");
-        if ((bytes.Length & 1) != 0) throw CodecFailure.Invalid("ODD_BYTE_LENGTH");
+        // v1.1.0: exact 6-bit trailer 000010 (len=1 + val=0), then 0..7 zero pad bits
+        // to the next 8-bit byte boundary. Extra whole zero/non-zero bytes are rejected.
+        uint trailer = reader.Fixed(6);
+        if (trailer != 2U) throw CodecFailure.Invalid("TRAILER_INVALID");
+        int expectedBytes = (reader.Position + 7) / 8;
+        if (bytes.Length != expectedBytes) throw CodecFailure.Invalid("TRAILING_BYTES");
         if (!reader.RemainingBitsAreZero()) throw CodecFailure.Invalid("PADDING_INVALID");
         int expectedXp = Math.Max(1, BitLen((uint)maxVet));
-        int expectedUnit = Math.Max(12, BitLen(maxUnit));
+        int minUnit = Math.Max(12, BitLen(maxUnit));
         if (maxVet > 255) throw CodecFailure.Invalid("BIT_WIDTH_INVALID");
         if (maxUnit > (uint)DeckCodecConstants.MaxUnitCode) throw CodecFailure.Invalid("BIT_WIDTH_INVALID");
-        if (xpBits != expectedXp || unitBits != expectedUnit)
-            throw CodecFailure.Invalid("BIT_WIDTH_NOT_MINIMAL");
-        string reencoded = EncodeBitstream(deck);
+        if (xpBits != expectedXp) throw CodecFailure.Invalid("XP_BITS_NOT_MINIMAL");
+        if (unitBits < minUnit) throw CodecFailure.Invalid("UNIT_BITS_TOO_NARROW");
+        // Re-encode at the decoded unitBits so legal wide widths (e.g. historical 12-bit
+        // or future 14..24-bit frames) remain byte-for-byte canonical.
+        string reencoded = EncodeBitstream(deck, unitBits);
         if (!String.Equals(reencoded, cleaned, StringComparison.Ordinal))
             throw CodecFailure.Invalid("REENCODE_MISMATCH");
         return deck;
     }
 
     public static string EncodeBitstream(BitDeck deck)
+    {
+        return EncodeBitstream(deck, -1);
+    }
+
+    // Pure bitstream encoding uses max(12, BitLen(maxUnit)) when unitBitsOverride < 0.
+    // Public semantic encoding and decode self-checks pass an explicit legal UnitBits.
+    public static string EncodeBitstream(BitDeck deck, int unitBitsOverride)
     {
         if (deck == null || deck.Cards.Count < 1 || deck.Cards.Count > DeckCodecConstants.MaxCards)
             throw CodecFailure.Invalid("CARD_COUNT_INVALID");
@@ -495,7 +509,10 @@ internal static class StrictBitCodec
             if ((uint)card.TransportCode > maxUnit) maxUnit = (uint)card.TransportCode;
         }
         int xpBits = Math.Max(1, BitLen((uint)maxVet));
-        int unitBits = Math.Max(12, BitLen(maxUnit));
+        int minUnitBits = Math.Max(12, BitLen(maxUnit));
+        int unitBits = unitBitsOverride < 0 ? minUnitBits : unitBitsOverride;
+        if (unitBits < minUnitBits || unitBits > 24)
+            throw CodecFailure.Invalid("BIT_WIDTH_INVALID");
         BitWriter w = new BitWriter();
         w.Field((uint)DeckCodecConstants.CodeVersion);
         w.Fixed(2U, 6); // exact canonical modded=false: len=1, value=0
@@ -510,7 +527,8 @@ internal static class StrictBitCodec
             w.Fixed((uint)card.UnitCode, unitBits);
             w.Fixed((uint)card.TransportCode, unitBits);
         }
-        w.Fixed(1U, 5); // exact trailer 00001
+        w.Fixed(1U, 5); // v1.1.0 exact 6-bit trailer: len=00001 + val=0 -> 000010
+        w.Fixed(0U, 1);
         return Convert.ToBase64String(w.ToBytes());
     }
 
@@ -616,6 +634,8 @@ internal sealed class PublicCodecPolicy
     public readonly Dictionary<string, int> DivisionCodeById = new Dictionary<string, int>(StringComparer.Ordinal);
     public readonly Dictionary<int, string> UnitByCode = new Dictionary<int, string>();
     public readonly Dictionary<string, int> UnitCodeById = new Dictionary<string, int>(StringComparer.Ordinal);
+    public int MaxGlobalUnitCode;
+    public int DefaultUnitBits;
 
     public static PublicCodecPolicy Load(string directory)
     {
@@ -644,7 +664,12 @@ internal sealed class PublicCodecPolicy
             ParseUnitsAndMap(p, u, c);
             return p;
         }
-        catch (CodecFailure) { throw; }
+        catch (CodecFailure failure)
+        {
+            // Any malformed/failed policy binding is a semantic-layer Fail-Closed error.
+            if (failure.Code == DeckCodecConstants.Policy) throw;
+            throw CodecFailure.Policy("POLICY_BUNDLE_INVALID");
+        }
         catch (Exception) { throw CodecFailure.Policy("POLICY_BUNDLE_INVALID"); }
     }
 
@@ -802,7 +827,9 @@ internal sealed class PublicCodecPolicy
             if (!dlcIds.Contains(dlc)) throw CodecFailure.Policy(bad);
             d.Country = raw.ContainsKey("country") ? (raw["country"] == null ? null : JsonExact.String(raw["country"], bad)) : null;
             d.Coalition = JsonExact.RequireString(raw, "coalition", bad);
-            d.MaxAP = JsonExact.RequireInt(raw, "maxAP", bad);
+            if (!raw.ContainsKey("maxAP")) throw CodecFailure.Policy(bad);
+            try { d.MaxAP = JsonExact.Int(raw["maxAP"], bad); }
+            catch (CodecFailure) { throw CodecFailure.Policy(bad); }
             if (d.MaxAP <= 0) throw CodecFailure.Policy(bad);
             List<object> slots = JsonExact.RequireArray(raw, "slots", bad);
             HashSet<string> slotNames = new HashSet<string>(StringComparer.Ordinal);
@@ -885,6 +912,7 @@ internal sealed class PublicCodecPolicy
         }
         if (p.DivisionByCode.Count != p.Divisions.Count) throw CodecFailure.Policy("POLICY_BINDING_MISMATCH");
         List<object> mapUnits = JsonExact.RequireArray(c, "units", bad);
+        int maxGlobalUnitCode = 0;
         for (int i = 0; i < mapUnits.Count; i++)
         {
             Dictionary<string, object> m = JsonExact.Object(mapUnits[i], bad);
@@ -893,10 +921,13 @@ internal sealed class PublicCodecPolicy
             if (code < 1 || code > DeckCodecConstants.MaxUnitCode || !p.Units.ContainsKey(id) ||
                 p.UnitByCode.ContainsKey(code) || p.UnitCodeById.ContainsKey(id))
                 throw CodecFailure.Policy("POLICY_BINDING_MISMATCH");
+            if (code > maxGlobalUnitCode) maxGlobalUnitCode = code;
             p.UnitByCode.Add(code, id);
             p.UnitCodeById.Add(id, code);
         }
         if (p.UnitByCode.Count != p.Units.Count) throw CodecFailure.Policy("POLICY_BINDING_MISMATCH");
+        p.MaxGlobalUnitCode = maxGlobalUnitCode;
+        p.DefaultUnitBits = Math.Max(12, StrictBitCodec.BitLen((uint)maxGlobalUnitCode));
         // Close every division reference back to a mapped division before serving any decode.
         for (int i = 0; i < mapDivs.Count; i++)
         {
@@ -1041,19 +1072,22 @@ internal sealed class DeckCodecService
     public string Encode(object dtoNode)
     {
         DeckDto dto = ParseDto(dtoNode);
-        ValidateDtoMappingsAndWidths(dto);
+        int outputUnitBits = ValidateDtoMappingsAndWidths(dto);
         int usedAP;
         Policy.ValidateSemantics(dto, out usedAP);
         BitDeck bits = StrictBitCodec.ToBitDeck(dto);
-        return StrictBitCodec.EncodeBitstream(bits);
+        return StrictBitCodec.EncodeBitstream(bits, outputUnitBits);
     }
 
-    private void ValidateDtoMappingsAndWidths(DeckDto dto)
+    private int ValidateDtoMappingsAndWidths(DeckDto dto)
     {
         if (dto.CodeVersion != DeckCodecConstants.CodeVersion || dto.Modded)
             throw CodecFailure.Invalid("DTO_INVALID");
         if (dto.Cards.Count != dto.NumberCards || dto.NumberCards < 1 || dto.NumberCards > DeckCodecConstants.MaxCards)
             throw CodecFailure.Invalid("CARD_COUNT_INVALID");
+        // Input width fields must still be well-typed DTO integers. Their declared values
+        // are not echoed: like the JS engine, public encode always emits the canonical
+        // global UnitBits and minimal XpBits (so a historical 12-bit decode DTO upgrades to 13).
         if (dto.XpBits < 1 || dto.XpBits > 8 || dto.UnitBits < 12 || dto.UnitBits > 24)
             throw CodecFailure.Invalid("BIT_WIDTH_INVALID");
         int mappedDivisionCode;
@@ -1061,7 +1095,6 @@ internal sealed class DeckCodecService
             throw CodecFailure.Policy("DIVISION_UNKNOWN");
         if (dto.DivisionCode != mappedDivisionCode)
             throw CodecFailure.Policy("CODE_MAPPING_MISMATCH");
-        int maxVet = 0;
         uint maxUnit = 0;
         for (int i = 0; i < dto.Cards.Count; i++)
         {
@@ -1086,14 +1119,13 @@ internal sealed class DeckCodecService
                 if (mappedTransportCode != c.TransportCode)
                     throw CodecFailure.Policy("CODE_MAPPING_MISMATCH");
             }
-            if (c.Vet > maxVet) maxVet = c.Vet;
             if ((uint)c.UnitCode > maxUnit) maxUnit = (uint)c.UnitCode;
             if ((uint)c.TransportCode > maxUnit) maxUnit = (uint)c.TransportCode;
         }
-        int expectedXp = Math.Max(1, StrictBitCodec.BitLen((uint)maxVet));
-        int expectedUnit = Math.Max(12, StrictBitCodec.BitLen(maxUnit));
-        if (dto.XpBits != expectedXp || dto.UnitBits != expectedUnit)
-            throw CodecFailure.Invalid("BIT_WIDTH_NOT_MINIMAL");
+        int expectedUnit = Math.Max(Math.Max(12, StrictBitCodec.BitLen((uint)Policy.MaxGlobalUnitCode)),
+            StrictBitCodec.BitLen(maxUnit));
+        if (expectedUnit < 12 || expectedUnit > 24) throw CodecFailure.Invalid("BIT_WIDTH_INVALID");
+        return expectedUnit;
     }
 
     private static DeckDto ParseDto(object node)

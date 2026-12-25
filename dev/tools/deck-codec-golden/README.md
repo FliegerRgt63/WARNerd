@@ -1,42 +1,50 @@
-# W1-06A｜DeckCodec 严格公开适配引擎与双端对拍底座
+# W1-06A / W1-06B｜DeckCodec 严格公开适配引擎、真 JS 对拍与 70 份真实公开黄金夹具（v1.1.0）
 
-本目录只实现 `W1-06A` 授权范围内的工作，不修改桌面业务源码、冻结契约或已合入的公开导出器。全部实测导出 JSON、编译产物、日志与报告只写入被 `.gitignore` 忽略的 `dev/out/runs/...`，不得提交进 Git。
+本目录在 `W1-06A` 底座上完成 `W1-06B-BE`：C# 严格引擎对齐 `deck-codec-golden-v1` **v1.1.0**，`parity-runner.cjs` 零改动直连主生产版 `web/shared/deck-codec.js`（`createContext` 工厂），并沉淀 70 份真实公开卡组黄金夹具。全部导出 JSON、编译产物、日志只写入被 `.gitignore` 忽略的 `dev/out/runs/...`，不提交 bundle JSON。
 
 ## 1. 一键验证
 
 ```bat
 dev\tools\deck-codec-golden\run-w106a-verify.bat
+dev\tools\deck-codec-golden\run-w106b-verify.bat
 ```
 
-脚本先编译并调用已合入的 `dev/tools/public-export/`，从纯公开的 `20261221v1_Stable` 现场物化快照并导出公开 `manifest.json` / `units.json` / `codec-map.json`；然后进行：
+两条脚本均先只读复用已合入的 `dev/tools/public-export/`，从纯公开 `20261221v1_Stable` 现场导出公开 `manifest.json` / `units.json` / `codec-map.json` 到本轮忽略运行目录，再用 `csc.exe /nologo /target:exe /warn:4 /codepage:65001` 编译，均要求 0 error / 0 warning。
 
-1. `csc.exe /nologo /target:exe /warn:4 /codepage:65001` 编译严格 CLI 与自检程序，均要求 0 error / 0 warning；
-2. C# 严格引擎自检：12 类负向矩阵、合成位宽边界、`dev/src/Program.cs` 既有真实 35 卡样本的位流/往返/公开语义检查；
-3. 公开策略绑定篡改自检：三指纹、`datasetVersion`、`specialCodes`、文件哈希/大小、结构计数与缺失包均 Fail-Closed；
-4. 筛选器自检：文本/JSON 输入、公开校验、双重去重、7 项多样性门槛与缺口报告、候选夹具输出、拒绝原因计数；
-5. Node+C# 对拍自检：基线 5 项检查全绿，并对 5 种单端偏差做反证，每种偏差必须使 runner 以退出码 1 失败。
+### 1.1 `run-w106b-verify.bat`（收官全量门禁）
 
-退出码 `0` 表示本次 `W1-06A` 验证全部通过；`1` 表示断言失败；其它非零表示参数/运行环境错误。标准输出会给出 `W1_06A_VERIFY=PASS`、汇总统计以及 `verify_log=dev/out/runs/.../verify.log`，完整原始日志与逐项 JSON 报告就在该运行目录。
+1. 现场导出并审计纯公开三件套（79 师 / 16 DLC / 3,241 单位，`maxGlobalUnitCode=5348`、`defaultUnitBits=13`）；
+2. 编译 `DeckCodecCli.exe` 与 `DeckCodecTests.exe`；
+3. 跑 C# 严格引擎自检：12 类负向矩阵（122 条，含 `div.maxAP<=0/缺失/非法` Fail-Closed）、13 条合成位宽边界、12 条 v1.1.0 正向检查（合法宽位宽 `UnitBits=12/13/14/16/24`、历史 12 位解码后重编码升级 13 位、奇偶字节 8-bit 对齐、过窄 `UnitBits` 拒绝）与 `dev/src/Program.cs` 35 卡公开样本；
+4. 用 `DeckCodecCli.exe screen` 直接复筛 `fixtures/golden-public-decks-v1.json`：70 份真实公开卡组全部复解码且与提交的 `cases` 逐项一致，7 项 §5.2 硬门槛 `allGatesPass=true`；
+5. 用 `parity-runner.cjs --js-codec web/shared/deck-codec.js`（**未改动的生产版真 JS**）与 C# CLI 对全部 70 份真实公开卡组 + 115 条负向（12 类）执行 §5.3 全部 5 项双向对拍；
+6. 用独立测试桩 `test/stub-deck-codec.cjs` 执行 1 份基线 + 5 种单端变异反证（`encode-char` / `decode-dto` / `roundtrip-space` / `cross-decode` / `negative-map`），5/5 必被捕获；
+7. 成功结尾输出 `W1_06B_VERIFY=PASS`、汇总与 `verify_log=dev/out/runs/.../verify.log`。
+
+### 1.2 `run-w106a-verify.bat`（底座回归，已同步 v1.1.0）
+
+保留原 W1-06A 全流程（导出、编译、C# 自检、策略绑定 7/7、筛选器自测 26/26、独立测试桩对拍基线 + 5/5 变异反证），并升级为 v1.1.0 的 6 位尾标、8-bit 对齐、全局 `UnitBits` 与新增正向检查；输出 `W1_06A_VERIFY=PASS`。
 
 公开 Stable 目录默认为仓库根下的 `..\SteamLibrary\steamapps\common\WARNO\Mods\20261221v1_Stable`，可用 `WARNERD_PUBLIC_STABLE_DIR` 指向同名纯公开目录。本工具从不读取 `ModData\base.zip`、旧 `WARNO\Mods\WARNerd`、任何 `_VIP`/未发布目录，也不读取共享 `/cache`。
 
-## 2. C# 严格引擎
+## 2. C# 严格引擎（v1.1.0）
 
 实现文件：
 
 - `DeckCodecEngine.cs`：严格位流、公开策略加载/绑定、标准 DTO、语义 AP/槽位规则与封闭错误码；
 - `DeckCodecCli.cs`：`decode` / `encode` / `bitstream-decode` / `screen` / `rpc`；
-- `DeckScreener.cs`：正式服卡组筛选器与候选夹具输出；
-- `tests/DeckCodecTests.cs`：独立位构造器、负向矩阵、合成边界、真实 35 卡样本与证据报告。
+- `DeckScreener.cs`：正式服卡组筛选器、候选夹具输出与黄金夹具定向复筛；
+- `tests/DeckCodecTests.cs`：独立位构造器、12 类负向矩阵、13 条合成边界、正向 v1.1.0 检查、策略 `maxAP` 模板自检、真实 35 卡样本与夹具向量报告。
 
-只读复用 `dev/tools/public-export/PublicExportJson.cs` 中已有的严格 JSON 解析器/哈希工具，不修改该文件。`.NET Framework 4.8` 的 `csc.exe`（C# 5 兼容写法）编译。
+只读复用 `dev/tools/public-export/PublicExportJson.cs` 中已有的严格 JSON 解析器/哈希工具，不修改该文件。编译采用 `.NET Framework 4.8` 的 `csc.exe`（C# 5 兼容写法）。
 
 ### 2.1 两层原子校验
 
-- 位流层：仅接受字符串；原始 UTF-16 长度 `> 8192` 先返回 `PAYLOAD_TOO_LARGE`；仅清理 `0x20/0x09/0x0A/0x0D`；清理后空串 `DECK_CODEC_INVALID`、`> 2048` `PAYLOAD_TOO_LARGE`；严格 RFC 4648 Base64（拒绝非规范补位位、URL-safe、非法 `=`）；最短规范 `Field(3)`；精确 6 位 `modded=000010`；最短规范 `DivisionCode` 与 `NumberCards (1..200)`；`XpBits (1..8)`、`UnitBits (12..24)`；拒绝 `UnitCode==0`；精确 5 位尾标 `00001`；16-bit 偶数总字节、全零补齐；最小位宽 `max(1,BitLen(maxVet))` / `max(12,BitLen(maxUnit))`；最后复核 `Encode(decoded)==cleaned`。
+- 位流层（`v1.1.0`）：仅接受字符串；原始 UTF-16 长度 `> 8192` 先返回 `PAYLOAD_TOO_LARGE`；仅清理 `0x20/0x09/0x0A/0x0D`；清理后空串 `DECK_CODEC_INVALID`、`> 2048` `PAYLOAD_TOO_LARGE`；严格 RFC 4648 Base64；最短规范 `Field(3)`；精确 6 位 `modded=000010`；最短规范 `DivisionCode` 与 `NumberCards (1..200)`；`XpBits (1..8)`、`UnitBits (12..24)`；拒绝 `UnitCode==0`；每卡 `Vet/UnitCode/TransportCode` 后读取**精确 6 位尾标 `000010`**；总字节数严格等于 `ceil(已消费位数/8)`（接受合法奇偶字节，拒绝任何多余整字节）；`0..7` 位补齐必须全零；`XpBits === max(1,BitLen(maxVet))`；`UnitBits >= max(12,BitLen(maxUnit))` 且 `<=24`（**合法宽位宽放行**，历史 12 位兼容）；最后按**解码所得 `unitBits`** 重编码并与 `cleanedInput` 逐字符一致。
+- 公开语义编码：`XpBits=max(1,BitLen(maxVet))`、`UnitBits=max(12,BitLen(maxGlobalUnitCode),BitLen(maxUnit))`；纯位流编码（无 codec-map）退化为 `max(12,BitLen(maxUnit))`。公开 `Encode(dto)` 忽略输入 DTO 的声明位宽并按规范重算，因此解码历史 12 位 DTO 后再编码会升级至当前全局 13 位。
 - 公开语义层：先加载并校验同一套公开三件套，再解析 DTO。`manifest.json` 的 79 师/16 DLC/计数/文件大小与哈希、策略三指纹、`policyVersion`、`audience:"public"`、`datasetVersion`、`schemaVersion` 主版本窗口、`specialCodes={0,1,0}` 均需一致；`codec-map.json` 与 `units.json` 的师团/单位集合须一致且唯一。任何绑定/结构异常均在返回数据前原子返回 `POLICY_FAIL_CLOSED`。
-- 语义规则：79 师白名单、单位属于该师团对应槽位卡池（含 FOB 建筑）、`quantityByVet[vet] > 0` 才可用、无运输仅在 `withoutTransport===true` 或允许列表为空时合法、正运输必须在该卡 `allowedTransports` 内、单卡 `maxCards`（`null` 表示无上限，数值按上限计数）、各槽位 `costs.Length` 容量、逐卡累加 `costs[used]` 不得超过 `maxAP`。任一失败返回 `POLICY_FAIL_CLOSED`。
-- 未知正运输码先查公开 `codec-map.json`，不存在即 `POLICY_FAIL_CLOSED/TRANSPORT_UNKNOWN`，不会退化为 `transportId:null` 或 `transportCode:0`。任何失败均不输出部分 DTO。
+- 语义规则：79 师白名单、`div.maxAP` 必须为正整数（缺失/null/0/负数/浮点/字符串一律 `POLICY_FAIL_CLOSED`，禁止默认 50 回退）、单位属于该师团对应槽位卡池（含 FOB 建筑）、`quantityByVet[vet] > 0` 才可用、无运输仅在 `withoutTransport===true` 或允许列表为空时合法、正运输必须在该卡 `allowedTransports` 内、单卡 `maxCards`、各槽位 `costs.Length` 容量（超容量 `POLICY_FAIL_CLOSED`）、逐卡累加 `costs[used]` 不得超过 `maxAP`（超 AP `POLICY_FAIL_CLOSED`）。任一失败返回 `POLICY_FAIL_CLOSED`。
+- 未知正运输码先查公开 `codec-map.json`，不存在即 `POLICY_FAIL_CLOSED`，不会退化为 `transportId:null` 或 `transportCode:0`。任何失败均不输出部分 DTO。
 
 顶层错误码只有 `DECK_CODEC_INVALID` / `PAYLOAD_TOO_LARGE` / `POLICY_FAIL_CLOSED`，可附封闭枚举 `reason` 与固定脱敏 `message`。CLI 失败时标准输出为空、标准错误仅为固定 JSON，不输出原始异常或本机路径。
 
@@ -59,7 +67,7 @@ dev\tools\deck-codec-golden\run-w106a-verify.bat
 }
 ```
 
-无运输严格为 `transportId:null` + `transportCode:0`。`encode` 只输出最小规范位宽与规范 Base64，不接受缺失/多余 DTO 字段、非最短位宽或未映射 ID。
+无运输严格为 `transportId:null` + `transportCode:0`。`decode` 保留码内原始 `unitBits`（12..24）；`encode` 只输出当前公开全局规范位宽与规范 Base64，不接受缺失/多余 DTO 字段或未映射 ID。
 
 ### 2.3 直接 CLI
 
@@ -73,60 +81,42 @@ DeckCodecCli.exe rpc --bundle <public-bundle-dir>
 
 成功输出 `{"ok":true,"data":...}`。`decode` 的 data 是标准 DTO；`encode` 的 data 是规范卡组字符串。退出码：成功 `0`；`DECK_CODEC_INVALID` `2`；`POLICY_FAIL_CLOSED` `3`；`PAYLOAD_TOO_LARGE` `5`。
 
-`rpc` 从 stdin 读一个 JSON 请求（或请求数组，用于批量自检）：
+`rpc` 从 stdin 读一个 JSON 请求（或请求数组）：`decode` / `encode` / `bitstreamDecode` / `ping`。每条返回 `{"ok":true,"data":...}` 或 `{"ok":false,"error":{"code":"...","reason":"...","message":"..."}}`；策略包加载失败属于进程级 Fail-Closed（非零退出、stderr 固定错误 JSON）。
 
-```json
-{ "op": "decode", "code": "..." }
-{ "op": "encode", "dto": { } }
-{ "op": "bitstreamDecode", "code": "..." }
-```
+## 3. 筛选器 `screen` 与黄金夹具
 
-每条返回 `{"ok":true,"data":...}` 或 `{"ok":false,"error":{"code":"...","reason":"...","message":"..."}}`，批量请求不会因某条业务拒绝而丢失其它条结果。策略包加载失败属于进程级 Fail-Closed（非零退出、stderr 固定错误 JSON）。
-
-## 3. 正式服筛选器 `screen`
-
-- **输入发现**：文本输入逐行识别原始码与带标签的 Base64 token；JSON 输入递归访问每个字符串值，若对象含 `code` / `deckCode` / `deck_code` 且值为字符串，则只把该值视为一条记录，并读取其 `sourceRef` / `sourceRecordSha256` 或 `provenance`（仅 `kind:"published-public-deck"`）元数据。`null`、数字、布尔、非码字段不会被误当卡组。
-- **过滤**：每一条独立经过上述严格位流层 + 正式服公开语义层。任何未发布/非公开/不可达/规则不兼容卡组自动剔除。报告仅含顶层错误码与封闭 `reason` 的计数，不回显原始码与敏感内容。
-- **双重去重**：按清理 ASCII 空白后的 `code` 与解码结构 `(divisionId, numberCards, cards)` 两个集合同时去重；报告分别记录 `duplicateCode` / `duplicateStructure`。
-- **多样性门槛**：报告固定输出 7 个 gate，并在 `metrics` 给出完整计数：
-  1. `deduplicatedDecks >= 50`；
-  2. `distinctDivisions >= 10`；
-  3. `distinctCountries >= 5`；
-  4. `coalitionCoverage`：同时含 `NATO` 与 `PACT`；
-  5. `transportDiversity`：至少 1 份全无运输、1 份含运输、1 份同卡组混编、1 份含空运载具；另报 `fobDecks`。按冻结契约 §5.2，FOB 是优先纳入项而非硬门槛；若缺失会写入 `gaps` 的 `advisory:` 条目，不影响 gate 布尔值；
-  6. `veteranDiversity`：至少 1 份单卡组含 `>=2` 种 `vet`，且全集覆盖 `>=3` 种 `vet`；
-  7. `widthAndAP`：至少 1 份真实 `unitBits>=13`，且至少 1 份用 `units.json` 重算 `usedAP/maxAP >= 0.9`。
-- `airborneTransport` 的公开数据判定口径：有运输的卡，其运输单位在 `units.json` 中 `slot === "Helis"` 或 `specialties` 含 `_airlift`。这是候选筛选口径；真实黄金集该标签仍须独立复核确认。
-- **候选夹具**：`--out` 输出契约 §5.1 顶层信封（`schemaVersion`/`audience`/`policyVersion`/三策略 SHA-256/`datasetVersion`）与 `cases[]`；每条 case 含 `caseId`、`provenance:{kind:"published-public-deck",sourceRef,sourceRecordSha256}`、自动 `tags`、`divisionId`、`code`、`expected` 完整 DTO。每条记录须有可用来源引用（每条显式提供，或 `--source-ref` 为该次输入统一声明）；缺来源的已通过卡组计入 `provenance.missing`，不会伪造进 `cases`。无 `--source-ref` 时哈希按原始记录文本 UTF-8 计算；逐条显式给出 `sourceRecordSha256` 时校验其为 64 位小写十六进制。`--source-ref` 是调用者对“该记录确实来自公开发布来源”的声明，工具不联网验证公开性，填入真实黄金集前必须独立复核。
-- `--report` 写入 JSON 报告；未给 `--out` 时不写候选夹具。`allGatesPass:false` 只表示该批输入尚未满足 §5.2，不使 `screen` 退出非零。
-
-`W1-06A` 只用**明确标注 synthetic/self-test** 的卡组验证筛选器与报告逻辑；不会把自测卡组计入 `cases` 真实公开卡组集合。真实 ≥50 份公开卡组筛选与黄金门禁按票据留给 `W1-06B`。
+- **输入发现**：文本输入逐行识别原始码与带标签的 Base64 token；JSON 输入递归访问；当根对象具有 `cases[]` 且带 `fixtureKind` 或 `negativeCases` 时（即黄金夹具），只审计 `cases[]`，不会把元数据字符串或负向/合成向量混入真实集。
+- **过滤与去重**：每条记录独立经过严格位流层 + 公开语义层；按清理后 `code` 与解码结构双重去重。
+- **7 项多样性门槛**：`deduplicatedDecks>=50`、`distinctDivisions>=10`、`distinctCountries>=5`、同时含 `NATO` 与 `PACT`、运输多样性（全无/含运输/混编/空运）、老练度多样性（同卡组≥2 档且全集≥3 档）、位宽与满编（真实 `unitBits>=13` 且 `usedAP/maxAP>=0.9`）。缺 FOB 只写入 advisory gap，不影响 gate 布尔值。
+- **公开黄金夹具** `fixtures/golden-public-decks-v1.json`：70 份去重真实公开卡组（69 份仓外公开语料 `public-corpus:20261225` + 1 份 `dev/src/Program.cs` 35 卡公开样本 `public-corpus:program-cs-35`），顶层仅公开信封、匿名 provenance、公开码与公开 expected DTO，不含本机路径/用户名/非公开内容；`cases` 严格 70 条真实用例，`negativeCases`（115 条，12 类）与 `syntheticBoundaryCases`（13 条）独立分区。实测指标：`deduplicatedDecks=70`、`distinctDivisions=69`、`distinctCountries=15`、`NATO=35 / PACT=35`、`allNoTransport=1`、`anyTransport=69`、`mixedTransport=69`、`airborneTransport=7`、`fobDecks=2`、`vetTiers=[0,1,2,3]`、`multiVetDecks=70`、`unitBits=13` 70/70、`nearFullDecks=70`、`allGatesPass=true`。
+- `build-golden-fixture.cjs`：将 `screen` 候选、筛选报告与 C# 自检夹具合并为确定性黄金夹具；不复制 bundle 或本机路径。
 
 ## 4. Node+C# 双向对拍运行器
 
 ```text
 node dev/tools/deck-codec-golden/parity-runner.cjs ^
-  --js-codec <path-to-web/shared/deck-codec.js> ^
+  --js-codec web/shared/deck-codec.js ^
   --cs-cli <built-DeckCodecCli.exe> ^
   --bundle <public-bundle-dir> ^
   --fixture <golden-or-selftest-fixture.json> ^
   --report <parity-report.json>
 ```
 
-- 运行前校验 bundle 文件大小/SHA-256 与策略信封，并要求 fixture 的 `schemaVersion`、`audience`、`policyVersion`、三策略指纹、`datasetVersion` 与同一 bundle manifest 一致；不一致直接非零。
-- 对 fixture 的每个正向 case 逐条执行并计数：① C# Encode 与 JS Encode 都逐字符等于 `case.code`；② C# Decode 与 JS Decode 都与 `expected` 深度严格等价（`util.isDeepStrictEqual`，区分类型、`null`/`0`、数组顺序）；③ 两端各自 `Decode -> Re-Encode` 均逐字符等于原 `code`；④ `JS.Decode(C#.Encode)` 与 `C#.Decode(JS.Encode)` 均与 `expected` 等价；⑤ `negativeCases` 全部两端拒绝、顶层错误码等于 `expectedCode` 且两端一致、C# 响应无 `data` 字段。矩阵必须覆盖 12 个 `classId` 前缀（`1_`…`12_`）。
-- **JS 模块接入协议（W1-06B 真引擎）**：模块被 `require` 后需提供 `createDeckCodec(bundle)`（或 `createCodec`/`create`/`createFromBundle`）返回 `{encode(dto),decode(code)}`；也兼容 `module.exports = {DeckCodec}`（类/静态对象，构造或 `create`/`fromPublicBundle`），以及直接导出 `{encode,decode}`。`bundle` 为已解析的 `{manifest, units, codecMap}` 只读对象。`encode` 返回字符串；`decode` 返回 DTO；业务拒绝抛出错，其 `.code` 为三个顶层错误码之一。若 W1-05 的实际导出形状不同，在 W1-06B 通过适配器对齐本协议，不在 runner 内硬编码未发布兜底表。
-- **W1-06A 的内置测试桩**：`test/stub-deck-codec.cjs` 是独立的 JavaScript 测试实现，只用于证明 runner 断言/反证真实有效，**不是** `web/shared/deck-codec.js`，也不得作为生产引擎。`test/parity-selftest.cjs` 驱动 runner 运行 1 份基线 + 5 种 `W106A_STUB_MUTATION`：`encode-char`、`decode-dto`、`roundtrip-space`、`cross-decode`、`negative-map`。基线必须退出 `0`；每种单端偏差必须使 runner 退出 `1`，且报告中的相应检查失败。`W1-06B` 直接传真实 `--js-codec web/shared/deck-codec.js` 与真实公开黄金夹具即可。
+- 运行前校验 bundle 文件大小/SHA-256 与策略信封，并要求 fixture 的 `schemaVersion`、`audience`、`policyVersion`、三策略指纹、`datasetVersion` 与同一 bundle manifest 一致。
+- **生产 JS 直连**：`loadJsCodec()` 优先识别 `typeof modof.createContext === 'function'`，调用 `createContext(bundle.units, bundle.codecMap, bundle.manifest)`；`encode(dto)` 调用 `modof.encode(dto, ctx)` 并兼容字符串或 `{code,deck}` 返回值，`decode(code)` 调用 `modof.decode(code, ctx)`。**零改动** `web/shared/deck-codec.js` 即可直接运行；其余旧适配器仅作兼容保留。
+- 对每个正向 case 逐条执行并计数：① C# / JS 编码均逐字符等于 `case.code`；② 双端解码与 `expected` 深度严格等价；③ 两端各自 `Decode -> Re-Encode` 逐字符等于原 `code`；④ `JS.Decode(C#.Encode)` 与 `C#.Decode(JS.Encode)` 均与 `expected` 等价；⑤ `negativeCases` 全部双端拒绝、顶层错误码等于 `expectedCode` 且一致、C# 响应无 `data` 字段；矩阵必须覆盖 `1_`…`12_` 前缀。
+- `test/stub-deck-codec.cjs` 已同步 v1.1.0，仅作为独立测试 Oracle；`test/parity-selftest.cjs` 对 1 份基线 + 5 种 `W106A_STUB_MUTATION` 驱动 runner，基线 `exit 0`，每种单端偏差 `exit 1` 且对应检查失败（5/5）。真实生产 JS 由 `run-w106b-verify.bat` 独立全量覆盖。
 
 ## 5. 自测证据口径
 
-最新运行以 `verify.log` 与运行目录 JSON 为准。当前自测包含：
+最新实际运行（日志与逐项 JSON 报告位于 `dev/out/runs/W1-06B-verify-.../`）：
 
-- 负向矩阵：12 类、99 条逐项断言（每类独立计数，不抽样）；
-- 合成位宽边界：13 条，单独统计，不冒充真实公开卡组；覆盖 `XpBits` 1..8、`NumberCards` 1/200、`UnitBits` 12 下限与 24 上限、`combined_xp8_unit24_n200_transport24`（规范码 ≤1880 字符）；
-- 真实 35 卡样本：从 `dev/src/Program.cs` 只读提取，`bitstream=PASS`、`roundTrip=PASS`、`publicSemantic=PASS`（当前公开 Stable 与样本同版有效），`numberCards=35`、`xpBits=2`、`unitBits=13`、`divisionId=RDA_Rugen_Gruppierung`；
-- 策略绑定自检：7/7（含缺失包、指纹、dataset、specialCodes、hash/size、结构计数）；
-- 筛选器自检：26/26（8 个自测去重卡组、95 条字符串负向拒绝、文本/JSON 双输入、7 项门槛、候选夹具形状/重解码、无本机路径泄漏）；
-- 对拍自检：6/6 运行符合预期（基线通过，5/5 偏移被非零失败捕获）。
+- C# 负向矩阵：12 类、122 条逐项断言（115 条可对拍解码向量 + 7 条 `div.maxAP` 策略加载 Fail-Closed 检查）；
+- C# 合成位宽边界：13 条独立统计（`XpBits` 1..8、`NumberCards` 1/200、`UnitBits` 12/24、8-bit 对齐极值 ≤1880 字符）；
+- C# v1.1.0 正向检查：12/12（5 种合法宽 `UnitBits`、历史 12→13 升级、奇偶字节 8-bit 往返、过窄位宽拒绝等）；
+- 真实 35 卡样本：`bitstream=PASS`、`roundTrip=PASS`、`publicSemantic=PASS`；`numberCards=35`、`xpBits=2`、`unitBits=13`、`divisionId=RDA_Rugen_Gruppierung`；
+- 策略绑定自检：7/7；筛选器自测：26/26（明确 `allGatesPass=false` 的小型自测集）；
+- 真实公开黄金夹具：70/70 复筛通过、7/7 门槛全绿；真 JS ↔ C#：编码/解码/双端往返/双向交叉各 70/70，负向 115/115（12/12 类）；
+- 单端变异反证：基线 1/1 + 变异 5/5 捕获。
 
-以上数字均来自当前忽略运行目录的自测；真实 ≥50 份公开卡组的黄金集验收不在 `W1-06A` 完成范围，不会在报告中冒充达标。
+以上数字均来自忽略运行目录的实际执行；合成位宽边界与负向向量独立分区，不冒充真实公开卡组。

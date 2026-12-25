@@ -38,6 +38,18 @@ function loadJsCodec(modulePath, bundle) {
   };
   for (const modof of [mod, mod && mod.default]) {
     if (!modof) continue;
+    // W1-06B v1.1.0: connect the unmodified production web/shared/deck-codec.js
+    // through its public createContext(units, codecMap, manifest) factory.
+    if (typeof modof.createContext === 'function') {
+      const ctx = modof.createContext(bundle.units, bundle.codecMap, bundle.manifest);
+      return {
+        encode: (dto) => {
+          const r = modof.encode(dto, ctx);
+          return typeof r === 'string' ? r : r.code;
+        },
+        decode: (code) => modof.decode(code, ctx)
+      };
+    }
     if (usable(modof)) return modof;
     for (const name of ['createDeckCodec', 'createCodec', 'create', 'createFromBundle']) {
       if (typeof modof[name] === 'function') {
@@ -250,7 +262,7 @@ function run() {
   let allPass = failures.length === 0 && cases.length > 0 && negatives.length > 0 && missingClasses.length === 0;
   for (const name of requiredNonEmpty) if (!groupPass(groups[name])) allPass = false;
   const report = {
-    runner: 'w106a-node-csharp-parity-v1',
+    runner: 'w106b-node-csharp-parity-v1.1.0',
     fixtureKind: typeof fixture.fixtureKind === 'string' ? fixture.fixtureKind : 'golden',
     datasetVersion: typeof fixture.datasetVersion === 'string' ? fixture.datasetVersion : null,
     positiveCases: cases.length,

@@ -435,6 +435,20 @@ internal static class DeckScreener
         catch (Exception) { isJson = false; }
         if (isJson)
         {
+            // A committed golden fixture carries cases[] plus metadata/negative/boundary
+            // sections. Re-screening the fixture must audit exactly its real public cases
+            // and never treat metadata strings or negative vectors as source records.
+            Dictionary<string, object> root = parsed as Dictionary<string, object>;
+            if (root != null && root.ContainsKey("cases") &&
+                (root.ContainsKey("fixtureKind") || root.ContainsKey("negativeCases")))
+            {
+                List<object> cases = root["cases"] as List<object>;
+                if (cases != null)
+                {
+                    WalkJson(cases, records, null, null, sourceRefOverride);
+                    return records;
+                }
+            }
             WalkJson(parsed, records, null, null, sourceRefOverride);
             return records;
         }

@@ -1,6 +1,7 @@
 'use strict';
-// W1-06A test-only independent JavaScript oracle. This is NOT web/shared/deck-codec.js.
-// It consumes injected public bundle objects and exists only to exercise the parity runner.
+// W1-06A/W1-06B test-only independent JavaScript oracle (v1.1.0). This is NOT
+// web/shared/deck-codec.js. It consumes injected public bundle objects and exists
+// only to exercise the parity runner and its five one-sided mutation anti-proofs.
 
 class CodecError extends Error {
   constructor(code, reason) {
@@ -29,7 +30,8 @@ class BitWriter {
     if (n > 0) this.put(value, n);
   }
   toBytes() {
-    const bytes = new Uint8Array(Math.floor((this.bits.length + 15) / 16) * 2);
+    // v1.1.0: 0..7 zero pad bits to the next 8-bit byte boundary (odd/even bytes legal).
+    const bytes = new Uint8Array(Math.ceil(this.bits.length / 8));
     for (let i = 0; i < this.bits.length; i++) {
       if (this.bits[i]) bytes[Math.floor(i / 8)] |= 1 << (7 - (i % 8));
     }
@@ -102,7 +104,7 @@ function readField(reader) {
   return v;
 }
 
-function encodeBits(deck) {
+function encodeBits(deck, forcedUnitBits) {
   if (!deck || !Array.isArray(deck.cards) || deck.cards.length < 1 || deck.cards.length > 200) fail(INVALID, 'CARD_COUNT_INVALID');
   if (!Number.isInteger(deck.divisionCode) || deck.divisionCode < 0) fail(INVALID, 'FIELD_NONCANONICAL');
   let maxVet = 0;
@@ -116,7 +118,14 @@ function encodeBits(deck) {
     maxUnit = Math.max(maxUnit, c.unitCode, c.transportCode);
   }
   const xpBits = Math.max(1, bitLen(maxVet));
-  const unitBits = Math.max(12, bitLen(maxUnit));
+  const minUnitBits = Math.max(12, bitLen(maxUnit));
+  let unitBits = minUnitBits;
+  if (forcedUnitBits !== undefined && forcedUnitBits !== null) {
+    if (!Number.isInteger(forcedUnitBits) || forcedUnitBits < 12 || forcedUnitBits > 24 || forcedUnitBits < minUnitBits) {
+      fail(INVALID, 'BIT_WIDTH_INVALID');
+    }
+    unitBits = forcedUnitBits;
+  }
   const w = new BitWriter();
   w.field(3);
   w.put(2, 6);
@@ -130,6 +139,7 @@ function encodeBits(deck) {
     w.put(c.transportCode, unitBits);
   }
   w.put(1, 5);
+  w.put(0, 1); // v1.1.0 exact 6-bit trailer 000010
   return w.toBytes().toString('base64');
 }
 
@@ -159,13 +169,15 @@ function decodeBits(raw) {
     maxUnit = Math.max(maxUnit, unitCode, transportCode);
     cards.push({ vet, unitCode, transportCode });
   }
-  if (r.fixed(5) !== 1) fail(INVALID, 'TRAILER_INVALID');
-  if ((bytes.length & 1) !== 0) fail(INVALID, 'ODD_BYTE_LENGTH');
+  if (r.fixed(6) !== 2) fail(INVALID, 'TRAILER_INVALID');
+  const expectedBytes = Math.ceil(r.pos / 8);
+  if (bytes.length !== expectedBytes) fail(INVALID, 'TRAILING_BYTES');
   if (!r.remainingZero()) fail(INVALID, 'PADDING_INVALID');
   if (maxVet > 255 || maxUnit > 16777215) fail(INVALID, 'BIT_WIDTH_INVALID');
-  if (xpBits !== Math.max(1, bitLen(maxVet)) || unitBits !== Math.max(12, bitLen(maxUnit))) fail(INVALID, 'BIT_WIDTH_NOT_MINIMAL');
+  if (xpBits !== Math.max(1, bitLen(maxVet))) fail(INVALID, 'XP_BITS_NOT_MINIMAL');
+  if (unitBits < Math.max(12, bitLen(maxUnit))) fail(INVALID, 'UNIT_BITS_TOO_NARROW');
   const deck = { divisionCode, numberCards, xpBits, unitBits, cards };
-  if (encodeBits(deck) !== cleaned) fail(INVALID, 'REENCODE_MISMATCH');
+  if (encodeBits(deck, unitBits) !== cleaned) fail(INVALID, 'REENCODE_MISMATCH');
   return deck;
 }
 
@@ -192,6 +204,14 @@ class StubDeckCodec {
     this.divCodeById = new Map(c.divisions.map(x => [x.divisionId, x.code]));
     this.divisions = new Map(u.divisions.map(x => [x.divisionId, x]));
     this.units = new Map(u.units.map(x => [x.unitId, x]));
+    this.maxGlobalUnitCode = 0;
+    for (const entry of c.units) if (entry.code > this.maxGlobalUnitCode) this.maxGlobalUnitCode = entry.code;
+    this.defaultUnitBits = Math.max(12, bitLen(this.maxGlobalUnitCode));
+    for (const d of this.divisions.values()) {
+      if (typeof d.maxAP !== 'number' || !Number.isInteger(d.maxAP) || d.maxAP <= 0) {
+        fail(POLICY, 'POLICY_DATA_INVALID');
+      }
+    }
     this.mutation = process.env.W106A_STUB_MUTATION || '';
     this.decodeCounts = new Map();
     this.totalDecodes = 0;
@@ -231,7 +251,8 @@ class StubDeckCodec {
       maxVet = Math.max(maxVet, card.vet);
       maxUnit = Math.max(maxUnit, card.unitCode, card.transportCode);
     }
-    if (dto.xpBits !== Math.max(1, bitLen(maxVet)) || dto.unitBits !== Math.max(12, bitLen(maxUnit))) fail(INVALID, 'BIT_WIDTH_NOT_MINIMAL');
+    // v1.1.0: public encode always emits global max(12, bitLen(maxGlobalUnitCode), bitLen(maxUnit));
+    // dto.unitBits/xpBits are accepted as historical values and canonicalized on encode.
     const division = this.divisions.get(dto.divisionId);
     const pool = new Map();
     for (const slot of division.slots) for (const rule of slot.pool) pool.set(rule.unitId, { rule, slot });
@@ -262,7 +283,7 @@ class StubDeckCodec {
 
   _encodeCore(dto) {
     this.validate(dto);
-    return encodeBits(dto);
+    return encodeBits(dto, this.defaultUnitBits);
   }
 
   encode(dto) {

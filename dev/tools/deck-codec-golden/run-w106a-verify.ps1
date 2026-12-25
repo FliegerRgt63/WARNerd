@@ -218,10 +218,11 @@ try {
     }
     $engJson = Get-Content -LiteralPath $engineReport -Raw -Encoding UTF8 | ConvertFrom-Json
     $ed = $engJson.data
-    if ($engJson.ok -ne $true -or $ed.allPass -ne $true -or $ed.negativeClassCount -ne 12 -or $ed.negativePassed -ne $ed.negativeCases -or $ed.syntheticBoundaryPassed -ne $ed.syntheticBoundaryCases) { Fail 'engine_selftest_report' }
+    if ($engJson.ok -ne $true -or $ed.allPass -ne $true -or $ed.negativeClassCount -ne 12 -or $ed.negativePassed -ne $ed.negativeCases -or $ed.syntheticBoundaryPassed -ne $ed.syntheticBoundaryCases -or $ed.syntheticBoundaryCases -ne 13 -or $ed.positiveAllPass -ne $true -or $ed.positivePassed -ne $ed.positiveChecks -or $ed.positiveChecks -lt 10 -or $ed.maxGlobalUnitCode -ne 5348 -or $ed.defaultUnitBits -ne 13) { Fail 'engine_selftest_report' }
     if ($ed.real35.bitstream -ne 'PASS' -or $ed.real35.roundTrip -ne 'PASS') { Fail 'real35_bitstream_or_roundtrip' }
     Log ('engine_negative_matrix=PASS classes=12 cases=' + $ed.negativeCases + ' passed=' + $ed.negativePassed)
     Log ('engine_synthetic_boundaries=PASS cases=' + $ed.syntheticBoundaryCases + ' passed=' + $ed.syntheticBoundaryPassed + ' separatedFromReal=true')
+    Log ('engine_positive_v110=PASS checks=' + $ed.positivePassed + '/' + $ed.positiveChecks + ' maxGlobalUnitCode=' + $ed.maxGlobalUnitCode + ' defaultUnitBits=' + $ed.defaultUnitBits)
     if ($ed.real35.publicSemantic -eq 'PASS') {
         Log ('real35_bitstream=PASS roundtrip=PASS publicSemantic=PASS cards=' + $ed.real35.cards + ' xpBits=' + $ed.real35.xpBits + ' unitBits=' + $ed.real35.unitBits + ' divisionId=' + $ed.real35.divisionId)
     } else {
