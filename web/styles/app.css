@@ -836,6 +836,70 @@ button:disabled {
   word-break: break-all;
 }
 
+.deck-logistic-guard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 11px;
+  background: var(--bad-bg);
+  border: 1px solid var(--bad-bd);
+  border-left: 3px solid var(--bad);
+  border-radius: var(--r-sm);
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.deck-guard-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 260px;
+}
+
+.deck-guard-badge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border: 1px solid var(--bad-bd);
+  border-radius: var(--r-sm);
+  background: rgba(15, 16, 16, 0.55);
+  color: var(--bad);
+  white-space: nowrap;
+}
+
+.deck-guard-text {
+  color: #fecaca;
+  line-height: 1.45;
+}
+
+.deck-guard-goto {
+  border-color: var(--bad-bd);
+  background: rgba(15, 16, 16, 0.55);
+  color: #fecaca;
+  font-weight: 700;
+}
+
+.deck-guard-goto:hover:not(:disabled) {
+  border-color: var(--bad);
+  background: rgba(248, 113, 113, 0.24);
+  color: #ffffff;
+}
+
+.vtab.vtab-warn {
+  border-color: var(--bad-bd);
+  color: var(--bad);
+}
+
+.vtab.vtab-warn.on {
+  border-color: var(--bad);
+  background: var(--bad-bg);
+  color: #fecaca;
+}
+
 /* W1-05 Public Unit Compendium, Compare & 79-Division Deck Builder */
 .udb-header-card {
   margin-bottom: 10px;
@@ -1247,7 +1311,8 @@ button:disabled {
   }
   .udb-split,
   .deck-workspace,
-  .udb-cmp-weapons-grid {
+  .udb-cmp-weapons-grid,
+  .section-grid {
     grid-template-columns: 1fr;
   }
   .udb-viewport {

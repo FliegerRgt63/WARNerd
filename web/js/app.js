@@ -1650,6 +1650,15 @@
       renderMainContent();
       return { ok: false };
     }
+    var logisticCount = UnitDb && typeof UnitDb.countLogisticCards === 'function'
+      ? UnitDb.countLogisticCards(state.deck.cards)
+      : state.deck.cards.filter(function (c) { return c && c.slot === 'Logistic'; }).length;
+    if (logisticCount < 1) {
+      state.deck.feedback = t('deckErrNoLogisticExport');
+      showNotice(t('deckErrNoLogisticExport'), false);
+      renderMainContent();
+      return { ok: false, reason: 'logistic_card_required' };
+    }
     var payload = {
       divisionId: state.deck.divisionId,
       cards: state.deck.cards.map(function (c) {
@@ -1762,6 +1771,7 @@
           vet: vet,
           transportId: check.transportId
         });
+        state.deck.feedback = '';
         hideNotice();
         renderMainContent();
       },
@@ -1779,6 +1789,9 @@
       },
       onDecodeDeckCode: handleDecodeDeckCode,
       onExportDeckCode: handleExportDeckCode,
+      onExportBlockedNoLogistic: function () {
+        showNotice(t('deckErrNoLogisticExport'), false);
+      },
       onCopyDeckCode: handleCopyDeckCode
     };
   }
@@ -2207,6 +2220,9 @@
       state.manifest = mResp.data.data;
       state.manifestBaseUrl = mResp.data.url.replace(/[^/]*$/, '');
       populatePairSelect();
+      if (state.module === 'patch') {
+        els.patchDeck.classList.remove('hidden');
+      }
 
       var pairs = Array.isArray(state.manifest.pairs) ? state.manifest.pairs : [];
       var targetPairId = route.pair || state.manifest.latestPairId || (pairs[0] ? pairs[0].pairId : null);
@@ -2307,6 +2323,8 @@
         usedAP: m.usedAP,
         maxAP: m.maxAP,
         totalCards: m.totalCards,
+        logisticCards: m.logisticCards,
+        canExport: Boolean(m.hasValidMaxAP && m.totalCards > 0 && m.logisticCards > 0),
         totalPoints: m.totalPoints,
         totalUnits: m.totalUnits,
         codeInputValue: state.deck.codeInputValue,

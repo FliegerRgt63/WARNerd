@@ -1,5 +1,5 @@
 /*
- * WARNerdDeckCodec v1.0.0 (contractId: "deck-codec-golden-v1", CodeVersion: 3)
+ * WARNerdDeckCodec v1.1.0 (contractId: "deck-codec-golden-v1", schemaVersion: "1.1.0", CodeVersion: 3)
  * Pure static JS WARNO Deck Code encoder/decoder with strict canonical bitstream
  * validation and Fail-Closed public-unit-db-export-v1 semantic verification.
  * Zero external dependencies; identical behavior across Node.js and browsers.
@@ -25,6 +25,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (globalObj) {
   'use strict';
 
+  var SCHEMA_VERSION = '1.1.0';
   var CODE_VERSION = 3;
   var FIELD_LEN_BITS = 5;
   var RAW_MAX_LEN = 8192;
@@ -228,8 +229,8 @@
           this.fixed(value, len);
         }
       },
-      toBytes16Aligned: function () {
-        var byteLen = Math.ceil(bits.length / 16) * 2;
+      toBytes8Aligned: function () {
+        var byteLen = Math.ceil(bits.length / 8);
         var out = new Uint8Array(byteLen);
         for (var i = 0; i < bits.length; i++) {
           if (bits[i]) {
@@ -299,7 +300,7 @@
 
   // --- Layer 1: Pure Bitstream Encode / Decode (No Policy Map Required) ---
 
-  function encodeRaw(rawDeck) {
+  function encodeRaw(rawDeck, options) {
     if (!rawDeck || typeof rawDeck !== 'object' || Array.isArray(rawDeck)) {
       throw makeError('DECK_CODEC_INVALID', 'Raw deck input must be an object.', 'invalid_deck_object');
     }
@@ -339,7 +340,27 @@
     }
 
     var xpBits = Math.max(MIN_XP_BITS, bitLen(maxVet));
-    var unitBits = Math.max(MIN_UNIT_BITS, bitLen(maxUnit));
+    var minNeededUnitBits = Math.max(MIN_UNIT_BITS, bitLen(maxUnit));
+    var unitBits = minNeededUnitBits;
+    if (options && typeof options === 'object') {
+      if (options.minUnitBits !== undefined && options.minUnitBits !== null) {
+        if (!Number.isInteger(options.minUnitBits) || options.minUnitBits < MIN_UNIT_BITS || options.minUnitBits > MAX_UNIT_BITS) {
+          throw makeError('DECK_CODEC_INVALID', 'minUnitBits out of 12..24 bounds.', 'invalid_unit_bits');
+        }
+        if (options.minUnitBits > unitBits) {
+          unitBits = options.minUnitBits;
+        }
+      }
+      if (options.unitBits !== undefined && options.unitBits !== null) {
+        if (!Number.isInteger(options.unitBits) || options.unitBits < MIN_UNIT_BITS || options.unitBits > MAX_UNIT_BITS) {
+          throw makeError('DECK_CODEC_INVALID', 'unitBits out of 12..24 bounds.', 'invalid_unit_bits');
+        }
+        if (options.unitBits < minNeededUnitBits) {
+          throw makeError('DECK_CODEC_INVALID', 'unitBits narrower than required BitLen(maxUnit).', 'unit_bits_too_narrow');
+        }
+        unitBits = options.unitBits;
+      }
+    }
 
     var w = createBitWriter();
     // 1. CodeVersion = Field(3) -> 00010 11
@@ -362,10 +383,11 @@
       w.fixed(card.unitCode, unitBits);
       w.fixed(card.transportCode, unitBits);
     }
-    // 8. Trailer: fixed 5 bits 00001
-    w.fixed(1, 5);
-    // 9. Zero pad to 16-bit boundary
-    var bytes = w.toBytes16Aligned();
+    // 8. Trailer: fixed 6 bits 000010 (len=00001 + val=0)
+    w.fixed(1, FIELD_LEN_BITS);
+    w.fixed(0, 1);
+    // 9. Zero pad 0..7 bits to 8-bit byte boundary (odd or even byte lengths allowed)
+    var bytes = w.toBytes8Aligned();
     var code = encodeBase64(bytes);
 
     return {
@@ -439,32 +461,34 @@
       cards.push({ vet: vet, unitCode: unitCode, transportCode: transportCode });
     }
 
-    // 8. Exact 5-bit trailer 00001
-    var trailer = r.readFixed(5);
-    if (trailer !== 1) {
-      throw makeError('DECK_CODEC_INVALID', 'Deck code trailer must equal 00001.', 'invalid_trailer');
+    // 8. Exact 6-bit trailer 000010 (len=00001 + val=0)
+    var trailerLen = r.readFixed(FIELD_LEN_BITS);
+    var trailerVal = r.readFixed(1);
+    if (trailerLen !== 1 || trailerVal !== 0) {
+      throw makeError('DECK_CODEC_INVALID', 'Deck code trailer must equal 6-bit 000010.', 'invalid_trailer');
     }
 
-    // 9. Exact 16-bit alignment (even byte length, zero trailing extra bytes, all pad bits 0)
+    // 9. Exact 8-bit byte boundary alignment (0..7 zero pad bits; odd/even lengths allowed; forbid extra whole bytes)
     var consumedBits = r.getPos();
-    var expectedByteLen = Math.ceil(consumedBits / 16) * 2;
-    if ((bytes.length % 2) !== 0) {
-      throw makeError('DECK_CODEC_INVALID', 'Decoded deck byte length must be even (16-bit aligned).', 'odd_byte_length');
-    }
+    var expectedByteLen = Math.ceil(consumedBits / 8);
     if (bytes.length !== expectedByteLen) {
-      throw makeError('DECK_CODEC_INVALID', 'Unexpected trailing bytes after 16-bit alignment boundary.', 'trailing_garbage_bytes');
+      throw makeError('DECK_CODEC_INVALID', 'Unexpected trailing bytes after 8-bit alignment boundary.', 'trailing_garbage_bytes');
     }
     r.assertRemainingAllZero();
 
-    // 10. Minimal canonical bit-width verification
+    // 10. Canonical bit-width verification (v1.1.0):
+    // XpBits strictly equals max(1, BitLen(maxVet)); UnitBits in [max(12, BitLen(maxUnit)), 24].
     var expectedXpBits = Math.max(MIN_XP_BITS, bitLen(maxVet));
-    var expectedUnitBits = Math.max(MIN_UNIT_BITS, bitLen(maxUnit));
-    if (xpBits !== expectedXpBits || unitBits !== expectedUnitBits) {
-      throw makeError('DECK_CODEC_INVALID', 'Non-minimal XpBits or UnitBits rejected.', 'non_minimal_bit_width');
+    var minRequiredUnitBits = Math.max(MIN_UNIT_BITS, bitLen(maxUnit));
+    if (xpBits !== expectedXpBits) {
+      throw makeError('DECK_CODEC_INVALID', 'Non-minimal XpBits rejected.', 'non_minimal_xp_bits');
+    }
+    if (unitBits < minRequiredUnitBits || unitBits > MAX_UNIT_BITS) {
+      throw makeError('DECK_CODEC_INVALID', 'UnitBits narrower than BitLen(maxUnit) or out of 12..24 bounds.', 'invalid_unit_bits');
     }
 
-    // 11. Re-encode self-consistency check (deck-codec-golden-v1 §3.2)
-    var reEncoded = encodeRaw({ divisionCode: divisionCode, cards: cards });
+    // 11. Re-encode self-consistency check at decoded unitBits (deck-codec-golden-v1 §3.2)
+    var reEncoded = encodeRaw({ divisionCode: divisionCode, cards: cards }, { unitBits: unitBits });
     if (reEncoded.code !== cleaned) {
       throw makeError('DECK_CODEC_INVALID', 'Re-encoded canonical string differs from cleaned input.', 'reencode_mismatch');
     }
@@ -583,9 +607,12 @@
           }
         }
       }
+      if (typeof div.maxAP !== 'number' || !Number.isInteger(div.maxAP) || div.maxAP <= 0) {
+        throw makeError('POLICY_FAIL_CLOSED', 'Division maxAP is missing or not a positive integer.', 'invalid_division_max_ap');
+      }
       divisionRulesById.set(div.divisionId, {
         division: div,
-        maxAP: typeof div.maxAP === 'number' && Number.isInteger(div.maxAP) && div.maxAP > 0 ? div.maxAP : 50,
+        maxAP: div.maxAP,
         slotRuleMap: slotRuleMap,
         poolByUnitId: poolByUnitId
       });
@@ -619,6 +646,7 @@
 
     var unitCodeToId = new Map();
     var unitIdToCode = new Map();
+    var maxGlobalUnitCode = 0;
     for (var cu = 0; cu < codecMap.units.length; cu++) {
       var uMap = codecMap.units[cu];
       if (!uMap || !Number.isInteger(uMap.code) || uMap.code < 1 || uMap.code > MAX_UNIT_CODE || typeof uMap.unitId !== 'string') {
@@ -629,16 +657,23 @@
       }
       unitCodeToId.set(uMap.code, uMap.unitId);
       unitIdToCode.set(uMap.unitId, uMap.code);
+      if (uMap.code > maxGlobalUnitCode) {
+        maxGlobalUnitCode = uMap.code;
+      }
     }
     if (unitIdToCode.size !== unitById.size) {
       throw makeError('POLICY_FAIL_CLOSED', 'codec-map.json units do not match units.json.', 'codec_unit_count_mismatch');
     }
+
+    var defaultUnitBits = Math.max(MIN_UNIT_BITS, bitLen(maxGlobalUnitCode));
 
     return Object.freeze({
       datasetVersion: unitsDoc.datasetVersion,
       publicPolicyJsonSha256: unitsDoc.publicPolicyJsonSha256,
       publicPolicyZhSha256: unitsDoc.publicPolicyZhSha256,
       publicPolicyEnSha256: unitsDoc.publicPolicyEnSha256,
+      maxGlobalUnitCode: maxGlobalUnitCode,
+      defaultUnitBits: defaultUnitBits,
       divisionById: divisionById,
       divisionRulesById: divisionRulesById,
       unitById: unitById,
@@ -852,7 +887,9 @@
     }
 
     validatePublicDeckSemantics(divisionId, dtoCards, ctx);
-    var encoded = encodeRaw({ divisionCode: divisionCode, cards: rawCards });
+    var globalMax = Number.isInteger(ctx.maxGlobalUnitCode) && ctx.maxGlobalUnitCode > 0 ? ctx.maxGlobalUnitCode : 0;
+    var minUnitBits = Math.max(MIN_UNIT_BITS, bitLen(globalMax));
+    var encoded = encodeRaw({ divisionCode: divisionCode, cards: rawCards }, { minUnitBits: minUnitBits });
 
     return {
       code: encoded.code,
@@ -870,6 +907,7 @@
   }
 
   return Object.freeze({
+    SCHEMA_VERSION: SCHEMA_VERSION,
     CODE_VERSION: CODE_VERSION,
     RAW_MAX_LEN: RAW_MAX_LEN,
     CLEAN_MAX_LEN: CLEAN_MAX_LEN,

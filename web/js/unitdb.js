@@ -341,9 +341,21 @@
     return null;
   }
 
+  function countLogisticCards(cards) {
+    if (!Array.isArray(cards)) return 0;
+    var count = 0;
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i] && cards[i].slot === 'Logistic') {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
   function computeDeckMetrics(model, divisionId, cards) {
     var div = model ? model.divisionById.get(divisionId) : null;
-    var maxAP = div && Number.isInteger(div.maxAP) && div.maxAP > 0 ? div.maxAP : 50;
+    var hasValidMaxAP = Boolean(div && typeof div.maxAP === 'number' && Number.isInteger(div.maxAP) && div.maxAP > 0);
+    var maxAP = hasValidMaxAP ? div.maxAP : null;
     var slotCounts = new Map();
     var unitCounts = new Map();
     var usedAP = 0;
@@ -398,9 +410,11 @@
 
     return {
       division: div,
+      hasValidMaxAP: hasValidMaxAP,
       maxAP: maxAP,
       usedAP: usedAP,
       totalCards: cards.length,
+      logisticCards: slotCounts.get('Logistic') || 0,
       totalPoints: totalPoints,
       totalUnits: totalUnits,
       slotCounts: slotCounts,
@@ -411,7 +425,9 @@
 
   function validateAddCard(model, divisionId, cards, slotName, unitId, vet, transportId) {
     var div = model ? model.divisionById.get(divisionId) : null;
-    if (!div) return { ok: false, errorKey: 'err.policy_fail_closed' };
+    if (!div || typeof div.maxAP !== 'number' || !Number.isInteger(div.maxAP) || div.maxAP <= 0) {
+      return { ok: false, errorKey: 'err.policy_fail_closed' };
+    }
     var slotRule = findSlotRule(div, slotName);
     if (!slotRule) return { ok: false, errorKey: 'deckErrSlotFull' };
     var pool = findPoolEntry(slotRule, unitId);
@@ -459,6 +475,9 @@
       return { ok: false, errorKey: 'deckErrMaxCards' };
     }
     var nextAp = slotRule.costs[curSlotCount];
+    if (!metrics.hasValidMaxAP) {
+      return { ok: false, errorKey: 'err.policy_fail_closed' };
+    }
     if (metrics.usedAP + nextAp > metrics.maxAP) {
       return { ok: false, errorKey: 'deckErrApExceeded' };
     }
@@ -1342,6 +1361,31 @@
 
   function renderDeckModule(container, udbState, deckState, ctx) {
     var model = udbState.model;
+    var activeDiv = null;
+    var slots = [];
+    var metrics = null;
+
+    if (model && !udbState.loading) {
+      // Ensure valid selected divisionId (strictly within 79 divisions)
+      if (!deckState.divisionId || !model.divisionById.has(deckState.divisionId)) {
+        deckState.divisionId = model.divisions[0] ? model.divisions[0].divisionId : null;
+        deckState.cards = [];
+        deckState.activeSlot = null;
+      }
+      activeDiv = deckState.divisionId ? model.divisionById.get(deckState.divisionId) : null;
+      if (activeDiv) {
+        slots = Array.isArray(activeDiv.slots) ? activeDiv.slots : [];
+        if (!deckState.activeSlot || !findSlotRule(activeDiv, deckState.activeSlot)) {
+          deckState.activeSlot = slots[0] ? slots[0].slot : null;
+        }
+        metrics = computeDeckMetrics(model, activeDiv.divisionId, deckState.cards);
+      }
+    }
+
+    var logisticCount = metrics ? metrics.logisticCards : 0;
+    var hasLogisticSlot = Boolean(activeDiv && findSlotRule(activeDiv, 'Logistic'));
+    var blockedNoLogistic = Boolean(model && !udbState.loading && activeDiv && logisticCount < 1);
+    var blockedInvalidMaxAP = Boolean(metrics && !metrics.hasValidMaxAP);
 
     // Top Deck Code Bar (preserves #deckCodeInput, #deckValidateBtn, #deckFeedback for W1-04B compat)
     var codeCard = el('section', 'slot-card');
@@ -1364,7 +1408,11 @@
     var exportBtn = el('button', 'btn-action', ctx.t('deckExportBtn'));
     exportBtn.type = 'button';
     exportBtn.id = 'deckExportBtn';
-    exportBtn.disabled = !model;
+    exportBtn.disabled = !model || udbState.loading || !activeDiv || blockedNoLogistic || blockedInvalidMaxAP;
+    exportBtn.setAttribute('aria-disabled', exportBtn.disabled ? 'true' : 'false');
+    if (blockedNoLogistic) {
+      exportBtn.title = ctx.t('deckWarnNoLogistic');
+    }
 
     var copyBtn = el('button', 'btn-action', ctx.t('deckCopyBtn'));
     copyBtn.type = 'button';
@@ -1383,6 +1431,20 @@
       ctx.onDecodeDeckCode(codeInput.value);
     });
     exportBtn.addEventListener('click', function () {
+      if (!model || !activeDiv) return;
+      if (metrics && !metrics.hasValidMaxAP) {
+        deckState.feedback = ctx.t('err.policy_fail_closed');
+        feedback.textContent = deckState.feedback;
+        return;
+      }
+      if (countLogisticCards(deckState.cards) < 1) {
+        deckState.feedback = ctx.t('deckErrNoLogisticExport');
+        feedback.textContent = deckState.feedback;
+        if (typeof ctx.onExportBlockedNoLogistic === 'function') {
+          ctx.onExportBlockedNoLogistic();
+        }
+        return;
+      }
       ctx.onExportDeckCode();
     });
     copyBtn.addEventListener('click', function () {
@@ -1399,6 +1461,31 @@
     inputRow.appendChild(copyBtn);
     inputRow.appendChild(clearDeckBtn);
     codeCard.appendChild(inputRow);
+
+    // Plan B: Hard UI foolproof warning when Logistic slot has 0 cards (WARNO requires >= 1 Logistic card)
+    if (blockedNoLogistic) {
+      var logGuard = el('div', 'deck-logistic-guard');
+      logGuard.id = 'deckLogisticGuard';
+      logGuard.setAttribute('role', 'alert');
+      logGuard.setAttribute('data-guard', 'no-logistic');
+
+      var guardMain = el('div', 'deck-guard-main');
+      guardMain.appendChild(el('span', 'deck-guard-badge', ctx.t('deckWarnNoLogisticBadge')));
+      guardMain.appendChild(el('span', 'deck-guard-text', ctx.t('deckWarnNoLogistic')));
+      logGuard.appendChild(guardMain);
+
+      if (hasLogisticSlot && deckState.activeSlot !== 'Logistic') {
+        var gotoLogBtn = el('button', 'btn-mini deck-guard-goto', ctx.t('deckWarnGotoLogistic'));
+        gotoLogBtn.type = 'button';
+        gotoLogBtn.id = 'deckGotoLogisticBtn';
+        gotoLogBtn.addEventListener('click', function () {
+          ctx.onSelectDeckSlot('Logistic');
+        });
+        logGuard.appendChild(gotoLogBtn);
+      }
+      codeCard.appendChild(logGuard);
+    }
+
     codeCard.appendChild(feedback);
     container.appendChild(codeCard);
 
@@ -1420,22 +1507,7 @@
       return;
     }
 
-    // Ensure valid selected divisionId (strictly within 79 divisions)
-    if (!deckState.divisionId || !model.divisionById.has(deckState.divisionId)) {
-      deckState.divisionId = model.divisions[0] ? model.divisions[0].divisionId : null;
-      deckState.cards = [];
-      deckState.activeSlot = null;
-    }
-
-    var activeDiv = deckState.divisionId ? model.divisionById.get(deckState.divisionId) : null;
-    if (!activeDiv) return;
-
-    var slots = Array.isArray(activeDiv.slots) ? activeDiv.slots : [];
-    if (!deckState.activeSlot || !findSlotRule(activeDiv, deckState.activeSlot)) {
-      deckState.activeSlot = slots[0] ? slots[0].slot : null;
-    }
-
-    var metrics = computeDeckMetrics(model, activeDiv.divisionId, deckState.cards);
+    if (!activeDiv || !metrics) return;
 
     // Division Picker + AP Budget Header
     var divCard = el('section', 'panel-card deck-div-card');
@@ -1480,10 +1552,11 @@
     divRow.appendChild(divSelect);
     divCard.appendChild(divRow);
 
-    // Data-driven Budget KPI Row (never hardcodes 50 AP)
+    // Data-driven Budget KPI Row (strictly requires positive integer div.maxAP)
+    var maxApDisplay = metrics.maxAP !== null ? String(metrics.maxAP) : '—';
     var kpiRow = el('div', 'deck-kpi-row');
     var apCard = el('div', 'kpi-card');
-    var apVal = el('div', 'kpi-val', metrics.usedAP + ' / ' + metrics.maxAP);
+    var apVal = el('div', 'kpi-val', metrics.usedAP + ' / ' + maxApDisplay);
     apVal.id = 'deckApCounter';
     apCard.appendChild(apVal);
     apCard.appendChild(el('div', 'kpi-label', ctx.t('deckApLabel')));
@@ -1513,7 +1586,11 @@
         var used = metrics.slotCounts.get(slotObj.slot) || 0;
         var cap = Array.isArray(slotObj.costs) ? slotObj.costs.length : 0;
         var nextCost = used < cap ? slotObj.costs[used] : null;
-        var btn = el('button', deckState.activeSlot === slotObj.slot ? 'vtab on' : 'vtab');
+        var tabClass = deckState.activeSlot === slotObj.slot ? 'vtab on' : 'vtab';
+        if (slotObj.slot === 'Logistic' && used === 0) {
+          tabClass += ' vtab-warn';
+        }
+        var btn = el('button', tabClass);
         btn.type = 'button';
         btn.dataset.deckSlot = slotObj.slot;
         btn.appendChild(el('span', '', ctx.t('slot.' + slotObj.slot)));
@@ -1636,7 +1713,7 @@
     var selPane = el('section', 'panel-card');
     var selHead = el('div', 'panel-card-head');
     selHead.appendChild(el('h3', 'panel-card-title', ctx.t('deckSelectedTitle')));
-    selHead.appendChild(el('span', 'badge', metrics.totalCards + ' · ' + metrics.usedAP + '/' + metrics.maxAP + ' AP'));
+    selHead.appendChild(el('span', 'badge', metrics.totalCards + ' · ' + metrics.usedAP + '/' + maxApDisplay + ' AP'));
     selPane.appendChild(selHead);
 
     if (metrics.enrichedCards.length === 0) {
@@ -1681,6 +1758,7 @@
     formatNullableNum: formatNullableNum,
     createModel: createModel,
     filterPublicUnits: filterPublicUnits,
+    countLogisticCards: countLogisticCards,
     computeDeckMetrics: computeDeckMetrics,
     validateAddCard: validateAddCard,
     dtoToBuilderCards: dtoToBuilderCards,

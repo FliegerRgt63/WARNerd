@@ -195,6 +195,10 @@
       deckErrTransportRequired: '该单位不可无运输编入，请明确选择允许的载具。',
       deckErrTransportInvalid: '所选载具不在该单位允许的运输列表内。',
       deckErrEmptyExport: '当前卡组为空，至少需要 1 张卡片才能导出卡组码。',
+      deckWarnNoLogisticBadge: '导出已禁用 · 0 后勤',
+      deckWarnNoLogistic: 'WARNO 游戏本体要求后勤（Logistic）槽位至少包含 1 张卡，请先补足至少 1 张后勤卡后方可导出卡组码。',
+      deckWarnGotoLogistic: '前往后勤栏选卡',
+      deckErrNoLogisticExport: '导出已拦截：WARNO 游戏本体要求后勤（Logistic）槽位至少包含 1 张卡，请补足后勤卡后再导出。',
 
       // Slot names
       'slot.Logistic': '后勤',
@@ -421,6 +425,10 @@
       deckErrTransportRequired: 'Transport is required for this unit; choose an allowed carrier.',
       deckErrTransportInvalid: 'Selected transport is not allowed for this unit.',
       deckErrEmptyExport: 'Deck is empty; add at least 1 card before exporting.',
+      deckWarnNoLogisticBadge: 'EXPORT BLOCKED · 0 LOGISTICS',
+      deckWarnNoLogistic: 'WARNO requires at least 1 card in the Logistics (Logistic) slot. Add at least 1 Logistics card to unlock deck code export.',
+      deckWarnGotoLogistic: 'Go to Logistics',
+      deckErrNoLogisticExport: 'Export blocked: WARNO requires at least 1 card in the Logistics slot. Add a Logistics card before exporting.',
 
       // Slot names
       'slot.Logistic': 'Logistics',

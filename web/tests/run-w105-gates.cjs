@@ -537,7 +537,7 @@ function runStaticHygieneAudit() {
 // =========================================================================
 
 function buildCustomBitstream(bitsArr, extraBytes) {
-  const totalBytes = Math.ceil(bitsArr.length / 16) * 2;
+  const totalBytes = Math.ceil(bitsArr.length / 8);
   const out = new Uint8Array(totalBytes + (extraBytes ? extraBytes.length : 0));
   for (let i = 0; i < bitsArr.length; i++) {
     if (bitsArr[i]) out[i >>> 3] |= (1 << (7 - (i & 7)));
@@ -558,49 +558,114 @@ function pushField(arr, val, forceLen) {
   if (len > 0) pushBits(arr, val, len);
 }
 
-function expectCodecErr(fn, expectedCode, label) {
+function pushTrailerV11(arr) {
+  // Fixed 6-bit trailer 000010 (len=00001 + val=0)
+  pushBits(arr, 1, 5);
+  pushBits(arr, 0, 1);
+}
+
+function expectCodecErr(fn, expectedCode, label, expectedReason) {
   let err = null;
   try { fn(); } catch (e) { err = e; }
   assert(err && err.code === expectedCode, label + ': expected ' + expectedCode + ', got ' + (err ? err.code + ' (' + err.reason + ')' : 'NO_ERROR'));
+  if (expectedReason) {
+    assert.strictEqual(err.reason, expectedReason, label + ': expected reason ' + expectedReason + ', got ' + err.reason);
+  }
 }
 
 function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
   const checks = [];
   const ctx = DeckCodec.createContext(realUnits, realCodecMap, realManifest);
 
-  // Pick a real division with both transport-required infantry and no-transport units
+  // Verify v1.1.0 global max unit code & defaultUnitBits (13 for current 79-div public bundle)
+  const expectedMaxGlobalCode = Math.max(...realCodecMap.units.map(u => u.code));
+  const expectedGlobalBits = Math.max(12, DeckCodec.bitLen(expectedMaxGlobalCode));
+  assert.strictEqual(ctx.maxGlobalUnitCode, expectedMaxGlobalCode, 'ctx.maxGlobalUnitCode must equal max(codecMap.units[].code)');
+  assert.strictEqual(ctx.defaultUnitBits, expectedGlobalBits, 'ctx.defaultUnitBits must equal max(12, bitLen(maxGlobalUnitCode))');
+  assert(ctx.defaultUnitBits >= 13, 'Current public bundle maxGlobalUnitCode must yield global defaultUnitBits >= 13');
+
+  // Strict div.maxAP Fail-Closed assertions in createContext (no fallback to 50)
+  for (const [badLabel, badVal, deleteKey] of [
+    ['missing', undefined, true],
+    ['null', null, false],
+    ['zero', 0, false],
+    ['negative', -10, false],
+    ['float', 50.5, false],
+    ['string', '50', false],
+    ['NaN', Number.NaN, false]
+  ]) {
+    const clonedDivs = realUnits.divisions.map((d, idx) => {
+      if (idx !== 0) return d;
+      const copy = Object.assign({}, d);
+      if (deleteKey) delete copy.maxAP;
+      else copy.maxAP = badVal;
+      return copy;
+    });
+    const badUnits = Object.assign({}, realUnits, { divisions: clonedDivs });
+    expectCodecErr(
+      () => DeckCodec.createContext(badUnits, realCodecMap, realManifest),
+      'POLICY_FAIL_CLOSED',
+      'createContext div.maxAP ' + badLabel,
+      'invalid_division_max_ap'
+    );
+  }
+  // Also verify UnitDb builder engine strictly rejects missing/invalid div.maxAP without 50-AP fallback
+  require('../js/unitdb.js');
+  const UnitDbLib = globalThis.WARNerdUnitDb;
+  {
+    const sampleDiv = realUnits.divisions[0];
+    const sampleSlot = sampleDiv.slots[0];
+    const samplePool = sampleSlot.pool[0];
+    const badDivCopy = Object.assign({}, sampleDiv);
+    delete badDivCopy.maxAP;
+    const fakeModel = { divisionById: new Map([[badDivCopy.divisionId, badDivCopy]]) };
+    const badMetrics = UnitDbLib.computeDeckMetrics(fakeModel, badDivCopy.divisionId, []);
+    assert.strictEqual(badMetrics.hasValidMaxAP, false);
+    assert.strictEqual(badMetrics.maxAP, null);
+    const badAdd = UnitDbLib.validateAddCard(fakeModel, badDivCopy.divisionId, [], sampleSlot.slot, samplePool.unitId, 0, null);
+    assert.strictEqual(badAdd.ok, false);
+    assert.strictEqual(badAdd.errorKey, 'err.policy_fail_closed');
+  }
+
+  // Pick a real division with transport-required infantry, low-ID no-transport unit, and real >4095 unit
   let testDiv = null;
   let trRequiredPool = null;
   let noTrPool = null;
+  let lowIdNoTrPool = null;
   let highCodePool = null;
 
   for (const div of realUnits.divisions) {
     let trReq = null;
     let noTr = null;
+    let lowNoTr = null;
     for (const s of div.slots) {
       for (const p of s.pool) {
+        const uc = ctx.unitIdToCode.get(p.unitId);
         if (!p.withoutTransport && p.allowedTransports.length > 0 && p.quantityByVet.some(q => q > 0)) {
           trReq = { slot: s.slot, pool: p };
         }
         if (p.withoutTransport && p.quantityByVet.some(q => q > 0)) {
           noTr = { slot: s.slot, pool: p };
+          if (uc <= 4095 && !lowNoTr) {
+            lowNoTr = { slot: s.slot, pool: p };
+          }
         }
-        const uc = ctx.unitIdToCode.get(p.unitId);
         if (uc > 4095 && !highCodePool && p.quantityByVet.some(q => q > 0)) {
           highCodePool = { div, slot: s.slot, pool: p, unitCode: uc };
         }
       }
     }
-    if (trReq && noTr && !testDiv) {
+    if (trReq && noTr && lowNoTr && !testDiv) {
       testDiv = div;
       trRequiredPool = trReq;
       noTrPool = noTr;
+      lowIdNoTrPool = lowNoTr;
     }
   }
-  assert(testDiv && trRequiredPool && noTrPool, 'Failed to locate real test division with transport-required and no-transport units');
+  assert(testDiv && trRequiredPool && noTrPool && lowIdNoTrPool, 'Failed to locate real test division with required pools');
   assert(highCodePool, 'Failed to locate real unit crossing 12-bit code boundary (> 4095)');
 
-  // Positive round-trip with mixed transport/no-transport + multi-vet + ASCII whitespace cleaning
+  // Positive round-trip with mixed transport/no-transport + multi-vet + ASCII whitespace cleaning + global 13-bit UnitBits
   const vetA = trRequiredPool.pool.quantityByVet.findIndex(q => q > 0);
   const vetB = noTrPool.pool.quantityByVet.findLastIndex(q => q > 0);
   const validDeckInput = {
@@ -611,10 +676,61 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
     ]
   };
   const enc = DeckCodec.encode(validDeckInput, ctx);
+  assert.strictEqual(enc.deck.unitBits, expectedGlobalBits, 'Public encode must use global UnitBits=' + expectedGlobalBits);
   const dec = DeckCodec.decode('  \t' + enc.code + '\r\n ', ctx);
   assert.deepStrictEqual(dec, enc.deck, 'Decode output must deeply equal canonical encode DTO');
   const reEnc = DeckCodec.encode(dec, ctx);
   assert.strictEqual(reEnc.code, enc.code, 'Re-encode must be char-for-char identical');
+
+  // Verify DeckCodec underlying purity (0-Logistic draft deck still encodes/decodes cleanly) + legal odd-byte 8-bit aligned deck passes
+  const lowVet = lowIdNoTrPool.pool.quantityByVet.findIndex(q => q > 0);
+  const lowUnitCode = ctx.unitIdToCode.get(lowIdNoTrPool.pool.unitId);
+  const testDivCode = ctx.divIdToCode.get(testDiv.divisionId);
+  const enc1 = DeckCodec.encode({
+    divisionId: testDiv.divisionId,
+    cards: [{ vet: lowVet, unitId: lowIdNoTrPool.pool.unitId, transportId: null }]
+  }, ctx);
+  assert.strictEqual(enc1.deck.unitBits, expectedGlobalBits, 'Even low-ID public encode must emit global 13-bit UnitBits');
+  assert.deepStrictEqual(DeckCodec.decode(enc1.code, ctx), enc1.deck);
+
+  // Locate a real legal deck whose v1.1.0 8-bit aligned payload has an ODD byte length and verify round-trip passes
+  const oddCandidates = [enc.code, enc1.code];
+  const card2Plus = validDeckInput.cards.concat([{ vet: lowVet, unitId: lowIdNoTrPool.pool.unitId, transportId: null }]);
+  try {
+    oddCandidates.push(DeckCodec.encode({ divisionId: testDiv.divisionId, cards: card2Plus }, ctx).code);
+  } catch (_e) {}
+  let oddByteCode = oddCandidates.find(c => (DeckCodec.decodeBase64Strict(c).length % 2) === 1);
+  if (!oddByteCode) {
+    // Fallback across divisions to guarantee a real odd-byte v1.1.0 deck
+    for (const d of realUnits.divisions) {
+      for (const s of d.slots) {
+        const p = s.pool.find(x => x.withoutTransport && x.quantityByVet.some(q => q > 0));
+        if (!p) continue;
+        const c = DeckCodec.encode({ divisionId: d.divisionId, cards: [{ vet: p.quantityByVet.findIndex(q => q > 0), unitId: p.unitId, transportId: null }] }, ctx).code;
+        if ((DeckCodec.decodeBase64Strict(c).length % 2) === 1) {
+          oddByteCode = c;
+          break;
+        }
+      }
+      if (oddByteCode) break;
+    }
+  }
+  assert(oddByteCode, 'Expected at least one real legal v1.1.0 deck with odd byte length');
+  const decOdd = DeckCodec.decode(oddByteCode, ctx);
+  assert.strictEqual(DeckCodec.encode(decOdd, ctx).code, oddByteCode, 'Legal odd-byte v1.1.0 deck must round-trip char-for-char');
+
+  // Pure bitstream encodeRaw (no codecMap) degrades to max(12, bitLen(maxUnit)) = 12 for low IDs;
+  // Public decode accepts historical 12-bit code (preserving unitBits=12) and re-encode upgrades to global 13-bit.
+  const legacy12Raw = DeckCodec.encodeRaw({
+    divisionCode: testDivCode,
+    cards: [{ vet: lowVet, unitCode: lowUnitCode, transportCode: 0 }]
+  });
+  assert.strictEqual(legacy12Raw.unitBits, 12, 'Pure encodeRaw without codecMap must use min 12 bits for <=4095 codes');
+  const decLegacy12 = DeckCodec.decode(legacy12Raw.code, ctx);
+  assert.strictEqual(decLegacy12.unitBits, 12, 'Public decode must preserve historical unitBits=12');
+  const upgraded13 = DeckCodec.encode(decLegacy12, ctx);
+  assert.strictEqual(upgraded13.deck.unitBits, expectedGlobalBits, 'Public re-encode must upgrade historical 12-bit DTO to global 13-bit');
+  assert.deepStrictEqual(DeckCodec.decode(upgraded13.code, ctx).cards, decLegacy12.cards);
 
   // Positive 13-bit real high-ID unit round-trip
   const hcVet = highCodePool.pool.quantityByVet.findIndex(q => q > 0);
@@ -642,9 +758,9 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
   const raw200 = DeckCodec.encodeRaw({ divisionCode: 7, cards: cards200 });
   assert(raw200.code.length <= 2048, '200-card canonical code must stay <= 2048 chars');
   assert.strictEqual(DeckCodec.decodeRaw(raw200.code).numberCards, 200);
-  checks.push('[PASS] DeckCodec positive round-trip (real 79-div mixed transport/vet + real 13-bit high-ID + synthetic 24-bit/8-bit/200-card boundaries)');
+  checks.push('[PASS] DeckCodec v1.1.0 positive suite (global 13-bit encode, legal odd-byte 8-bit align, historical 12-bit decode+upgrade, strict div.maxAP Fail-Closed, 24-bit/8-bit/200-card boundaries)');
 
-  // --- ALL 12 MANDATORY NEGATIVE CLASSES (deck-codec-golden-v1 §5.4, Anti-Sampling) ---
+  // --- ALL 12 MANDATORY NEGATIVE CLASSES (deck-codec-golden-v1 v1.1.0 §5.4, Anti-Sampling) ---
 
   // Class 1: Empty / whitespace / non-string / null
   for (const bad of ['', '   \t\r\n  ', null, undefined, 123, {}]) {
@@ -667,9 +783,9 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
     pushField(bits, badVer);
     pushBits(bits, 1, 5); pushBits(bits, 0, 1);
     pushField(bits, 1); pushField(bits, 1);
-    pushBits(bits, 1, 5); pushBits(bits, 12, 5);
-    pushBits(bits, 0, 1); pushBits(bits, 1, 12); pushBits(bits, 0, 12);
-    pushBits(bits, 1, 5);
+    pushBits(bits, 1, 5); pushBits(bits, 13, 5);
+    pushBits(bits, 0, 1); pushBits(bits, 1, 13); pushBits(bits, 0, 13);
+    pushTrailerV11(bits);
     expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #4 ver=' + badVer);
   }
   {
@@ -677,9 +793,9 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
     pushField(bits, 3, 3); // non-minimal version Field (00011 011)
     pushBits(bits, 1, 5); pushBits(bits, 0, 1);
     pushField(bits, 1); pushField(bits, 1);
-    pushBits(bits, 1, 5); pushBits(bits, 12, 5);
-    pushBits(bits, 0, 1); pushBits(bits, 1, 12); pushBits(bits, 0, 12);
-    pushBits(bits, 1, 5);
+    pushBits(bits, 1, 5); pushBits(bits, 13, 5);
+    pushBits(bits, 0, 1); pushBits(bits, 1, 13); pushBits(bits, 0, 13);
+    pushTrailerV11(bits);
     expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #4 overwide version Field');
   }
 
@@ -690,9 +806,9 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
     pushBits(bits, mLen, 5);
     if (mLen > 0) pushBits(bits, mVal, mLen);
     pushField(bits, 1); pushField(bits, 1);
-    pushBits(bits, 1, 5); pushBits(bits, 12, 5);
-    pushBits(bits, 0, 1); pushBits(bits, 1, 12); pushBits(bits, 0, 12);
-    pushBits(bits, 1, 5);
+    pushBits(bits, 1, 5); pushBits(bits, 13, 5);
+    pushBits(bits, 0, 1); pushBits(bits, 1, 13); pushBits(bits, 0, 13);
+    pushTrailerV11(bits);
     expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #5 modded len=' + mLen + ' val=' + mVal);
   }
 
@@ -701,9 +817,9 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
     const bits = [];
     pushField(bits, 3); pushBits(bits, 1, 5); pushBits(bits, 0, 1);
     pushField(bits, 1, 3); // leading zeros
-    pushField(bits, 1); pushBits(bits, 1, 5); pushBits(bits, 12, 5);
-    pushBits(bits, 0, 1); pushBits(bits, 1, 12); pushBits(bits, 0, 12);
-    pushBits(bits, 1, 5);
+    pushField(bits, 1); pushBits(bits, 1, 5); pushBits(bits, 13, 5);
+    pushBits(bits, 0, 1); pushBits(bits, 1, 13); pushBits(bits, 0, 13);
+    pushTrailerV11(bits);
     expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #6 non-minimal DivisionCode');
   }
   {
@@ -711,9 +827,9 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
     pushField(bits, 3); pushBits(bits, 1, 5); pushBits(bits, 0, 1);
     pushField(bits, 1);
     pushField(bits, 1, 4); // leading zeros
-    pushBits(bits, 1, 5); pushBits(bits, 12, 5);
-    pushBits(bits, 0, 1); pushBits(bits, 1, 12); pushBits(bits, 0, 12);
-    pushBits(bits, 1, 5);
+    pushBits(bits, 1, 5); pushBits(bits, 13, 5);
+    pushBits(bits, 0, 1); pushBits(bits, 1, 13); pushBits(bits, 0, 13);
+    pushTrailerV11(bits);
     expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #6 non-minimal NumberCards');
   }
 
@@ -722,75 +838,119 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
     const bits = [];
     pushField(bits, 3); pushBits(bits, 1, 5); pushBits(bits, 0, 1);
     pushField(bits, 1); pushField(bits, badN);
-    pushBits(bits, 1, 5); pushBits(bits, 12, 5);
-    pushBits(bits, 1, 5);
+    pushBits(bits, 1, 5); pushBits(bits, 13, 5);
+    pushTrailerV11(bits);
     expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #7 NumberCards=' + badN);
   }
 
-  // Class 8: Out-of-range or non-minimal XpBits / UnitBits
-  for (const [xpB, uB, label] of [[0, 12, 'xp=0'], [9, 12, 'xp=9'], [1, 11, 'unit=11'], [1, 25, 'unit=25'], [3, 12, 'non-min xp'], [1, 14, 'non-min unit']]) {
+  // Class 8 (v1.1.0): Legal wide UnitBits in [max(12, BitLen(maxUnit)), 24] ALLOWED;
+  // non-minimal XpBits, out-of-range XpBits/UnitBits, and UnitBits narrower than BitLen(maxUnit) STRICTLY REJECTED.
+  for (const wideU of [12, 13, 14, 16, 24]) {
+    const wideRaw = DeckCodec.encodeRaw({
+      divisionCode: testDivCode,
+      cards: [{ vet: lowVet, unitCode: lowUnitCode, transportCode: 0 }]
+    }, { unitBits: wideU });
+    const wideDec = DeckCodec.decode(wideRaw.code, ctx);
+    assert.strictEqual(wideDec.unitBits, wideU, 'Class 8: legal UnitBits=' + wideU + ' must pass decode');
+    assert.strictEqual(wideDec.cards[0].unitId, lowIdNoTrPool.pool.unitId);
+  }
+  for (const [xpB, uB, label] of [[0, 12, 'xp=0'], [9, 12, 'xp=9'], [1, 11, 'unit=11'], [1, 25, 'unit=25'], [3, 12, 'non-min xp=3 (vet=0)'], [2, 13, 'non-min xp=2 (vet=1)']]) {
     const bits = [];
     pushField(bits, 3); pushBits(bits, 1, 5); pushBits(bits, 0, 1);
-    pushField(bits, 1); pushField(bits, 1);
+    pushField(bits, testDivCode); pushField(bits, 1);
     pushBits(bits, xpB, 5); pushBits(bits, uB, 5);
     if (xpB > 0 && xpB <= 8 && uB >= 1 && uB <= 24) {
-      pushBits(bits, 0, xpB); pushBits(bits, 1, uB); pushBits(bits, 0, uB);
+      pushBits(bits, label.includes('vet=1') ? 1 : 0, xpB);
+      pushBits(bits, lowUnitCode, uB);
+      pushBits(bits, 0, uB);
     }
-    pushBits(bits, 1, 5);
+    pushTrailerV11(bits);
     expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #8 ' + label);
   }
+  // Explicitly verify encodeRaw rejects UnitBits narrower than BitLen(maxUnit) (e.g. unitCode > 4095 with unitBits=12)
+  expectCodecErr(
+    () => DeckCodec.encodeRaw({ divisionCode: testDivCode, cards: [{ vet: 0, unitCode: highCodePool.unitCode, transportCode: 0 }] }, { unitBits: 12 }),
+    'DECK_CODEC_INVALID',
+    'Neg #8 unitBits=12 narrower than BitLen(highUnitCode)',
+    'unit_bits_too_narrow'
+  );
 
-  // Class 9: Truncation across every field boundary
+  // Class 9 (v1.1.0): Truncation across every byte boundary + explicit 5-bit 00001 trailer truncation (missing 6th 0 bit)
   const validBytes = DeckCodec.decodeBase64Strict(enc.code);
   for (let cut = 1; cut < validBytes.length; cut++) {
     const sliced = validBytes.slice(0, cut);
     expectCodecErr(() => DeckCodec.decode(DeckCodec.encodeBase64(sliced), ctx), 'DECK_CODEC_INVALID', 'Neg #9 truncated bytes=' + cut);
   }
+  {
+    // Construct exact 8-bit boundary bitstream ending right after 5-bit 00001 (67 payload bits + 5 bits = 72 bits = 9 bytes):
+    // With 5-bit 00001 only -> MUST reject; appending the 6th 0 bit (73 bits -> 10 bytes) -> MUST pass decodeRaw!
+    const bits5 = [];
+    pushField(bits5, 3);          // 7
+    pushBits(bits5, 1, 5);        // 5
+    pushBits(bits5, 0, 1);        // 1
+    pushField(bits5, 32);         // 11 (len=6 + 100000)
+    pushField(bits5, 1);          // 6
+    pushBits(bits5, 1, 5);        // 5 (xpBits=1)
+    pushBits(bits5, 13, 5);       // 5 (unitBits=13)
+    pushBits(bits5, 0, 1);        // 1 (vet=0)
+    pushBits(bits5, 1, 13);       // 13 (unitCode=1)
+    pushBits(bits5, 0, 13);       // 13 (transportCode=0)
+    pushBits(bits5, 1, 5);        // 5 (ONLY 5-bit 00001, total 72 bits = exact 9 bytes)
+    assert.strictEqual(bits5.length, 72);
+    expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits5), ctx), 'DECK_CODEC_INVALID', 'Neg #9 5-bit 00001 trailer truncation', 'truncated_bitstream');
 
-  // Class 10: Dirty trailer (not 00001), non-zero pad bit, extra zero/non-zero bytes, odd byte count
-  for (const badTrailer of [0, 2, 31]) {
+    const bits6 = bits5.concat([0]); // Complete 6-bit 000010 trailer (73 bits -> 10 bytes)
+    const ok6 = DeckCodec.decodeRaw(buildCustomBitstream(bits6));
+    assert.strictEqual(ok6.divisionCode, 32);
+    assert.strictEqual(ok6.unitBits, 13);
+  }
+
+  // Class 10 (v1.1.0): Dirty 6-bit trailer (not 000010), non-zero 8-bit pad bit, extra zero/non-zero whole bytes
+  for (const [badT, tLabel] of [[0, '000000'], [1, '000001'], [3, '000011'], [4, '000100'], [63, '111111']]) {
     const bits = [];
     pushField(bits, 3); pushBits(bits, 1, 5); pushBits(bits, 0, 1);
-    pushField(bits, 1); pushField(bits, 1);
-    pushBits(bits, 1, 5); pushBits(bits, 12, 5);
-    pushBits(bits, 0, 1); pushBits(bits, 1, 12); pushBits(bits, 0, 12);
-    pushBits(bits, badTrailer, 5);
-    expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #10 bad trailer=' + badTrailer);
+    pushField(bits, testDivCode); pushField(bits, 1);
+    pushBits(bits, 1, 5); pushBits(bits, 13, 5);
+    pushBits(bits, 0, 1); pushBits(bits, lowUnitCode, 13); pushBits(bits, 0, 13);
+    pushBits(bits, badT, 6);
+    expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #10 bad 6-bit trailer=' + tLabel, 'invalid_trailer');
   }
   {
-    const bits = [];
-    pushField(bits, 3); pushBits(bits, 1, 5); pushBits(bits, 0, 1);
-    pushField(bits, 1); pushField(bits, 1);
-    pushBits(bits, 1, 5); pushBits(bits, 12, 5);
-    pushBits(bits, 0, 1); pushBits(bits, 1, 12); pushBits(bits, 0, 12);
-    pushBits(bits, 1, 5);
-    bits.push(1); // dirty padding bit
-    expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #10 non-zero pad bit');
+    // Non-zero 8-bit padding bit (using 73-bit valid frame -> 7 pad bits in byte 10; flip first & last pad bit)
+    const base73 = [];
+    pushField(base73, 3); pushBits(base73, 1, 5); pushBits(base73, 0, 1);
+    pushField(base73, 32); pushField(base73, 1);
+    pushBits(base73, 1, 5); pushBits(base73, 13, 5);
+    pushBits(base73, 0, 1); pushBits(base73, 1, 13); pushBits(base73, 0, 13);
+    pushTrailerV11(base73); // 73 bits -> 10 bytes (bits 73..79 must all be 0)
+    assert.strictEqual(base73.length, 73);
+    expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(base73.concat([1])), ctx), 'DECK_CODEC_INVALID', 'Neg #10 non-zero 8-bit pad bit (first)', 'non_zero_padding');
+    expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(base73.concat([0, 0, 0, 0, 0, 0, 1])), ctx), 'DECK_CODEC_INVALID', 'Neg #10 non-zero 8-bit pad bit (last)', 'non_zero_padding');
   }
   {
-    const extraZero = new Uint8Array(validBytes.length + 2);
-    extraZero.set(validBytes);
-    expectCodecErr(() => DeckCodec.decode(DeckCodec.encodeBase64(extraZero), ctx), 'DECK_CODEC_INVALID', 'Neg #10 extra zero bytes');
+    const extraZero1 = new Uint8Array(validBytes.length + 1);
+    extraZero1.set(validBytes);
+    expectCodecErr(() => DeckCodec.decode(DeckCodec.encodeBase64(extraZero1), ctx), 'DECK_CODEC_INVALID', 'Neg #10 extra 1 zero byte', 'trailing_garbage_bytes');
 
-    const extraNonZero = new Uint8Array(validBytes.length + 2);
+    const extraZero2 = new Uint8Array(validBytes.length + 2);
+    extraZero2.set(validBytes);
+    expectCodecErr(() => DeckCodec.decode(DeckCodec.encodeBase64(extraZero2), ctx), 'DECK_CODEC_INVALID', 'Neg #10 extra 2 zero bytes', 'trailing_garbage_bytes');
+
+    const extraNonZero = new Uint8Array(validBytes.length + 1);
     extraNonZero.set(validBytes);
     extraNonZero[extraNonZero.length - 1] = 1;
-    expectCodecErr(() => DeckCodec.decode(DeckCodec.encodeBase64(extraNonZero), ctx), 'DECK_CODEC_INVALID', 'Neg #10 extra non-zero bytes');
-
-    const oddBytes = new Uint8Array(validBytes.length + 1);
-    oddBytes.set(validBytes);
-    expectCodecErr(() => DeckCodec.decode(DeckCodec.encodeBase64(oddBytes), ctx), 'DECK_CODEC_INVALID', 'Neg #10 odd byte length');
+    expectCodecErr(() => DeckCodec.decode(DeckCodec.encodeBase64(extraNonZero), ctx), 'DECK_CODEC_INVALID', 'Neg #10 extra non-zero byte', 'trailing_garbage_bytes');
   }
 
   // Class 11: Reserved UnitCode=0 (DECK_CODEC_INVALID) + Unknown Division/Unit/TransportCode (POLICY_FAIL_CLOSED; unknown transport MUST NOT fall back to null)
   {
     const bits = [];
     pushField(bits, 3); pushBits(bits, 1, 5); pushBits(bits, 0, 1);
-    pushField(bits, ctx.divIdToCode.get(testDiv.divisionId)); pushField(bits, 1);
-    pushBits(bits, 1, 5); pushBits(bits, 12, 5);
-    pushBits(bits, 0, 1); pushBits(bits, 0, 12); pushBits(bits, 0, 12); // UnitCode = 0
-    pushBits(bits, 1, 5);
-    expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #11 UnitCode=0');
+    pushField(bits, testDivCode); pushField(bits, 1);
+    pushBits(bits, 1, 5); pushBits(bits, 13, 5);
+    pushBits(bits, 0, 1); pushBits(bits, 0, 13); pushBits(bits, 0, 13); // UnitCode = 0
+    pushTrailerV11(bits);
+    expectCodecErr(() => DeckCodec.decode(buildCustomBitstream(bits), ctx), 'DECK_CODEC_INVALID', 'Neg #11 UnitCode=0', 'zero_unit_code');
   }
   {
     const unknownDivCode = DeckCodec.encodeRaw({
@@ -800,39 +960,39 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
     expectCodecErr(() => DeckCodec.decode(unknownDivCode, ctx), 'POLICY_FAIL_CLOSED', 'Neg #11 unknown DivisionCode');
 
     const unknownUnitCode = DeckCodec.encodeRaw({
-      divisionCode: ctx.divIdToCode.get(testDiv.divisionId),
+      divisionCode: testDivCode,
       cards: [{ vet: 0, unitCode: 16000001, transportCode: 0 }]
     }).code;
     expectCodecErr(() => DeckCodec.decode(unknownUnitCode, ctx), 'POLICY_FAIL_CLOSED', 'Neg #11 unknown UnitCode');
 
     const unknownTrCode = DeckCodec.encodeRaw({
-      divisionCode: ctx.divIdToCode.get(testDiv.divisionId),
+      divisionCode: testDivCode,
       cards: [{ vet: vetB, unitCode: ctx.unitIdToCode.get(noTrPool.pool.unitId), transportCode: 16000002 }]
     }).code;
     expectCodecErr(() => DeckCodec.decode(unknownTrCode, ctx), 'POLICY_FAIL_CLOSED', 'Neg #11 unknown TransportCode must fail-closed');
   }
 
-  // Class 12: Public-but-incompatible decks (wrong pool, disallowed transport, missing required transport, unavailable vet, >maxCards, >slot cap, >maxAP)
+  // Class 12: Public-but-incompatible decks (wrong pool, disallowed transport, missing required transport, unavailable vet, >maxCards, >slot capacity, >maxAP, policy mismatch)
   {
     // 12a: Unit not in division pool
     const foreignUnit = realUnits.units.find(u => !ctx.divisionRulesById.get(testDiv.divisionId).poolByUnitId.has(u.unitId));
     assert(foreignUnit);
     const foreignCode = DeckCodec.encodeRaw({
-      divisionCode: ctx.divIdToCode.get(testDiv.divisionId),
+      divisionCode: testDivCode,
       cards: [{ vet: 0, unitCode: ctx.unitIdToCode.get(foreignUnit.unitId), transportCode: 0 }]
     }).code;
     expectCodecErr(() => DeckCodec.decode(foreignCode, ctx), 'POLICY_FAIL_CLOSED', 'Neg #12a unit not in division pool');
 
     // 12b: Violating withoutTransport === false by sending transportCode = 0
     const missingTrCode = DeckCodec.encodeRaw({
-      divisionCode: ctx.divIdToCode.get(testDiv.divisionId),
+      divisionCode: testDivCode,
       cards: [{ vet: vetA, unitCode: ctx.unitIdToCode.get(trRequiredPool.pool.unitId), transportCode: 0 }]
     }).code;
     expectCodecErr(() => DeckCodec.decode(missingTrCode, ctx), 'POLICY_FAIL_CLOSED', 'Neg #12b missing required transport');
 
     // 12c: Disallowed transport (a real public unit not in allowedTransports)
     const badTrCode = DeckCodec.encodeRaw({
-      divisionCode: ctx.divIdToCode.get(testDiv.divisionId),
+      divisionCode: testDivCode,
       cards: [{ vet: vetA, unitCode: ctx.unitIdToCode.get(trRequiredPool.pool.unitId), transportCode: ctx.unitIdToCode.get(noTrPool.pool.unitId) }]
     }).code;
     expectCodecErr(() => DeckCodec.decode(badTrCode, ctx), 'POLICY_FAIL_CLOSED', 'Neg #12c disallowed transport');
@@ -841,7 +1001,7 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
     const badVetIdx = trRequiredPool.pool.quantityByVet.findIndex(q => q === 0);
     const badVet = badVetIdx >= 0 ? badVetIdx : trRequiredPool.pool.quantityByVet.length;
     const badVetCode = DeckCodec.encodeRaw({
-      divisionCode: ctx.divIdToCode.get(testDiv.divisionId),
+      divisionCode: testDivCode,
       cards: [{ vet: badVet, unitCode: ctx.unitIdToCode.get(trRequiredPool.pool.unitId), transportCode: ctx.unitIdToCode.get(trRequiredPool.pool.allowedTransports[0].transportId) }]
     }).code;
     expectCodecErr(() => DeckCodec.decode(badVetCode, ctx), 'POLICY_FAIL_CLOSED', 'Neg #12d unavailable vet');
@@ -855,14 +1015,98 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
       unitCode: ctx.unitIdToCode.get(cappedPool.pool.unitId),
       transportCode: 0
     }));
-    expectCodecErr(() => DeckCodec.decode(DeckCodec.encodeRaw({ divisionCode: ctx.divIdToCode.get(testDiv.divisionId), cards: overMaxCards }).code, ctx), 'POLICY_FAIL_CLOSED', 'Neg #12e maxCards exceeded');
+    expectCodecErr(() => DeckCodec.decode(DeckCodec.encodeRaw({ divisionCode: testDivCode, cards: overMaxCards }).code, ctx), 'POLICY_FAIL_CLOSED', 'Neg #12e maxCards exceeded', 'max_cards_exceeded');
 
-    // 12f: Policy fingerprint mismatch between units.json and codec-map.json
+    // 12f: Exceeding slot capacity (permanent assertion: slotUsed >= slotRule.costs.length while respecting maxCards & maxAP)
+    let overSlotDiv = null;
+    let overSlotCards = null;
+    for (const d of realUnits.divisions) {
+      for (const s of d.slots) {
+        if (!Array.isArray(s.costs) || s.costs.length < 1) continue;
+        const fullSlotAp = s.costs.reduce((acc, v) => acc + v, 0);
+        if (fullSlotAp > d.maxAP) continue;
+        const needed = s.costs.length + 1;
+        const picked = [];
+        for (const p of s.pool) {
+          const v = p.quantityByVet.findIndex((q, idx) => q > 0 && (!Array.isArray(p.xpMultipliers) || idx >= p.xpMultipliers.length || p.xpMultipliers[idx] > 0));
+          if (v < 0) continue;
+          let tc = 0;
+          if (!p.withoutTransport) {
+            if (!Array.isArray(p.allowedTransports) || p.allowedTransports.length === 0) continue;
+            tc = ctx.unitIdToCode.get(p.allowedTransports[0].transportId);
+          }
+          const uc = ctx.unitIdToCode.get(p.unitId);
+          const cap = p.maxCards === null || p.maxCards === undefined ? needed : p.maxCards;
+          for (let k = 0; k < cap && picked.length < needed; k++) {
+            picked.push({ vet: v, unitCode: uc, transportCode: tc });
+          }
+          if (picked.length >= needed) break;
+        }
+        if (picked.length === needed) {
+          overSlotDiv = d;
+          overSlotCards = picked;
+          break;
+        }
+      }
+      if (overSlotDiv) break;
+    }
+    assert(overSlotDiv && overSlotCards, 'Failed to construct Class 12f over-slot-capacity real deck');
+    expectCodecErr(
+      () => DeckCodec.decode(DeckCodec.encodeRaw({ divisionCode: ctx.divIdToCode.get(overSlotDiv.divisionId), cards: overSlotCards }).code, ctx),
+      'POLICY_FAIL_CLOSED',
+      'Neg #12f slot capacity exceeded',
+      'slot_capacity_exceeded'
+    );
+
+    // 12g: Exceeding division maxAP (permanent assertion: usedAP > div.maxAP while respecting maxCards & slot capacities)
+    let overApDiv = null;
+    let overApCards = null;
+    for (const d of realUnits.divisions) {
+      let usedAp = 0;
+      const picked = [];
+      for (const s of d.slots) {
+        let slotUsed = 0;
+        for (const p of s.pool) {
+          const v = p.quantityByVet.findIndex((q, idx) => q > 0 && (!Array.isArray(p.xpMultipliers) || idx >= p.xpMultipliers.length || p.xpMultipliers[idx] > 0));
+          if (v < 0) continue;
+          let tc = 0;
+          if (!p.withoutTransport) {
+            if (!Array.isArray(p.allowedTransports) || p.allowedTransports.length === 0) continue;
+            tc = ctx.unitIdToCode.get(p.allowedTransports[0].transportId);
+          }
+          const uc = ctx.unitIdToCode.get(p.unitId);
+          const cap = p.maxCards === null || p.maxCards === undefined ? s.costs.length : p.maxCards;
+          for (let k = 0; k < cap && slotUsed < s.costs.length && picked.length < 200; k++) {
+            const cost = s.costs[slotUsed];
+            picked.push({ vet: v, unitCode: uc, transportCode: tc });
+            usedAp += cost;
+            slotUsed += 1;
+            if (usedAp > d.maxAP) break;
+          }
+          if (usedAp > d.maxAP) break;
+        }
+        if (usedAp > d.maxAP) break;
+      }
+      if (usedAp > d.maxAP) {
+        overApDiv = d;
+        overApCards = picked;
+        break;
+      }
+    }
+    assert(overApDiv && overApCards, 'Failed to construct Class 12g over-maxAP real deck');
+    expectCodecErr(
+      () => DeckCodec.decode(DeckCodec.encodeRaw({ divisionCode: ctx.divIdToCode.get(overApDiv.divisionId), cards: overApCards }).code, ctx),
+      'POLICY_FAIL_CLOSED',
+      'Neg #12g maxAP exceeded',
+      'ap_limit_exceeded'
+    );
+
+    // 12h: Policy fingerprint mismatch between units.json and codec-map.json
     const badCodecMap = Object.assign({}, realCodecMap, { publicPolicyJsonSha256: '0'.repeat(64) });
-    expectCodecErr(() => DeckCodec.createContext(realUnits, badCodecMap, realManifest), 'POLICY_FAIL_CLOSED', 'Neg #12f policy fingerprint mismatch');
+    expectCodecErr(() => DeckCodec.createContext(realUnits, badCodecMap, realManifest), 'POLICY_FAIL_CLOSED', 'Neg #12h policy fingerprint mismatch');
   }
 
-  checks.push('[PASS] DeckCodec 12-class mandatory negative matrix (all 12 classes strictly rejected with exact top-level error codes)');
+  checks.push('[PASS] DeckCodec v1.1.0 12-class mandatory negative matrix (all 12 classes incl. wide UnitBits, 5-bit 00001 truncation, 8-bit pad/trailing, slot capacity & maxAP strictly verified)');
   return checks;
 }
 
@@ -870,8 +1114,9 @@ function runDeckCodecFullMatrix(realUnits, realCodecMap, realManifest) {
 // GATE 3: Real 79-Division / 3,241-Unit Browser E2E Verification + Key Screenshots
 // =========================================================================
 
-async function runReal79BrowserE2E(cdp, serverInfo, realUnits, shotsDir) {
+async function runReal79BrowserE2E(cdp, serverInfo, realUnits, realCodecMap, realManifest, shotsDir) {
   const checks = [];
+  const realCtx = DeckCodec.createContext(realUnits, realCodecMap, realManifest);
   const page = await cdp.createIsolatedPage();
   try {
     await page.send('Emulation.setDeviceMetricsOverride', {
@@ -953,47 +1198,132 @@ async function runReal79BrowserE2E(cdp, serverInfo, realUnits, shotsDir) {
     const noticeAfterRemoved = await page.evalJs(`window.__WARNERD_WEB_API__.getNoticeText()`);
     assert(noticeAfterRemoved.length > 0 && !noticeAfterRemoved.includes('Unit_Removed_NonExistent_999'), 'Removed unit notice must be safe and sanitized');
 
-    // Real 79-Division Deck Builder E2E: add card, enforce no silent default transport, export -> clear -> decode round-trip
-    const targetDiv = realUnits.divisions.find(d => d.slots.some(s => s.pool.some(p => !p.withoutTransport && p.allowedTransports.length > 0 && p.quantityByVet.some(q => q > 0))));
-    const targetSlot = targetDiv.slots.find(s => s.pool.some(p => !p.withoutTransport && p.allowedTransports.length > 0 && p.quantityByVet.some(q => q > 0)));
-    const targetPool = targetSlot.pool.find(p => !p.withoutTransport && p.allowedTransports.length > 0 && p.quantityByVet.some(q => q > 0));
+    // Real 79-Division Deck Builder E2E (v1.1.0 + Plan B 0-Logistic UI Hard Guard):
+    // 1) Add Infantry card (with explicit transport, 0 Logistic) -> Export disabled + red guard visible
+    // 2) Jump to Logistics slot & add 1 Logistic card -> guard clears + Export unlocked -> canonical v1.1.0 code -> clear -> decode restore
+    const targetDiv = realUnits.divisions.find(d =>
+      d.slots.some(s => s.slot === 'Infantry' && s.pool.some(p => !p.withoutTransport && p.allowedTransports.length > 0 && p.quantityByVet.some(q => q > 0))) &&
+      d.slots.some(s => s.slot === 'Logistic' && s.pool.some(p => p.quantityByVet.some(q => q > 0) && (p.withoutTransport || p.allowedTransports.length > 0)))
+    );
+    assert(targetDiv, 'Failed to find real division with both transport-required Infantry and Logistic pools');
+    const targetInfSlot = targetDiv.slots.find(s => s.slot === 'Infantry');
+    const targetInfPool = targetInfSlot.pool.find(p => !p.withoutTransport && p.allowedTransports.length > 0 && p.quantityByVet.some(q => q > 0));
+    const targetLogSlot = targetDiv.slots.find(s => s.slot === 'Logistic');
+    const targetLogPool = targetLogSlot.pool.find(p => p.quantityByVet.some(q => q > 0) && (p.withoutTransport || p.allowedTransports.length > 0));
 
-    await page.evalJs(`window.__WARNERD_WEB_API__.jumpToDeckDivision(${JSON.stringify(targetDiv.divisionId)}, ${JSON.stringify(targetSlot.slot)})`);
+    await page.evalJs(`window.__WARNERD_WEB_API__.jumpToDeckDivision(${JSON.stringify(targetDiv.divisionId)}, 'Infantry')`);
     await delay(100);
 
     // Clicking Add Card WITHOUT selecting transport MUST be rejected (no silent default transport)
     await page.evalJs(`(() => {
-      const row = document.querySelector('[data-pool-unit-id=${JSON.stringify(targetPool.unitId)}]');
+      const row = document.querySelector('[data-pool-unit-id=${JSON.stringify(targetInfPool.unitId)}]');
       row.querySelector('button[data-action="deck-add-card"]').click();
     })()`);
     await delay(60);
     assert.strictEqual(await page.evalJs(`window.__WARNERD_WEB_API__.getDeckSummary().totalCards`), 0, 'Builder MUST reject adding transport-required unit without explicit transport');
 
-    // Select an explicit allowed transport, add card, export canonical code, clear deck, re-import code
-    const chosenTrId = targetPool.allowedTransports[0].transportId;
+    // Select an explicit allowed transport and add Infantry card (deck now has 1 Infantry, 0 Logistic)
+    const chosenInfTrId = targetInfPool.allowedTransports[0].transportId;
     await page.evalJs(`(() => {
-      const row = document.querySelector('[data-pool-unit-id=${JSON.stringify(targetPool.unitId)}]');
+      const row = document.querySelector('[data-pool-unit-id=${JSON.stringify(targetInfPool.unitId)}]');
       const sels = row.querySelectorAll('select');
-      sels[1].value = ${JSON.stringify(chosenTrId)};
+      sels[1].value = ${JSON.stringify(chosenInfTrId)};
       row.querySelector('button[data-action="deck-add-card"]').click();
     })()`);
     await delay(80);
-    const afterAdd = await page.evalJs(`window.__WARNERD_WEB_API__.getDeckSummary()`);
-    assert.strictEqual(afterAdd.totalCards, 1);
-    assert(afterAdd.usedAP > 0 && afterAdd.maxAP === targetDiv.maxAP);
+    const afterInfAdd = await page.evalJs(`window.__WARNERD_WEB_API__.getDeckSummary()`);
+    assert.strictEqual(afterInfAdd.totalCards, 1);
+    assert.strictEqual(afterInfAdd.logisticCards, 0);
+    assert.strictEqual(afterInfAdd.canExport, false);
+    assert(afterInfAdd.usedAP > 0 && afterInfAdd.maxAP === targetDiv.maxAP);
+
+    // Verify 0-Logistic UI Hard Guard: export button disabled & red alert banner visible (with Go-to-Logistics button)
+    const zeroLogGuardState = await page.evalJs(`(() => {
+      const btn = document.getElementById('deckExportBtn');
+      const guard = document.getElementById('deckLogisticGuard');
+      const gotoBtn = document.getElementById('deckGotoLogisticBtn');
+      return {
+        exportDisabled: Boolean(btn && btn.disabled),
+        guardVisible: Boolean(guard && guard.offsetWidth > 0 && guard.offsetHeight > 0),
+        guardRole: guard ? guard.getAttribute('role') : null,
+        guardText: guard ? guard.textContent : '',
+        hasGotoLogistic: Boolean(gotoBtn)
+      };
+    })()`);
+    assert.strictEqual(zeroLogGuardState.exportDisabled, true, 'Export button MUST be disabled when Logistic card count is 0');
+    assert.strictEqual(zeroLogGuardState.guardVisible, true, 'Red 0-Logistic guard banner MUST be visible when Logistic count is 0');
+    assert.strictEqual(zeroLogGuardState.guardRole, 'alert');
+    assert(zeroLogGuardState.guardText.includes('Logistic'), '0-Logistic guard banner must explain WARNO Logistic requirement');
+    assert.strictEqual(zeroLogGuardState.hasGotoLogistic, true, 'Go-to-Logistics quick button must appear when viewing non-Logistic slot');
+
+    if (shotsDir) {
+      await page.captureScreenshot(path.join(shotsDir, 'w106b-desktop-1280x800-deck-0-logistic-blocked.png'));
+    }
+
+    // Verify bilingual (en-US) guard rendering and defensive export guard (even if disabled attribute is stripped)
+    await page.evalJs(`document.querySelector('#langGroup button[data-lang="en-US"]').click()`);
+    await delay(50);
+    const enGuardText = await page.evalJs(`document.getElementById('deckLogisticGuard').textContent`);
+    assert(enGuardText.includes('WARNO requires at least 1 card in the Logistics'), 'English 0-Logistic guard text missing: ' + enGuardText);
+    await page.evalJs(`document.querySelector('#langGroup button[data-lang="zh-CN"]').click()`);
+    await delay(50);
+
+    const defensiveBlock = await page.evalJs(`(() => {
+      const btn = document.getElementById('deckExportBtn');
+      btn.disabled = false;
+      btn.click();
+      return {
+        codeVal: document.getElementById('deckCodeInput').value,
+        feedback: document.getElementById('deckFeedback').textContent
+      };
+    })()`);
+    assert.strictEqual(defensiveBlock.codeVal, '', 'Defensive export guard MUST prevent 0-Logistic export even when disabled is bypassed');
+    assert(defensiveBlock.feedback.includes('后勤') || defensiveBlock.feedback.includes('Logistic'), 'Defensive export guard must display clear feedback');
+
+    // Jump to Logistic slot via guard button and add 1 Logistic card -> guard clears & export unlocks
+    await page.evalJs(`document.getElementById('deckGotoLogisticBtn').click()`);
+    await delay(80);
+    const chosenLogTrId = targetLogPool.withoutTransport ? '' : targetLogPool.allowedTransports[0].transportId;
+    await page.evalJs(`(() => {
+      const row = document.querySelector('[data-pool-unit-id=${JSON.stringify(targetLogPool.unitId)}]');
+      const sels = row.querySelectorAll('select');
+      if (${JSON.stringify(chosenLogTrId)}) sels[1].value = ${JSON.stringify(chosenLogTrId)};
+      row.querySelector('button[data-action="deck-add-card"]').click();
+    })()`);
+    await delay(80);
+
+    const afterLogAdd = await page.evalJs(`window.__WARNERD_WEB_API__.getDeckSummary()`);
+    assert.strictEqual(afterLogAdd.totalCards, 2);
+    assert.strictEqual(afterLogAdd.logisticCards, 1);
+    assert.strictEqual(afterLogAdd.canExport, true);
+    assert(afterLogAdd.usedAP > afterInfAdd.usedAP);
+
+    const unlockedState = await page.evalJs(`({
+      exportDisabled: Boolean(document.getElementById('deckExportBtn').disabled),
+      guardPresent: Boolean(document.getElementById('deckLogisticGuard'))
+    })`);
+    assert.strictEqual(unlockedState.exportDisabled, false, 'Export button MUST unlock after adding >= 1 Logistic card');
+    assert.strictEqual(unlockedState.guardPresent, false, '0-Logistic guard banner MUST vanish after adding >= 1 Logistic card');
 
     await page.evalJs(`document.getElementById('deckExportBtn').click()`);
     await delay(80);
     const exportedCode = await page.evalJs(`document.getElementById('deckCodeInput').value`);
-    assert(exportedCode && exportedCode.length >= 16, 'Expected non-empty exported v3 deck code');
+    assert(exportedCode && exportedCode.length >= 16, 'Expected non-empty exported v1.1.0 deck code');
+
+    // Verify exported code independently with v1.1.0 DeckCodec (global 13-bit UnitBits, 6-bit trailer, 8-bit align)
+    const decodedExport = DeckCodec.decode(exportedCode, realCtx);
+    assert.strictEqual(decodedExport.divisionId, targetDiv.divisionId);
+    assert.strictEqual(decodedExport.numberCards, 2);
+    assert.strictEqual(decodedExport.unitBits, realCtx.defaultUnitBits);
 
     if (shotsDir) {
-      await page.captureScreenshot(path.join(shotsDir, 'w105-desktop-1280x800-deck-real79.png'));
+      await page.captureScreenshot(path.join(shotsDir, 'w106b-desktop-1280x800-deck-unlocked-exported.png'));
     }
 
     await page.evalJs(`document.getElementById('deckClearBtn').click()`);
-    await delay(50);
+    await delay(60);
     assert.strictEqual(await page.evalJs(`window.__WARNERD_WEB_API__.getDeckSummary().totalCards`), 0);
+    assert.strictEqual(await page.evalJs(`Boolean(document.getElementById('deckExportBtn').disabled && document.getElementById('deckLogisticGuard'))`), true, 'Clearing deck must re-engage 0-Logistic guard');
 
     await page.evalJs(`(() => {
       const inp = document.getElementById('deckCodeInput');
@@ -1003,8 +1333,10 @@ async function runReal79BrowserE2E(cdp, serverInfo, realUnits, shotsDir) {
     await delay(100);
     const afterReimport = await page.evalJs(`window.__WARNERD_WEB_API__.getDeckSummary()`);
     assert.strictEqual(afterReimport.divisionId, targetDiv.divisionId);
-    assert.strictEqual(afterReimport.totalCards, 1);
-    assert.strictEqual(afterReimport.usedAP, afterAdd.usedAP);
+    assert.strictEqual(afterReimport.totalCards, 2);
+    assert.strictEqual(afterReimport.logisticCards, 1);
+    assert.strictEqual(afterReimport.usedAP, afterLogAdd.usedAP);
+    assert.strictEqual(await page.evalJs(`Boolean(!document.getElementById('deckExportBtn').disabled && !document.getElementById('deckLogisticGuard'))`), true, 'Re-importing deck with Logistics must unlock export');
 
     // Mobile 390x844 viewport screenshot on real 79-division Deck Builder & Compendium
     if (shotsDir) {
@@ -1012,7 +1344,15 @@ async function runReal79BrowserE2E(cdp, serverInfo, realUnits, shotsDir) {
         width: 390, height: 844, deviceScaleFactor: 2, mobile: true
       });
       await delay(80);
-      await page.captureScreenshot(path.join(shotsDir, 'w105-mobile-390x844-deck-real79.png'));
+      await page.captureScreenshot(path.join(shotsDir, 'w106b-mobile-390x844-deck-unlocked.png'));
+      // Remove the Logistic card on mobile to also verify mobile 0-Logistic red guard layout
+      await page.evalJs(`(() => {
+        const rmBtns = document.querySelectorAll('button[data-action="deck-remove-card"]');
+        if (rmBtns.length > 0) rmBtns[rmBtns.length - 1].click();
+      })()`);
+      await delay(80);
+      assert.strictEqual(await page.evalJs(`Boolean(document.getElementById('deckExportBtn').disabled && document.getElementById('deckLogisticGuard'))`), true, 'Removing last Logistic card must immediately re-engage 0-Logistic guard');
+      await page.captureScreenshot(path.join(shotsDir, 'w106b-mobile-390x844-deck-0-logistic-blocked.png'));
       await page.evalJs(`window.__WARNERD_WEB_API__.jumpToUnitDb(${JSON.stringify(missileUnit.unitId)})`);
       await delay(100);
       await page.captureScreenshot(path.join(shotsDir, 'w105-mobile-390x844-compendium-real79.png'));
@@ -1031,7 +1371,7 @@ async function runReal79BrowserE2E(cdp, serverInfo, realUnits, shotsDir) {
     assert.strictEqual(page.exceptions.length, 0, 'Uncaught exceptions: ' + JSON.stringify(page.exceptions));
     assert.strictEqual(extReqs.length, 0, 'External requests detected');
 
-    checks.push('[PASS] Real 79-div / 3,241-unit E2E (17 FOB / 434 transport filters, 4-way armor + 23 ammo + 9 missile detail, head-to-head compare, no-silent-default-transport Deck Builder + encode/decode round-trip, 0 CSP/console/external errors)');
+    checks.push('[PASS] Real 79-div / 3,241-unit E2E (17 FOB / 434 transport filters, 4-way armor + 23 ammo + 9 missile detail, head-to-head compare, 0-Logistic UI hard block -> +1 Logistic unlock -> v1.1.0 encode/decode round-trip, 0 CSP/console/external errors)');
   } finally {
     await page.close();
   }
@@ -1704,7 +2044,7 @@ async function main() {
     cdp = await launchChromeCdp(chromeProfileDir);
 
     // GATE 3: Real 79-Division / 3,241-Unit Browser E2E + Key Desktop/Mobile Screenshots
-    const realE2EChecks = await runReal79BrowserE2E(cdp, serverInfo, realUnits, args.shotsDir);
+    const realE2EChecks = await runReal79BrowserE2E(cdp, serverInfo, realUnits, realCodecMap, realManifest, args.shotsDir);
     for (const line of realE2EChecks) console.log(line);
 
     // GATE 4: 9-Class XSS across W1-05 Sinks + Strict Production CSP Negative Self-Test (incl. img-src data:)
