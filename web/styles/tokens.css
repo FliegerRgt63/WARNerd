@@ -32,9 +32,9 @@
   --r-sm: 0px;
   --r-md: 2px;
   --r-lg: 2px;
-  --font-ui: "IBM Plex Sans SC", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-  --font-head: "Space Grotesk", "IBM Plex Sans SC", "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", "Cascadia Mono", "Consolas", monospace;
+  --font-ui: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", sans-serif;
+  --font-head: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", sans-serif;
+  --font-mono: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", monospace;
 }
 
 body.theme-wuling {

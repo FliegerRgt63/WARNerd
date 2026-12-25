@@ -205,53 +205,66 @@
   }
 
   // Iterative DFS inspection for prototype pollution keys, depth <= maxDepth, and true ancestor cycles.
+  // Parallel typed/plain stacks avoid per-node wrapper allocation on multi-MB public units.json.
   function assertSafeObjectGraph(value, maxDepth, source) {
     var limit = typeof maxDepth === 'number' ? maxDepth : LIMITS.MAX_JSON_DEPTH;
     var src = source || 'validator';
     if (value === null || typeof value !== 'object') {
       return;
     }
-    var stack = [{ node: value, depth: 1, exit: false }];
+    var nodeStack = [value];
+    var depthStack = [1];
+    var exitStack = [0];
     var ancestors = new Set();
-    while (stack.length > 0) {
-      var cur = stack.pop();
-      var node = cur.node;
-      if (cur.exit) {
+    while (nodeStack.length > 0) {
+      var node = nodeStack.pop();
+      var depth = depthStack.pop();
+      var isExit = exitStack.pop();
+      if (isExit) {
         ancestors.delete(node);
         continue;
       }
-      if (cur.depth > limit) {
+      if (depth > limit) {
         throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'JSON nesting depth exceeds maximum allowed (' + limit + ').', src, 'max_depth_exceeded');
       }
       if (ancestors.has(node)) {
         throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Circular reference is not JSON-serializable.', src, 'circular_reference');
       }
       ancestors.add(node);
-      stack.push({ node: node, depth: cur.depth, exit: true });
+      nodeStack.push(node);
+      depthStack.push(depth);
+      exitStack.push(1);
 
+      var nextDepth = depth + 1;
       if (Array.isArray(node)) {
         for (var i = 0; i < node.length; i++) {
           var item = node[i];
-          if (typeof item === 'number' && !Number.isFinite(item)) {
-            throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Non-finite number in payload.', src, 'non_finite_number');
-          }
-          if (item !== null && typeof item === 'object') {
-            stack.push({ node: item, depth: cur.depth + 1, exit: false });
+          if (typeof item === 'number') {
+            if (!Number.isFinite(item)) {
+              throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Non-finite number in payload.', src, 'non_finite_number');
+            }
+          } else if (item !== null && typeof item === 'object') {
+            nodeStack.push(item);
+            depthStack.push(nextDepth);
+            exitStack.push(0);
           }
         }
       } else {
         var keys = Object.getOwnPropertyNames(node);
         for (var k = 0; k < keys.length; k++) {
           var key = keys[k];
-          if (isForbiddenKey(key)) {
+          if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
             throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Forbidden prototype pollution key rejected.', src, 'prototype_pollution_key');
           }
           var val = node[key];
-          if (typeof val === 'number' && !Number.isFinite(val)) {
-            throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Non-finite number in payload.', src, 'non_finite_number');
-          }
-          if (val !== null && typeof val === 'object') {
-            stack.push({ node: val, depth: cur.depth + 1, exit: false });
+          if (typeof val === 'number') {
+            if (!Number.isFinite(val)) {
+              throw createBridgeError('CONTRACT_SCHEMA_INVALID', 'Non-finite number in payload.', src, 'non_finite_number');
+            }
+          } else if (val !== null && typeof val === 'object') {
+            nodeStack.push(val);
+            depthStack.push(nextDepth);
+            exitStack.push(0);
           }
         }
       }
@@ -726,6 +739,20 @@
     };
   }
 
+  function resolveDeckCodecLib() {
+    if (globalObj && globalObj.WARNerdDeckCodec) {
+      return globalObj.WARNerdDeckCodec;
+    }
+    if (typeof require === 'function') {
+      try {
+        return require('./deck-codec.js');
+      } catch (_e) {
+        return null;
+      }
+    }
+    return null;
+  }
+
   // --- Bridge Instance Factory ---
 
   function createBridge(options) {
@@ -738,6 +765,7 @@
     var cryptoImpl = env.crypto || (globalObj && globalObj.crypto) || null;
     var prefsPrefix = typeof env.prefsPrefix === 'string' && env.prefsPrefix ? env.prefsPrefix : 'warnerd.web.v1.';
     var memoryPrefs = Object.create(null);
+    var deckCodecContext = null;
 
     var requestSeq = 0;
     var eventSeq = 0;
@@ -1391,8 +1419,21 @@
         }
 
         if (req.action === 'deck.encode' || req.action === 'deck.decode') {
+          var codecLib = resolveDeckCodecLib();
+          var activeCtx = (req.payload && req.payload.codecContext) || deckCodecContext;
+
           if (req.action === 'deck.decode') {
             var code = req.payload.code;
+            if (codecLib && typeof codecLib.sanitizeRawCodeInput === 'function') {
+              var cleanedByLib = codecLib.sanitizeRawCodeInput(code);
+              if (!activeCtx) {
+                // Validate Base64 strictly even when unbound (preserves W1-04B input bounds contract)
+                codecLib.decodeBase64Strict(cleanedByLib);
+                throw createBridgeError('CAPABILITY_UNSUPPORTED', 'DeckCodec mapping is not bound yet.', 'bridge', 'deck_codec_unbound');
+              }
+              var decodedDto = codecLib.decode(code, activeCtx);
+              return makeSuccessResponse(req, decodedDto);
+            }
             if (typeof code !== 'string') {
               throw createBridgeError('DECK_CODEC_INVALID', 'Deck code must be a string.', 'validator', 'not_string');
             }
@@ -1409,9 +1450,15 @@
             if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned) || (cleaned.length % 4) !== 0) {
               throw createBridgeError('DECK_CODEC_INVALID', 'Deck code is not valid standard RFC 4648 Base64.', 'validator', 'invalid_base64');
             }
+            throw createBridgeError('CAPABILITY_UNSUPPORTED', 'DeckCodec library is unavailable.', 'bridge', 'deck_codec_unbound');
           }
-          // Full DeckCodec bit-level binding ships in W1-06; W1-04B enforces contract input bounds & returns clean CAPABILITY_UNSUPPORTED when codec-map is unbound.
-          throw createBridgeError('CAPABILITY_UNSUPPORTED', 'DeckCodec mapping is not bound yet (scheduled for W1-05/W1-06).', 'bridge', 'deck_codec_unbound');
+
+          if (!codecLib || !activeCtx) {
+            throw createBridgeError('CAPABILITY_UNSUPPORTED', 'DeckCodec mapping is not bound yet.', 'bridge', 'deck_codec_unbound');
+          }
+          var deckInput = req.payload && req.payload.deck ? req.payload.deck : req.payload;
+          var encodedRes = codecLib.encode(deckInput, activeCtx);
+          return makeSuccessResponse(req, encodedRes);
         }
 
         if (req.action.indexOf('studio.') === 0 || req.action.indexOf('settings.') === 0) {
@@ -1481,12 +1528,41 @@
         return makeErrorResponse(req2, createBridgeError('POLICY_FAIL_CLOSED', 'manifest counts disagree with units.json.', 'validator', 'manifest_count_mismatch'));
       }
 
+      var codecLibBind = resolveDeckCodecLib();
+      if (codecLibBind && typeof codecLibBind.createContext === 'function') {
+        try {
+          deckCodecContext = codecLibBind.createContext(unitsDoc, codecMap, manifest);
+        } catch (bindErr) {
+          deckCodecContext = null;
+          var reqBind = nextRequestMeta('data.loadArtifact', {});
+          return makeErrorResponse(reqBind, bindErr);
+        }
+      }
+
       var reqOk = nextRequestMeta('data.loadArtifact', {});
       return makeSuccessResponse(reqOk, {
         manifest: manifest,
         codecMap: codecMap,
         units: unitsDoc
       });
+    }
+
+    function bindDeckCodec(unitsDoc, codecMap, manifest) {
+      var codecLib = resolveDeckCodecLib();
+      if (!codecLib || typeof codecLib.createContext !== 'function') {
+        throw createBridgeError('CAPABILITY_UNSUPPORTED', 'DeckCodec library is unavailable.', 'bridge', 'deck_codec_missing');
+      }
+      deckCodecContext = null;
+      deckCodecContext = codecLib.createContext(unitsDoc, codecMap, manifest);
+      return deckCodecContext;
+    }
+
+    function clearDeckCodec() {
+      deckCodecContext = null;
+    }
+
+    function isDeckCodecBound() {
+      return deckCodecContext !== null;
     }
 
     function clearCache() {
@@ -1524,6 +1600,9 @@
       runAtomicSwitch: runAtomicSwitch,
       readOfflineSnapshot: readOfflineSnapshot,
       loadPublicUnitDbBundle: loadPublicUnitDbBundle,
+      bindDeckCodec: bindDeckCodec,
+      clearDeckCodec: clearDeckCodec,
+      isDeckCodecBound: isDeckCodecBound,
       clearCache: clearCache,
       getCacheSize: getCacheSize,
       hasCachedKey: hasCachedKey,

@@ -32,14 +32,14 @@
         <div class="brand">
           <img class="brand-icon" src="assets/icons/brand-mark.svg" alt="WARNerd">
           <span class="brand-title">WARNERD // WEB V1</span>
-          <span id="brandSub" class="brand-sub">PUBLIC STATIC EDITION</span>
+          <span id="brandSub" class="brand-sub">公开静态版 · V1</span>
           <span id="runtimePill" class="runtime-pill">init</span>
         </div>
 
         <nav id="moduleNav" class="module-nav" aria-label="Primary Modules">
-          <button type="button" class="mod-btn on" data-module="patch" id="modBtnPatch"></button>
-          <button type="button" class="mod-btn" data-module="units-db" id="modBtnUnitDb"></button>
-          <button type="button" class="mod-btn" data-module="deck" id="modBtnDeck"></button>
+          <button type="button" class="mod-btn on" data-module="patch" id="modBtnPatch">版本改动</button>
+          <button type="button" class="mod-btn" data-module="units-db" id="modBtnUnitDb">单位百科<span class="mod-tag">79师</span></button>
+          <button type="button" class="mod-btn" data-module="deck" id="modBtnDeck">师团组卡<span class="mod-tag">79师</span></button>
         </nav>
 
         <div class="top-controls">
@@ -48,40 +48,40 @@
             <button type="button" data-lang="en-US">EN</button>
           </div>
           <div id="themeGroup" class="seg-group" role="group" aria-label="Theme">
-            <button type="button" data-theme="valley" class="on" id="themeBtnValley"></button>
-            <button type="button" data-theme="wuling" id="themeBtnWuling"></button>
+            <button type="button" data-theme="valley" class="on" id="themeBtnValley">谷地黄</button>
+            <button type="button" data-theme="wuling" id="themeBtnWuling">武陵青</button>
           </div>
           <div id="cornerGroup" class="seg-group" role="group" aria-label="Corners">
-            <button type="button" data-corners="sharp" class="on" id="cornerBtnSharp"></button>
-            <button type="button" data-corners="round" id="cornerBtnRound"></button>
+            <button type="button" data-corners="sharp" class="on" id="cornerBtnSharp">直角</button>
+            <button type="button" data-corners="round" id="cornerBtnRound">圆角</button>
           </div>
         </div>
       </div>
 
       <div id="patchToolbar" class="top-row2">
         <div class="pair-bar">
-          <label for="pairSelect" id="pairLabel" class="unit-row-meta"></label>
+          <label for="pairSelect" id="pairLabel" class="unit-row-meta">版本对</label>
           <select id="pairSelect" class="pair-select" aria-label="Version Pair"></select>
-          <button type="button" id="importBtn" class="btn-action"></button>
+          <button type="button" id="importBtn" class="btn-action">导入本地 JSON</button>
           <input type="file" id="importFileInput" accept=".json,application/json" class="hidden">
         </div>
         <div id="sourceMeta" class="unit-row-meta"></div>
       </div>
     </header>
 
-    <section id="patchDeck" class="kpi-deck">
+    <section id="patchDeck" class="kpi-deck hidden">
       <div class="kpi-grid">
         <div class="kpi-card">
           <div id="kpiDivs" class="kpi-val">0</div>
-          <div id="kpiDivsLabel" class="kpi-label"></div>
+          <div id="kpiDivsLabel" class="kpi-label">变动师团</div>
         </div>
         <div class="kpi-card">
           <div id="kpiUnits" class="kpi-val">0</div>
-          <div id="kpiUnitsLabel" class="kpi-label"></div>
+          <div id="kpiUnitsLabel" class="kpi-label">变动单位</div>
         </div>
         <div class="kpi-card">
           <div id="kpiChanges" class="kpi-val">0</div>
-          <div id="kpiChangesLabel" class="kpi-label"></div>
+          <div id="kpiChangesLabel" class="kpi-label">总改动项</div>
         </div>
         <div class="balance-card">
           <div class="balance-legend">
@@ -99,38 +99,38 @@
 
       <div id="viewTabs" class="view-tabs" role="tablist" aria-label="Patch Perspectives">
         <button type="button" class="vtab on" role="tab" data-tab="tldr" id="tabBtnTldr">
-          <span class="vtab-label"></span><span class="vtab-cnt" id="cntTldr">0</span>
+          <span class="vtab-label">省流版</span><span class="vtab-cnt" id="cntTldr">0</span>
         </button>
         <button type="button" class="vtab" role="tab" data-tab="units" id="tabBtnUnits">
-          <span class="vtab-label"></span><span class="vtab-cnt" id="cntUnits">0</span>
+          <span class="vtab-label">单位</span><span class="vtab-cnt" id="cntUnits">0</span>
         </button>
         <button type="button" class="vtab" role="tab" data-tab="divisions" id="tabBtnDivisions">
-          <span class="vtab-label"></span><span class="vtab-cnt" id="cntDivisions">0</span>
+          <span class="vtab-label">师团</span><span class="vtab-cnt" id="cntDivisions">0</span>
         </button>
         <button type="button" class="vtab" role="tab" data-tab="weapons" id="tabBtnWeapons">
-          <span class="vtab-label"></span><span class="vtab-cnt" id="cntWeapons">0</span>
+          <span class="vtab-label">武器</span><span class="vtab-cnt" id="cntWeapons">0</span>
         </button>
         <button type="button" class="vtab" role="tab" data-tab="mechanics" id="tabBtnMechanics">
-          <span class="vtab-label"></span><span class="vtab-cnt" id="cntMechanics">0</span>
+          <span class="vtab-label">机制</span><span class="vtab-cnt" id="cntMechanics">0</span>
         </button>
       </div>
 
       <div class="filter-row">
         <div class="search-wrap">
-          <input id="searchInput" class="search-input" type="search" autocomplete="off" spellcheck="false">
+          <input id="searchInput" class="search-input" type="search" autocomplete="off" spellcheck="false" placeholder="搜索单位、师团、武器或机制…">
           <button id="searchClearBtn" type="button" class="search-clear hidden" aria-label="Clear">×</button>
         </div>
         <div id="coalChips" class="chip-group" role="group" aria-label="Coalition Filter">
-          <button type="button" class="fchip on" data-coal="ALL" id="coalAll"></button>
+          <button type="button" class="fchip on" data-coal="ALL" id="coalAll">全部阵营</button>
           <button type="button" class="fchip" data-coal="NATO">NATO</button>
           <button type="button" class="fchip" data-coal="PACT">PACT</button>
-          <button type="button" class="fchip" data-coal="OTHER" id="coalOther"></button>
+          <button type="button" class="fchip" data-coal="OTHER" id="coalOther">其他</button>
         </div>
         <div id="impactChips" class="chip-group" role="group" aria-label="Impact Filter">
-          <button type="button" class="fchip on" data-impact="ALL" id="impactAll"></button>
-          <button type="button" class="fchip" data-impact="buff" id="impactBuff"></button>
-          <button type="button" class="fchip" data-impact="neutral" id="impactNeu"></button>
-          <button type="button" class="fchip" data-impact="nerf" id="impactNerf"></button>
+          <button type="button" class="fchip on" data-impact="ALL" id="impactAll">全部倾向</button>
+          <button type="button" class="fchip" data-impact="buff" id="impactBuff">增强</button>
+          <button type="button" class="fchip" data-impact="neutral" id="impactNeu">调整</button>
+          <button type="button" class="fchip" data-impact="nerf" id="impactNerf">削弱</button>
         </div>
       </div>
     </section>

@@ -9,11 +9,54 @@
   var BridgeLib = root.WARNerdBridge;
   var I18n = root.WARNerdI18n;
   var Model = root.WARNerdVdtModel;
+  var UnitDb = root.WARNerdUnitDb || null;
+  var unitDbScriptsPromise = null;
+
+  // Strict same-origin allowlisted lazy loader (script-src 'self', zero user-controlled paths)
+  function loadSameOriginAllowlistedScript(relPath) {
+    if (relPath !== 'shared/deck-codec.js' && relPath !== 'js/unitdb.js') {
+      return Promise.reject(BridgeLib.createBridgeError('ORIGIN_REJECTED', 'Script path not in static allowlist.', 'security'));
+    }
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = relPath;
+      s.async = false;
+      s.addEventListener('load', function () { resolve(true); }, { once: true });
+      s.addEventListener('error', function () {
+        reject(BridgeLib.createBridgeError('NETWORK_OFFLINE', 'Failed to load module script.', 'network'));
+      }, { once: true });
+      document.head.appendChild(s);
+    });
+  }
+
+  function ensureUnitDbModulesLoaded() {
+    if (root.WARNerdUnitDb && root.WARNerdDeckCodec) {
+      UnitDb = root.WARNerdUnitDb;
+      return Promise.resolve(true);
+    }
+    if (!state.caps || !state.caps.canFetchSameOriginData) {
+      return Promise.resolve(false);
+    }
+    if (unitDbScriptsPromise) {
+      return unitDbScriptsPromise;
+    }
+    unitDbScriptsPromise = Promise.all([
+      root.WARNerdDeckCodec ? Promise.resolve(true) : loadSameOriginAllowlistedScript('shared/deck-codec.js'),
+      root.WARNerdUnitDb ? Promise.resolve(true) : loadSameOriginAllowlistedScript('js/unitdb.js')
+    ]).then(function () {
+      UnitDb = root.WARNerdUnitDb || null;
+      return Boolean(UnitDb);
+    }).catch(function () {
+      unitDbScriptsPromise = null;
+      return false;
+    });
+    return unitDbScriptsPromise;
+  }
 
   var SEARCH_DEBOUNCE_MS = 130; // Strictly within W1-04 gate 120-150 ms
   var UNIT_ROW_HEIGHT = 55;
   var UNIT_EXPANDED_EXTRA_HEIGHT = 175;
-  var UNIT_OVERSCAN = 8;
+  var UNIT_OVERSCAN = 4;
   var VALID_MODULES = Object.freeze({ patch: true, 'units-db': true, deck: true });
   var VALID_TABS = Object.freeze({ tldr: true, units: true, divisions: true, weapons: true, mechanics: true });
 
@@ -47,13 +90,44 @@
       viewportEl: null,
       spacerEl: null,
       itemsEl: null,
+      emptyEl: null,
       metaEl: null,
+      pool: [],
       lastRangeKey: '',
       rafScheduled: false
     },
-    unitDbProbeText: '',
-    deckFeedback: '',
-    deckInputValue: '',
+    unitDb: {
+      manifestPath: 'data/unit-db/manifest.json',
+      loading: false,
+      loaded: false,
+      error: null,
+      probeText: '',
+      model: null,
+      subView: 'compendium',
+      selectedUnitId: null,
+      compareA: null,
+      compareB: null,
+      filters: {
+        query: '',
+        coalition: 'ALL',
+        country: 'ALL',
+        slot: 'ALL',
+        dlc: 'ALL',
+        role: 'ALL'
+      },
+      filteredUnits: [],
+      listController: null,
+      viewportEl: null
+    },
+    deck: {
+      divisionId: null,
+      divisionQuery: '',
+      activeSlot: null,
+      cards: [],
+      codeInputValue: '',
+      feedback: ''
+    },
+    unitDbLoadPromise: null,
     bootReady: false,
     ttiMs: null
   };
@@ -131,7 +205,7 @@
         try {
           var key = decodeURIComponent(rawKey).slice(0, 64);
           var val = decodeURIComponent(rawVal.replace(/\+/g, ' ')).slice(0, BridgeLib.LIMITS.ROUTE_PARAM_MAX_LEN);
-          if (key === 'module' || key === 'tab' || key === 'pair' || key === 'q' || key === 'unit' || key === 'div' || key === 'manifest') {
+          if (key === 'module' || key === 'tab' || key === 'pair' || key === 'q' || key === 'unit' || key === 'div' || key === 'manifest' || key === 'unitdbManifest') {
             params[key] = val;
           }
         } catch (_e) {
@@ -163,15 +237,22 @@
 
   // --- Theme / Corner / Language Application ---
 
+  var appliedStaticLang = 'zh-CN';
+
   function applyAppearance() {
-    document.documentElement.lang = state.lang;
+    if (document.documentElement.lang !== state.lang) {
+      document.documentElement.lang = state.lang;
+    }
     document.body.classList.toggle('theme-wuling', state.theme === 'wuling');
     document.body.classList.toggle('corners-round', state.corners === 'round');
 
     syncSegmented(els.langGroup, 'lang', state.lang);
     syncSegmented(els.themeGroup, 'theme', state.theme);
     syncSegmented(els.cornerGroup, 'corners', state.corners);
-    updateStaticLabels();
+    if (appliedStaticLang !== state.lang) {
+      appliedStaticLang = state.lang;
+      updateStaticLabels();
+    }
   }
 
   function syncSegmented(groupEl, dataKey, activeVal) {
@@ -702,8 +783,19 @@
       slotEl.appendChild(el('div', 'unit-row-meta', t('unitDetailEmpty')));
       return;
     }
-    var head = el('div', 'unit-row-meta', unitDetail.unitId + ' · ' + (unitDetail.country || 'N/A') + ' · ' + (unitDetail.coalition || 'UNKNOWN'));
-    slotEl.appendChild(head);
+    var headRow = el('div', 'udb-wpn-head');
+    headRow.appendChild(el('div', 'unit-row-meta', unitDetail.unitId + ' · ' + (unitDetail.country || 'N/A') + ' · ' + (unitDetail.coalition || 'UNKNOWN')));
+    if (state.caps && state.caps.canFetchSameOriginData) {
+      var jumpBtn = el('button', 'btn-mini', t('udbJumpToUnitDb'));
+      jumpBtn.type = 'button';
+      jumpBtn.dataset.action = 'jump-unitdb';
+      jumpBtn.dataset.unitId = unitDetail.unitId;
+      jumpBtn.addEventListener('click', function () {
+        jumpToUnitDb(unitDetail.unitId);
+      });
+      headRow.appendChild(jumpBtn);
+    }
+    slotEl.appendChild(headRow);
     slotEl.appendChild(renderDeltaList(unitDetail.changes || []));
   }
 
@@ -714,6 +806,17 @@
       bodyEl.appendChild(el('div', 'unit-row-meta', t('unitDetailEmpty')));
       return;
     }
+    if (state.caps && state.caps.canFetchSameOriginData && div.divisionId) {
+      var actRow = el('div', 'udb-wpn-head');
+      actRow.appendChild(el('span', 'unit-row-meta', div.divisionId));
+      var deckBtn = el('button', 'btn-mini', t('udbJumpToDeck'));
+      deckBtn.type = 'button';
+      deckBtn.addEventListener('click', function () {
+        jumpToDeckDivision(div.divisionId, null);
+      });
+      actRow.appendChild(deckBtn);
+      bodyEl.appendChild(actRow);
+    }
     if (Array.isArray(div.ruleChanges) && div.ruleChanges.length > 0) {
       bodyEl.appendChild(renderDeltaList(div.ruleChanges));
     }
@@ -723,12 +826,21 @@
       var list = el('div', 'delta-list');
       var limit = Math.min(units.length, 30);
       for (var i = 0; i < limit; i++) {
-        var u = units[i];
-        var r = el('div', 'delta-row');
-        r.appendChild(el('span', 'delta-key', locText(u.name, u.unitId)));
-        r.appendChild(el('span', 'delta-vals', u.unitId));
-        r.appendChild(impactBadge(u.impact));
-        list.appendChild(r);
+        (function (u) {
+          var r = el('div', 'delta-row');
+          r.appendChild(el('span', 'delta-key', locText(u.name, u.unitId)));
+          r.appendChild(el('span', 'delta-vals', u.unitId));
+          var right = el('div', 'chip-group');
+          right.appendChild(impactBadge(u.impact));
+          if (state.caps && state.caps.canFetchSameOriginData) {
+            var jBtn = el('button', 'btn-mini', t('udbJumpToUnitDb'));
+            jBtn.type = 'button';
+            jBtn.addEventListener('click', function () { jumpToUnitDb(u.unitId); });
+            right.appendChild(jBtn);
+          }
+          r.appendChild(right);
+          list.appendChild(r);
+        })(units[i]);
       }
       bodyEl.appendChild(list);
     } else if (!div.ruleChanges || div.ruleChanges.length === 0) {
@@ -807,15 +919,24 @@
 
     var uList = el('ul', 'tldr-list');
     for (var j = 0; j < uFiltered.length; j++) {
-      var tu = uFiltered[j];
-      var uli = el('li', 'tldr-item');
-      uli.appendChild(safeStaticImg(Model.coalitionIconPath(tu.coalition), tu.coalition || 'OTHER', 'icon-sm', tu.coalition || 'OTHER'));
-      var uMain = el('div', 'tldr-item-main');
-      uMain.appendChild(el('div', 'tldr-item-title', locText(tu.name, tu.unitId)));
-      uMain.appendChild(el('div', 'tldr-item-sub', (tu.country || '') + ' · ' + locText(tu.summary, tu.unitId)));
-      uli.appendChild(uMain);
-      uli.appendChild(impactBadge(tu.impact));
-      uList.appendChild(uli);
+      (function (tu) {
+        var uli = el('li', 'tldr-item');
+        uli.appendChild(safeStaticImg(Model.coalitionIconPath(tu.coalition), tu.coalition || 'OTHER', 'icon-sm', tu.coalition || 'OTHER'));
+        var uMain = el('div', 'tldr-item-main');
+        uMain.appendChild(el('div', 'tldr-item-title', locText(tu.name, tu.unitId)));
+        uMain.appendChild(el('div', 'tldr-item-sub', (tu.country || '') + ' · ' + locText(tu.summary, tu.unitId)));
+        uli.appendChild(uMain);
+        var uAct = el('div', 'chip-group');
+        uAct.appendChild(impactBadge(tu.impact));
+        if (state.caps && state.caps.canFetchSameOriginData) {
+          var jBtn = el('button', 'btn-mini', t('udbJumpToUnitDb'));
+          jBtn.type = 'button';
+          jBtn.addEventListener('click', function () { jumpToUnitDb(tu.unitId); });
+          uAct.appendChild(jBtn);
+        }
+        uli.appendChild(uAct);
+        uList.appendChild(uli);
+      })(uFiltered[j]);
     }
     if (uFiltered.length === 0) {
       uList.appendChild(el('li', 'unit-row-meta', t('emptyData')));
@@ -859,7 +980,7 @@
     container.appendChild(grid);
   }
 
-  // --- Perspective 2: Virtualized 750-Unit List ---
+  // --- Perspective 2: Recycled DOM Pool Virtualized 750-Unit List (60 FPS under 4x CPU) ---
 
   function getUnitRowTop(index, expandedIndex) {
     var base = index * UNIT_ROW_HEIGHT;
@@ -867,6 +988,65 @@
       return base + UNIT_EXPANDED_EXTRA_HEIGHT;
     }
     return base;
+  }
+
+  function createVlistRowSlot() {
+    var row = el('div', 'unit-row hidden');
+    var btn = el('button', 'unit-row-btn');
+    btn.type = 'button';
+    btn.dataset.action = 'toggle-unit';
+
+    var left = el('div', 'unit-row-left');
+    var iconImg = safeStaticImg('assets/icons/coalition-other.svg', 'OTHER', 'icon-sm', 'OTHER');
+    iconImg.dataset.src = 'assets/icons/coalition-other.svg';
+    var titleBox = el('div', 'tldr-item-main');
+    var titleEl = el('div', 'unit-row-title');
+    var metaEl = el('div', 'unit-row-meta');
+    titleBox.appendChild(titleEl);
+    titleBox.appendChild(metaEl);
+    left.appendChild(iconImg);
+    left.appendChild(titleBox);
+    btn.appendChild(left);
+
+    var right = el('div', 'chip-group');
+    var countBadge = el('span', 'badge', '0');
+    var impBadge = el('span', 'badge badge-neutral', '');
+    right.appendChild(countBadge);
+    right.appendChild(impBadge);
+    btn.appendChild(right);
+    row.appendChild(btn);
+
+    var detailSlot = el('div', 'unit-detail-slot hidden');
+    row.appendChild(detailSlot);
+
+    return {
+      row: row,
+      btn: btn,
+      iconImg: iconImg,
+      titleEl: titleEl,
+      metaEl: metaEl,
+      countBadge: countBadge,
+      impBadge: impBadge,
+      detailSlot: detailSlot,
+      boundUnitId: '',
+      boundIdx: -1,
+      boundLang: '',
+      boundExpanded: false,
+      boundTop: -1,
+      renderedDetailKey: ''
+    };
+  }
+
+  function ensureVlistPoolSize(needed) {
+    var vl = state.vlist;
+    if (vl.pool.length >= needed) return;
+    var frag = document.createDocumentFragment();
+    while (vl.pool.length < needed) {
+      var slot = createVlistRowSlot();
+      vl.pool.push(slot);
+      frag.appendChild(slot.row);
+    }
+    vl.itemsEl.appendChild(frag);
   }
 
   function renderUnitsVirtualSlice(force) {
@@ -889,11 +1069,21 @@
     vl.spacerEl.style.height = totalHeight + 'px';
 
     if (total === 0) {
-      clearChildren(vl.itemsEl);
-      vl.itemsEl.style.transform = 'translateY(0px)';
-      vl.itemsEl.appendChild(el('div', 'state-card', t('emptyData')));
+      for (var h = 0; h < vl.pool.length; h++) {
+        vl.pool[h].row.className = 'unit-row hidden';
+        vl.pool[h].boundIdx = -1;
+        vl.pool[h].boundUnitId = '';
+      }
+      if (vl.emptyEl) {
+        vl.emptyEl.textContent = t('emptyData');
+        vl.emptyEl.classList.remove('hidden');
+      }
       vl.lastRangeKey = 'empty';
       return;
+    }
+
+    if (vl.emptyEl) {
+      vl.emptyEl.classList.add('hidden');
     }
 
     var scrollTop = vl.viewportEl.scrollTop;
@@ -909,64 +1099,105 @@
     }
     vl.lastRangeKey = rangeKey;
 
-    var topOffset = getUnitRowTop(start, expandedIndex);
-    vl.itemsEl.style.transform = 'translateY(' + topOffset + 'px)';
-
-    var frag = document.createDocumentFragment();
+    // Circular modulo slot pool: scrolling by 1 row updates only the 1 newly entering slot (zero DOM churn on unchanged rows).
+    var poolCap = Math.max(vl.pool.length, visibleCount + 2);
+    ensureVlistPoolSize(poolCap);
+    var poolLen = vl.pool.length;
+    var usedSlots = new Uint8Array(poolLen);
     var sess = state.session;
 
-    for (var i = start; i < end; i++) {
-      var u = items[i];
+    for (var idx = start; idx < end; idx++) {
+      var slotIdx = idx % poolLen;
+      usedSlots[slotIdx] = 1;
+      var slot = vl.pool[slotIdx];
+      var u = items[idx];
       var isExpanded = u.unitId === state.expandedUnitId;
-      var row = el('div', isExpanded ? 'unit-row expanded' : 'unit-row');
-      row.dataset.unitId = u.unitId;
-      row.dataset.index = String(i);
+      var rowTop = getUnitRowTop(idx, expandedIndex);
 
-      var btn = el('button', 'unit-row-btn');
-      btn.type = 'button';
-      btn.dataset.action = 'toggle-unit';
-      btn.dataset.unitId = u.unitId;
-      btn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
-
-      var left = el('div', 'unit-row-left');
-      left.appendChild(safeStaticImg(Model.coalitionIconPath(u.coalition), u.coalition || 'OTHER', 'icon-sm', u.coalition || 'OTHER'));
-      var titleBox = el('div', 'tldr-item-main');
-      titleBox.appendChild(el('div', 'unit-row-title', locText(u.name, u.unitId)));
-      titleBox.appendChild(el('div', 'unit-row-meta', '#' + (i + 1) + ' · ' + u.unitId + ' · ' + (u.country || 'N/A')));
-      left.appendChild(titleBox);
-      btn.appendChild(left);
-
-      var right = el('div', 'chip-group');
-      right.appendChild(el('span', 'badge', String(u.changeCount || 0)));
-      right.appendChild(impactBadge(u.impact));
-      btn.appendChild(right);
-      row.appendChild(btn);
-
-      if (isExpanded) {
-        var detailSlot = el('div', 'unit-detail-slot');
-        detailSlot.dataset.unitDetailFor = u.unitId;
-        row.appendChild(detailSlot);
-        if (sess && sess.unitDetailMap.has(u.unitId)) {
-          renderUnitDetailInto(detailSlot, sess.unitDetailMap.get(u.unitId));
-        } else if (state.unitShardErrors.has(u.unitId)) {
-          (function (unitObj, slotRef) {
-            renderShardErrorInto(slotRef, state.unitShardErrors.get(unitObj.unitId), function () {
-              state.unitShardErrors.delete(unitObj.unitId);
-              loadUnitCountryShard(unitObj, slotRef);
-            });
-          })(u, detailSlot);
-        } else {
-          // Synchronously mount skeleton and trigger async shard fetch
-          mountSkeleton(detailSlot);
-          loadUnitCountryShard(u, detailSlot);
-        }
+      if (slot.boundTop !== rowTop) {
+        slot.row.style.transform = 'translateY(' + rowTop + 'px)';
+        slot.boundTop = rowTop;
       }
 
-      frag.appendChild(row);
+      if (force || slot.boundUnitId !== u.unitId || slot.boundIdx !== idx || slot.boundLang !== state.lang || slot.boundExpanded !== isExpanded) {
+        slot.boundUnitId = u.unitId;
+        slot.boundIdx = idx;
+        slot.boundLang = state.lang;
+        slot.boundExpanded = isExpanded;
+
+        slot.row.className = isExpanded ? 'unit-row expanded' : 'unit-row';
+        slot.row.dataset.unitId = u.unitId;
+        slot.row.dataset.index = String(idx);
+        slot.btn.dataset.unitId = u.unitId;
+        slot.btn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+
+        var nextIcon = Model.coalitionIconPath(u.coalition);
+        if (slot.iconImg.dataset.src !== nextIcon) {
+          slot.iconImg.src = nextIcon;
+          slot.iconImg.dataset.src = nextIcon;
+          slot.iconImg.alt = u.coalition || 'OTHER';
+        }
+
+        slot.titleEl.textContent = locText(u.name, u.unitId);
+        slot.metaEl.textContent = '#' + (idx + 1) + ' · ' + u.unitId + ' · ' + (u.country || 'N/A');
+        slot.countBadge.textContent = String(u.changeCount || 0);
+
+        var normImp = Model.normalizeImpact(u.impact);
+        var labelKey = normImp === 'buff' ? 'impactBuff' : (normImp === 'nerf' ? 'impactNerf' : (normImp === 'mixed' ? 'impactMixed' : 'impactNeu'));
+        slot.impBadge.className = 'badge badge-' + normImp;
+        slot.impBadge.textContent = t(labelKey);
+
+        if (isExpanded) {
+          slot.detailSlot.classList.remove('hidden');
+          slot.detailSlot.dataset.unitDetailFor = u.unitId;
+          var detailStateTag = (sess && sess.unitDetailMap.has(u.unitId))
+            ? ('ready:' + u.unitId + ':' + state.lang)
+            : (state.unitShardErrors.has(u.unitId) ? ('err:' + u.unitId + ':' + state.lang) : ('load:' + u.unitId));
+          if (force || slot.renderedDetailKey !== detailStateTag) {
+            slot.renderedDetailKey = detailStateTag;
+            slot.detailSlot.removeAttribute('data-detail-ready');
+            if (sess && sess.unitDetailMap.has(u.unitId)) {
+              renderUnitDetailInto(slot.detailSlot, sess.unitDetailMap.get(u.unitId));
+            } else if (state.unitShardErrors.has(u.unitId)) {
+              (function (unitObj, slotRef) {
+                renderShardErrorInto(slotRef, state.unitShardErrors.get(unitObj.unitId), function () {
+                  state.unitShardErrors.delete(unitObj.unitId);
+                  loadUnitCountryShard(unitObj, slotRef);
+                });
+              })(u, slot.detailSlot);
+            } else {
+              mountSkeleton(slot.detailSlot);
+              loadUnitCountryShard(u, slot.detailSlot);
+            }
+          }
+        } else if (!slot.detailSlot.classList.contains('hidden')) {
+          slot.detailSlot.classList.add('hidden');
+          slot.detailSlot.removeAttribute('data-unit-detail-for');
+          slot.detailSlot.removeAttribute('data-detail-ready');
+          clearChildren(slot.detailSlot);
+          slot.renderedDetailKey = '';
+        }
+      }
     }
 
-    clearChildren(vl.itemsEl);
-    vl.itemsEl.appendChild(frag);
+    for (var p = 0; p < poolLen; p++) {
+      if (!usedSlots[p]) {
+        var unused = vl.pool[p];
+        if (unused.boundIdx !== -1) {
+          unused.row.className = 'unit-row hidden';
+          unused.boundIdx = -1;
+          unused.boundUnitId = '';
+          unused.boundExpanded = false;
+          if (!unused.detailSlot.classList.contains('hidden')) {
+            unused.detailSlot.classList.add('hidden');
+            unused.detailSlot.removeAttribute('data-unit-detail-for');
+            unused.detailSlot.removeAttribute('data-detail-ready');
+            clearChildren(unused.detailSlot);
+            unused.renderedDetailKey = '';
+          }
+        }
+      }
+    }
   }
 
   function renderUnitsView(container) {
@@ -1000,6 +1231,8 @@
     viewport.id = 'unitsViewport';
     var spacer = el('div', 'vlist-spacer');
     var itemsWrap = el('div', 'vlist-items');
+    var emptyEl = el('div', 'state-card hidden', t('emptyData'));
+    spacer.appendChild(emptyEl);
     spacer.appendChild(itemsWrap);
     viewport.appendChild(spacer);
     container.appendChild(viewport);
@@ -1007,7 +1240,9 @@
     state.vlist.viewportEl = viewport;
     state.vlist.spacerEl = spacer;
     state.vlist.itemsEl = itemsWrap;
+    state.vlist.emptyEl = emptyEl;
     state.vlist.metaEl = meta;
+    state.vlist.pool = [];
     state.vlist.lastRangeKey = '';
 
     viewport.addEventListener('scroll', function () {
@@ -1227,68 +1462,380 @@
     container.appendChild(list);
   }
 
-  // --- W1-05 Module Slots (Unit DB & Deck Builder) ---
+  // --- W1-05 Public Unit DB Loader, Cross-Module Safe Navigation & Deck Codec Binding ---
+
+  async function loadUnitDbBundle(forceReload) {
+    await ensureUnitDbModulesLoaded();
+    if (!UnitDb) return { ok: false, error: BridgeLib.createBridgeError('CAPABILITY_UNSUPPORTED', 'UnitDb module unavailable.', 'bridge') };
+    if (state.unitDb.model && !forceReload) {
+      return { ok: true, data: state.unitDb.model };
+    }
+    if (state.unitDbLoadPromise && !forceReload) {
+      return state.unitDbLoadPromise;
+    }
+
+    state.unitDb.loading = true;
+    state.unitDb.error = null;
+    if (state.module === 'units-db' || state.module === 'deck') {
+      renderMainContent();
+    }
+
+    var baseUrl = location.href.replace(/[?#].*$/, '');
+    var job = (async function () {
+      var resp = await state.bridge.loadPublicUnitDbBundle(state.unitDb.manifestPath, baseUrl);
+      state.unitDb.loading = false;
+      if (!resp.ok) {
+        state.unitDb.error = resp.error;
+        state.unitDb.probeText = t('unitDbProbeEmpty') + ' [' + resp.error.code + ']';
+        if (state.module === 'units-db' || state.module === 'deck') {
+          renderMainContent();
+        }
+        return resp;
+      }
+
+      var model = UnitDb.createModel(resp.data.manifest, resp.data.units, resp.data.codecMap);
+      state.unitDb.model = model;
+      state.unitDb.loaded = true;
+      state.unitDb.error = null;
+      state.unitDb.probeText = t('unitDbProbeReady') + model.datasetVersion + ' (' + model.stats.divisionCount + ' divs / ' + model.stats.unitCount + ' units)';
+
+      if (!state.unitDb.selectedUnitId && model.units.length > 0) {
+        state.unitDb.selectedUnitId = model.units[0].unitId;
+      }
+      if (!state.deck.divisionId && model.divisions.length > 0) {
+        state.deck.divisionId = model.divisions[0].divisionId;
+      }
+      if (state.module === 'units-db' || state.module === 'deck') {
+        renderMainContent();
+      }
+      return { ok: true, data: model };
+    })();
+
+    state.unitDbLoadPromise = job;
+    try {
+      return await job;
+    } finally {
+      if (state.unitDbLoadPromise === job) {
+        state.unitDbLoadPromise = null;
+      }
+    }
+  }
+
+  function hasPatchUnit(unitId) {
+    if (!state.session || !unitId) return false;
+    if (state.session.unitDetailMap && state.session.unitDetailMap.has(unitId)) return true;
+    if (state.session.unitsIndex && Array.isArray(state.session.unitsIndex.units)) {
+      var list = state.session.unitsIndex.units;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].unitId === unitId) return true;
+      }
+    }
+    if (state.session.tldr && Array.isArray(state.session.tldr.topUnits)) {
+      for (var j = 0; j < state.session.tldr.topUnits.length; j++) {
+        if (state.session.tldr.topUnits[j].unitId === unitId) return true;
+      }
+    }
+    return false;
+  }
+
+  async function jumpToUnitDb(unitId) {
+    if (typeof unitId !== 'string' || unitId.length === 0) return false;
+    state.module = 'units-db';
+    state.unitDb.subView = 'compendium';
+    renderMainContent();
+
+    var loaded = await loadUnitDbBundle(false);
+    if (!loaded.ok || !state.unitDb.model) return false;
+
+    // Strict Map lookup: never render or leak non-public/removed IDs (vdt-diff-v1 §5.1 & §5.3)
+    if (!state.unitDb.model.unitById.has(unitId)) {
+      showNotice(t('udbRemovedUnitNotice'), false);
+      renderMainContent();
+      return false;
+    }
+    state.unitDb.selectedUnitId = unitId;
+    state.unitDb.filters.query = '';
+    state.unitDb.filters.coalition = 'ALL';
+    state.unitDb.filters.country = 'ALL';
+    state.unitDb.filters.slot = 'ALL';
+    state.unitDb.filters.dlc = 'ALL';
+    state.unitDb.filters.role = 'ALL';
+    hideNotice();
+    renderMainContent();
+    return true;
+  }
+
+  async function jumpToDeckDivision(divisionId, preferredSlot) {
+    if (typeof divisionId !== 'string' || divisionId.length === 0) return false;
+    state.module = 'deck';
+    renderMainContent();
+
+    var loaded = await loadUnitDbBundle(false);
+    if (!loaded.ok || !state.unitDb.model) return false;
+
+    if (!state.unitDb.model.divisionById.has(divisionId)) {
+      showNotice(t('udbNonPublicDivNotice'), false);
+      renderMainContent();
+      return false;
+    }
+    if (state.deck.divisionId !== divisionId) {
+      state.deck.divisionId = divisionId;
+      state.deck.cards = [];
+      state.deck.activeSlot = preferredSlot || null;
+    } else if (preferredSlot) {
+      state.deck.activeSlot = preferredSlot;
+    }
+    hideNotice();
+    renderMainContent();
+    return true;
+  }
+
+  function jumpToPatchUnit(unitId) {
+    if (typeof unitId !== 'string' || !state.session) return false;
+    state.module = 'patch';
+    state.tab = 'units';
+    state.filters.query = unitId;
+    els.searchInput.value = unitId;
+    els.searchClearBtn.classList.remove('hidden');
+    state.expandedUnitId = unitId;
+    renderAll();
+    return true;
+  }
+
+  async function handleDecodeDeckCode(rawCode) {
+    state.deck.codeInputValue = String(rawCode || '');
+    var resp = await state.bridge.invoke('deck.decode', { code: state.deck.codeInputValue });
+    var preview = state.deck.codeInputValue.length > 96
+      ? (state.deck.codeInputValue.slice(0, 96) + '…')
+      : state.deck.codeInputValue;
+
+    if (!resp.ok) {
+      // Fail-Closed: preserve existing builder draft intact
+      state.deck.feedback = formatBridgeError(resp.error) + ' | ' + t('deckEchoLabel') + preview;
+      renderMainContent();
+      return resp;
+    }
+
+    var dto = resp.data;
+    if (state.unitDb.model && UnitDb) {
+      var cards = UnitDb.dtoToBuilderCards(state.unitDb.model, dto);
+      if (!cards) {
+        var err = BridgeLib.createBridgeError('POLICY_FAIL_CLOSED', 'Decoded cards failed builder mapping.', 'validator', 'builder_mapping_failed');
+        state.deck.feedback = formatBridgeError(err);
+        renderMainContent();
+        return { ok: false, error: err };
+      }
+      state.deck.divisionId = dto.divisionId;
+      state.deck.cards = cards;
+      state.deck.activeSlot = cards[0] ? cards[0].slot : null;
+      var divObj = state.unitDb.model.divisionById.get(dto.divisionId);
+      state.deck.feedback = '[OK] ' + t('deckDecodeSuccess') + ': '
+        + (divObj ? locText(divObj.names, dto.divisionId) : dto.divisionId)
+        + ' (' + dto.numberCards + ' cards, xpBits=' + dto.xpBits + ', unitBits=' + dto.unitBits + ')';
+    } else {
+      state.deck.feedback = '[OK] ' + t('deckDecodeSuccess') + ' (' + dto.numberCards + ' cards)';
+    }
+    renderMainContent();
+    return resp;
+  }
+
+  async function handleExportDeckCode() {
+    if (!state.unitDb.model) {
+      state.deck.feedback = t('deckNeedUnitDb');
+      renderMainContent();
+      return { ok: false };
+    }
+    if (!state.deck.cards || state.deck.cards.length === 0) {
+      state.deck.feedback = t('deckErrEmptyExport');
+      renderMainContent();
+      return { ok: false };
+    }
+    var payload = {
+      divisionId: state.deck.divisionId,
+      cards: state.deck.cards.map(function (c) {
+        return { vet: c.vet, unitId: c.unitId, transportId: c.transportId };
+      })
+    };
+    var resp = await state.bridge.invoke('deck.encode', payload);
+    if (!resp.ok) {
+      state.deck.feedback = formatBridgeError(resp.error);
+      renderMainContent();
+      return resp;
+    }
+    state.deck.codeInputValue = resp.data.code;
+    state.deck.feedback = '[OK] ' + t('deckEncodeSuccess')
+      + ' (' + resp.data.deck.numberCards + ' cards, xpBits=' + resp.data.deck.xpBits
+      + ', unitBits=' + resp.data.deck.unitBits + ', len=' + resp.data.code.length + ')';
+    renderMainContent();
+    return resp;
+  }
+
+  async function handleCopyDeckCode(text, inputEl) {
+    if (!text) return;
+    var resp = await state.bridge.invoke('clipboard.writeText', { text: text });
+    if (resp.ok) {
+      state.deck.feedback = t('deckCopiedOk');
+    } else {
+      if (inputEl && typeof inputEl.select === 'function') {
+        inputEl.focus();
+        inputEl.select();
+      }
+      state.deck.feedback = t('deckCopyFallback');
+    }
+    var fb = $('deckFeedback');
+    if (fb) fb.textContent = state.deck.feedback;
+  }
+
+  function makeUnitDbViewCtx() {
+    return {
+      lang: state.lang,
+      i18n: I18n,
+      t: t,
+      locText: locText,
+      hasPatchUnit: hasPatchUnit,
+      onReloadBundle: function () {
+        loadUnitDbBundle(true);
+      },
+      onSwitchSubView: function (nextSub) {
+        state.unitDb.subView = nextSub === 'compare' ? 'compare' : 'compendium';
+        renderMainContent();
+      },
+      onUpdateFilter: function (key, val) {
+        state.unitDb.filters[key] = val;
+        renderMainContent();
+      },
+      onClearFilters: function () {
+        state.unitDb.filters = { query: '', coalition: 'ALL', country: 'ALL', slot: 'ALL', dlc: 'ALL', role: 'ALL' };
+        renderMainContent();
+      },
+      onSetCompare: function (slot, uid) {
+        if (slot === 'A') state.unitDb.compareA = uid;
+        else state.unitDb.compareB = uid;
+        if (state.unitDb.subView === 'compendium' && state.unitDb.compareA && state.unitDb.compareB) {
+          showNotice(t('udbSubCompare') + ' (2/2)', true);
+        }
+        renderMainContent();
+      },
+      onSwapCompare: function () {
+        var tmp = state.unitDb.compareA;
+        state.unitDb.compareA = state.unitDb.compareB;
+        state.unitDb.compareB = tmp;
+        renderMainContent();
+      },
+      onClearCompare: function () {
+        state.unitDb.compareA = null;
+        state.unitDb.compareB = null;
+        renderMainContent();
+      },
+      onJumpToDeckDivision: function (divId, slotName) {
+        jumpToDeckDivision(divId, slotName);
+      },
+      onJumpToUnitDb: function (uid) {
+        jumpToUnitDb(uid);
+      },
+      onJumpToPatchUnit: function (uid) {
+        jumpToPatchUnit(uid);
+      },
+      onSelectDivision: function (divId) {
+        state.deck.divisionId = divId;
+        state.deck.cards = [];
+        state.deck.activeSlot = null;
+        state.deck.feedback = '';
+        renderMainContent();
+      },
+      onSelectDeckSlot: function (slotName) {
+        state.deck.activeSlot = slotName;
+        renderMainContent();
+      },
+      onAddCard: function (slotName, unitId, vet, transportId) {
+        if (!state.unitDb.model || !UnitDb) return;
+        var check = UnitDb.validateAddCard(state.unitDb.model, state.deck.divisionId, state.deck.cards, slotName, unitId, vet, transportId);
+        if (!check.ok) {
+          state.deck.feedback = t(check.errorKey);
+          showNotice(t(check.errorKey), false);
+          renderMainContent();
+          return;
+        }
+        state.deck.cards.push({
+          slot: slotName,
+          unitId: unitId,
+          vet: vet,
+          transportId: check.transportId
+        });
+        hideNotice();
+        renderMainContent();
+      },
+      onRemoveCard: function (idx) {
+        if (idx >= 0 && idx < state.deck.cards.length) {
+          state.deck.cards.splice(idx, 1);
+          renderMainContent();
+        }
+      },
+      onClearDeck: function () {
+        state.deck.cards = [];
+        state.deck.codeInputValue = '';
+        state.deck.feedback = '';
+        renderMainContent();
+      },
+      onDecodeDeckCode: handleDecodeDeckCode,
+      onExportDeckCode: handleExportDeckCode,
+      onCopyDeckCode: handleCopyDeckCode
+    };
+  }
 
   function renderUnitDbSlot(container) {
-    var card = el('section', 'slot-card');
-    card.appendChild(el('h2', 'panel-card-title', t('unitDbTitle')));
-    card.appendChild(el('p', '', t('unitDbDesc')));
-
-    var btn = el('button', 'btn-action', t('unitDbProbeBtn'));
-    btn.type = 'button';
-    btn.id = 'unitDbProbeBtn';
-    btn.addEventListener('click', async function () {
-      var resp = await state.bridge.loadPublicUnitDbBundle('data/unit-db/manifest.json', location.href);
-      if (resp.ok) {
-        state.unitDbProbeText = t('unitDbProbeReady') + resp.data.manifest.datasetVersion + ' (' + resp.data.manifest.counts.divisionCount + ' divs / ' + resp.data.manifest.counts.unitCount + ' units)';
-      } else {
-        state.unitDbProbeText = t('unitDbProbeEmpty') + ' [' + resp.error.code + ']';
+    if (!UnitDb) {
+      if (state.caps && state.caps.canFetchSameOriginData) {
+        ensureUnitDbModulesLoaded().then(function (ok) {
+          if (ok && state.module === 'units-db') renderMainContent();
+        });
       }
-      renderMainContent();
-    });
-    card.appendChild(btn);
-
-    if (state.unitDbProbeText) {
-      card.appendChild(el('div', 'deck-feedback', state.unitDbProbeText));
+      var card = el('section', 'slot-card');
+      card.appendChild(el('h2', 'panel-card-title', t('unitDbTitle')));
+      card.appendChild(el('div', 'unit-row-meta', state.unitDb.probeText || t('unitDbDesc')));
+      var btn = el('button', 'btn-action', t('unitDbProbeBtn'));
+      btn.type = 'button';
+      btn.id = 'unitDbProbeBtn';
+      btn.addEventListener('click', function () { loadUnitDbBundle(true); });
+      card.appendChild(btn);
+      container.appendChild(card);
+      return;
     }
-    container.appendChild(card);
+    UnitDb.renderCompendiumModule(container, state.unitDb, makeUnitDbViewCtx());
   }
 
   function renderDeckSlot(container) {
-    var card = el('section', 'slot-card');
-    card.appendChild(el('h2', 'panel-card-title', t('deckTitle')));
-    card.appendChild(el('p', '', t('deckDesc')));
-
-    var row = el('div', 'deck-input-row');
-    var input = el('input', 'deck-input');
-    input.type = 'text';
-    input.id = 'deckCodeInput';
-    input.placeholder = t('deckPlaceholder');
-    input.value = state.deckInputValue;
-    input.autocomplete = 'off';
-    input.spellcheck = false;
-
-    var btn = el('button', 'btn-primary', t('deckValidateBtn'));
-    btn.type = 'button';
-    btn.id = 'deckValidateBtn';
-
-    var feedback = el('div', 'deck-feedback', state.deckFeedback || '—');
-    feedback.id = 'deckFeedback';
-
-    btn.addEventListener('click', async function () {
-      state.deckInputValue = input.value;
-      var resp = await state.bridge.invoke('deck.decode', { code: input.value });
-      var preview = input.value.length > 96 ? (input.value.slice(0, 96) + '…') : input.value;
-      var statusText = resp.ok ? 'OK' : formatBridgeError(resp.error);
-      state.deckFeedback = statusText + ' | ' + t('deckEchoLabel') + preview;
-      feedback.textContent = state.deckFeedback;
-    });
-
-    row.appendChild(input);
-    row.appendChild(btn);
-    card.appendChild(row);
-    card.appendChild(feedback);
-    container.appendChild(card);
+    if (!UnitDb) {
+      if (state.caps && state.caps.canFetchSameOriginData) {
+        ensureUnitDbModulesLoaded().then(function (ok) {
+          if (ok && state.module === 'deck') renderMainContent();
+        });
+      }
+      var card = el('section', 'slot-card');
+      card.appendChild(el('h2', 'panel-card-title', t('deckTitle')));
+      card.appendChild(el('div', 'unit-row-meta', t('deckDesc')));
+      var row = el('div', 'deck-input-row');
+      var input = el('input', 'deck-input');
+      input.type = 'text';
+      input.id = 'deckCodeInput';
+      input.placeholder = t('deckPlaceholder');
+      input.value = state.deck.codeInputValue;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      var btn = el('button', 'btn-primary', t('deckValidateBtn'));
+      btn.type = 'button';
+      btn.id = 'deckValidateBtn';
+      var fb = el('div', 'deck-feedback', state.deck.feedback || '—');
+      fb.id = 'deckFeedback';
+      btn.addEventListener('click', function () { handleDecodeDeckCode(input.value); });
+      row.appendChild(input);
+      row.appendChild(btn);
+      card.appendChild(row);
+      card.appendChild(fb);
+      container.appendChild(card);
+      return;
+    }
+    UnitDb.renderDeckModule(container, state.unitDb, state.deck, makeUnitDbViewCtx());
   }
 
   // --- Main Render Dispatcher ---
@@ -1372,6 +1919,9 @@
       if (!Object.prototype.hasOwnProperty.call(VALID_MODULES, mod) || mod === state.module) return;
       state.module = mod;
       renderMainContent();
+      if ((mod === 'units-db' || mod === 'deck') && !state.unitDb.model && !state.unitDb.loading && state.caps && state.caps.canFetchSameOriginData) {
+        loadUnitDbBundle(false);
+      }
     });
 
     els.langGroup.addEventListener('click', function (ev) {
@@ -1563,16 +2113,21 @@
     state.caps = state.bridge.getCapabilities();
     els.runtimePill.textContent = state.caps.runtime;
 
-    // Load persisted non-sensitive UI prefs with strict allowlist validation
-    var pLang = await state.bridge.invoke('prefs.get', { key: 'lang' });
+    // Load persisted non-sensitive UI prefs concurrently with strict allowlist validation
+    var prefResults = await Promise.all([
+      state.bridge.invoke('prefs.get', { key: 'lang' }),
+      state.bridge.invoke('prefs.get', { key: 'theme' }),
+      state.bridge.invoke('prefs.get', { key: 'corners' })
+    ]);
+    var pLang = prefResults[0];
     if (pLang.ok && (pLang.data.value === 'zh-CN' || pLang.data.value === 'en-US')) {
       state.lang = pLang.data.value;
     }
-    var pTheme = await state.bridge.invoke('prefs.get', { key: 'theme' });
+    var pTheme = prefResults[1];
     if (pTheme.ok && (pTheme.data.value === 'valley' || pTheme.data.value === 'wuling')) {
       state.theme = pTheme.data.value;
     }
-    var pCorners = await state.bridge.invoke('prefs.get', { key: 'corners' });
+    var pCorners = prefResults[2];
     if (pCorners.ok && (pCorners.data.value === 'sharp' || pCorners.data.value === 'round')) {
       state.corners = pCorners.data.value;
     }
@@ -1590,12 +2145,18 @@
       els.searchInput.value = route.q;
       els.searchClearBtn.classList.remove('hidden');
     }
+    if (route.unitdbManifest && /^[A-Za-z0-9][A-Za-z0-9._/-]*\.json$/.test(route.unitdbManifest) && route.unitdbManifest.length <= 128) {
+      state.unitDb.manifestPath = route.unitdbManifest;
+    }
 
     applyAppearance();
     bindEvents();
 
     // Persistent Offline Degraded banner under file: protocol (bridge-v1 §2.2)
     if (state.caps.runtime === 'web-file-fallback') {
+      els.degradedBadge.textContent = t('degradedBadge');
+      els.degradedText.textContent = ' ' + t('degradedText');
+      els.degradedImportBtn.textContent = t('importBtn');
       els.degradedBanner.classList.remove('hidden');
       els.pairSelect.disabled = true;
       renderAll();
@@ -1654,6 +2215,15 @@
       } else {
         renderAll();
       }
+
+      if (state.module === 'units-db' || state.module === 'deck') {
+        await loadUnitDbBundle(false);
+        if (state.module === 'units-db' && route.unit) {
+          await jumpToUnitDb(route.unit);
+        } else if (state.module === 'deck' && route.div) {
+          await jumpToDeckDivision(route.div, null);
+        }
+      }
     }
 
     finishBoot();
@@ -1710,12 +2280,61 @@
       state.vlist.viewportEl.scrollTop = state.vlist.viewportEl.scrollHeight;
       renderUnitsVirtualSlice(true);
       return true;
+    },
+    loadUnitDbBundle: function (forceReload) {
+      return loadUnitDbBundle(Boolean(forceReload));
+    },
+    getUnitDbSummary: function () {
+      if (!state.unitDb.model) return null;
+      return {
+        datasetVersion: state.unitDb.model.datasetVersion,
+        stats: state.unitDb.model.stats,
+        subView: state.unitDb.subView,
+        selectedUnitId: state.unitDb.selectedUnitId,
+        compareA: state.unitDb.compareA,
+        compareB: state.unitDb.compareB,
+        filteredCount: state.unitDb.filteredUnits.length,
+        codecBound: state.bridge.isDeckCodecBound()
+      };
+    },
+    getDeckSummary: function () {
+      if (!state.unitDb.model || !UnitDb || !state.deck.divisionId) {
+        return { divisionId: state.deck.divisionId, totalCards: state.deck.cards.length, feedback: state.deck.feedback };
+      }
+      var m = UnitDb.computeDeckMetrics(state.unitDb.model, state.deck.divisionId, state.deck.cards);
+      return {
+        divisionId: state.deck.divisionId,
+        usedAP: m.usedAP,
+        maxAP: m.maxAP,
+        totalCards: m.totalCards,
+        totalPoints: m.totalPoints,
+        totalUnits: m.totalUnits,
+        codeInputValue: state.deck.codeInputValue,
+        feedback: state.deck.feedback
+      };
+    },
+    jumpToUnitDb: function (unitId) {
+      return jumpToUnitDb(unitId);
+    },
+    jumpToDeckDivision: function (divisionId, slotName) {
+      return jumpToDeckDivision(divisionId, slotName);
+    },
+    openCompare: function (unitIdA, unitIdB) {
+      state.module = 'units-db';
+      state.unitDb.subView = 'compare';
+      state.unitDb.compareA = unitIdA || null;
+      state.unitDb.compareB = unitIdB || null;
+      renderMainContent();
+      return true;
     }
   });
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot, { once: true });
+    document.addEventListener('DOMContentLoaded', function () {
+      // Yield one macrotask after script evaluation so boot() does not fuse with defer-script eval into a single >200ms Long Task under 4x CPU
+      setTimeout(boot, 0);
+    }, { once: true });
   } else {
-    boot();
+    setTimeout(boot, 0);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

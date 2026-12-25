@@ -174,7 +174,6 @@ button:disabled {
 .mod-btn {
   padding: 5px 10px;
   font-size: 12px;
-  font-weight: 600;
   color: var(--txt2);
   background: var(--bg1);
 }
@@ -224,7 +223,6 @@ button:disabled {
 .seg-group button.on {
   background: var(--acc);
   color: var(--acc-txt);
-  font-weight: 700;
 }
 
 .top-row2 {
@@ -353,7 +351,6 @@ button:disabled {
   flex: none;
   padding: 7px 11px;
   font-size: 12px;
-  font-weight: 600;
   background: var(--bg2);
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
@@ -438,7 +435,6 @@ button:disabled {
   border-color: var(--acc);
   background: var(--acc-dim);
   color: var(--acc);
-  font-weight: 600;
 }
 
 .fchip[data-coal="NATO"].on {
@@ -492,6 +488,7 @@ button:disabled {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   padding: 12px;
+  contain: layout style;
 }
 
 .panel-card-head {
@@ -535,7 +532,7 @@ button:disabled {
 }
 
 .tldr-item-title {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 12.5px;
   word-break: break-word;
 }
@@ -616,8 +613,13 @@ button:disabled {
 }
 
 .unit-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
   border-bottom: 1px solid var(--line);
   background: var(--bg1);
+  contain: layout style paint;
 }
 
 .unit-row-btn {
@@ -652,7 +654,7 @@ button:disabled {
 }
 
 .unit-row-title {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 12.5px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -691,7 +693,7 @@ button:disabled {
 }
 
 .delta-key {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--txt);
 }
 
@@ -834,6 +836,381 @@ button:disabled {
   word-break: break-all;
 }
 
+/* W1-05 Public Unit Compendium, Compare & 79-Division Deck Builder */
+.udb-header-card {
+  margin-bottom: 10px;
+}
+
+.udb-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.udb-filter-card {
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.udb-select-row {
+  gap: 6px;
+}
+
+.udb-split {
+  display: grid;
+  grid-template-columns: minmax(290px, 0.95fr) minmax(320px, 1.35fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.udb-viewport {
+  height: 580px;
+}
+
+.udb-row {
+  height: 56px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 6px;
+  contain: layout style paint;
+}
+
+.udb-row.selected {
+  background: var(--bg2);
+  border-left: 3px solid var(--acc);
+}
+
+.udb-row-main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.udb-row-main:hover {
+  background: var(--bg2);
+}
+
+.udb-row-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.btn-mini {
+  padding: 3px 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  background: var(--bg2);
+  border: 1px solid var(--line2);
+  color: var(--txt2);
+  border-radius: var(--r-sm);
+}
+
+.btn-mini.on {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--acc-txt);
+  font-weight: 700;
+}
+
+.udb-detail-card {
+  background: var(--bg1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.udb-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.udb-detail-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.udb-detail-title {
+  font-family: var(--font-head);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--acc);
+  word-break: break-word;
+}
+
+.udb-subsec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.udb-sec-title {
+  font-family: var(--font-head);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--txt2);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-left: 2px solid var(--acc);
+  padding-left: 7px;
+}
+
+.udb-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 5px;
+}
+
+.udb-kv-grid.compact {
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+}
+
+.udb-kv {
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 5px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.udb-k {
+  font-size: 10.5px;
+  color: var(--txt3);
+  word-break: break-word;
+}
+
+.udb-v {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--txt);
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.udb-wpn-card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.udb-wpn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.udb-param-details {
+  background: var(--bg1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 6px 8px;
+}
+
+.udb-param-details summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--acc);
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+/* Dual Unit Compare */
+.udb-compare-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.udb-compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.udb-cmp-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--bg1);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.udb-cmp-table th,
+.udb-cmp-table td {
+  border: 1px solid var(--line);
+  padding: 6px 9px;
+  text-align: left;
+  word-break: break-word;
+}
+
+.udb-cmp-table th {
+  background: var(--bg2);
+  font-family: var(--font-head);
+  color: var(--acc);
+}
+
+.udb-cmp-sec-row td {
+  background: var(--bg3);
+  font-weight: 700;
+  color: var(--txt2);
+  font-size: 11.5px;
+}
+
+.udb-cmp-k {
+  color: var(--txt2);
+  width: 34%;
+}
+
+.udb-cmp-v {
+  font-family: var(--font-mono);
+  width: 33%;
+}
+
+.cmp-better {
+  color: var(--good);
+  background: var(--good-bg);
+  font-weight: 700;
+}
+
+.cmp-worse {
+  color: var(--bad);
+}
+
+.udb-cmp-weapons-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* 79-Division Deck Builder */
+.deck-div-card {
+  margin: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.deck-div-search {
+  flex: 0 1 240px;
+  max-width: 280px;
+}
+
+.deck-div-select {
+  flex: 1 1 260px;
+}
+
+.deck-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.deck-workspace {
+  display: grid;
+  grid-template-columns: minmax(300px, 1.15fr) minmax(280px, 0.85fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.deck-pool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 540px;
+  overflow-y: auto;
+}
+
+.deck-pool-item {
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.deck-unit-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--acc);
+  font-weight: 700;
+  font-size: 12.5px;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.deck-unit-link:hover {
+  background: transparent;
+  color: var(--txt);
+}
+
+.deck-pool-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.deck-mini-sel {
+  flex: 1 1 120px;
+  font-size: 11.5px;
+  padding: 4px 6px;
+}
+
+.deck-add-btn {
+  flex: none;
+}
+
+.deck-selected-row {
+  align-items: center;
+}
+
+.unit-row {
+  contain: layout style paint;
+}
+
+.vlist-items {
+  will-change: transform;
+}
+
 /* Mobile 390x844 tuning */
 @media (max-width: 640px) {
   .topbar {
@@ -867,5 +1244,20 @@ button:disabled {
   }
   .vlist-viewport {
     height: 460px;
+  }
+  .udb-split,
+  .deck-workspace,
+  .udb-cmp-weapons-grid {
+    grid-template-columns: 1fr;
+  }
+  .udb-viewport {
+    height: 360px;
+  }
+  .deck-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .udb-kv-grid,
+  .udb-kv-grid.compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
